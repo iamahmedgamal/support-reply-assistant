@@ -394,7 +394,7 @@ if (typeof document !== 'undefined' && document.body) {
     state.sections = secs.sort((a, b) => a.order - b.order);
     /* أسماء المداخل وترتيبها من الداتا نفسها زي اللي على اللينك المنشور
        («سيفيتي / العملاء / مفقودات / دعم الكباتن») — مفيش إعادة تسمية ولا ترتيب مختلف. */
-    state.hubs = (data.hubs || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    state.hubs = (data.hubs || []).map(h=>({...h,name:h.name==="سيفيتي"?"السلامة":h.name})).sort((a, b) => (a.order || 0) - (b.order || 0));
     for (const c of cases) {
       const en = c.replies.map(r => [r.en,r.enf,overrideFor(c,r)?.body].filter(Boolean).join(" ")).join(" ");
       c._hay += " " + arNorm(en);
@@ -464,6 +464,96 @@ if (typeof document !== 'undefined' && document.body) {
     default: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   };
 
+  const draftMemory = new Map();
+  function translationDesk(rows) {
+    const host=$("#translation-desk");
+    host.replaceChildren();
+    const eligible=rows.filter(({c,r})=>!r.review && !r.enNew && !r.comp && !r.missing && !c.custom && !r.enf &&
+      r.prov==="src" && ["rider","captain"].includes(r.kind) && !overrideFor(c,r)?.body &&
+      r.body?.trim() && r.body.length<=4000 && (c.id+"|"+r.id).length<=80);
+    const make=(parent,tag,label,cls)=>{
+      const el=document.createElement(tag);el.textContent=label;
+      if(cls)el.className=cls;
+      parent.append(el);return el;
+    };
+    const launch=make(host,"button","مراجعة الترجمة جنب الأصل · "+fmtNum(eligible.length),"btn btn-quiet btn-sm");
+    launch.disabled=!eligible.length;
+    let page=0,busy=false;
+    const panel=make(host,"div","","translations");panel.hidden=true;
+    const memory=draftMemory;
+    function draw(){
+      panel.replaceChildren();
+      const slice=eligible.slice(page,page+6);
+      make(panel,"p","من "+(page+1)+" إلى "+(page+slice.length)+" · الترجمة مسودة. راجع الشروط والإجراء والأرقام قبل الاعتماد.");
+      const entries=slice.map(({c,r})=>{
+        const box=make(panel,"article","","translate-row");
+        const key=c.id+"|"+r.id,source=latinDigits(r.body.trim());
+        make(box,"strong",[c.title,ROLE_LABEL[r.kind],r.stage,r.id].filter(Boolean).join(" · "));
+        const pair=make(box,"div","","reply-pair");
+        make(pair,"div",source,"reply");
+        const area=make(pair,"textarea","","reply");
+        area.setAttribute("aria-label","ترجمة "+r.id);area.dir="ltr";area.rows=6;
+        area.value=memory.get(key)?.source===source?memory.get(key).text:"";
+        const label=make(box,"label","راجعت المعنى والإجراء ");
+        const check=document.createElement("input");check.type="checkbox";label.prepend(check);
+        area.oninput=()=>{memory.set(key,{source,text:area.value});check.checked=false};
+        return {key,source,area,check};
+      });
+      const nav=make(panel,"div","","block-actions");
+      const back=make(nav,"button","السابق","btn btn-quiet btn-sm");
+      const next=make(nav,"button","التالي","btn btn-quiet btn-sm");
+      back.disabled=page===0;next.disabled=page+6>=eligible.length;
+      back.onclick=()=>{if(!busy){page-=6;draw()}};
+      next.onclick=()=>{if(!busy){page+=6;draw()}};
+      const draft=make(nav,"button","ترجم الفارغ في الصفحة","btn btn-quiet btn-sm");
+      const save=make(nav,"button","حفظ المحدد فقط","btn btn-primary btn-sm");
+      const status=make(panel,"p","");status.setAttribute("role","status");
+      draft.onclick=async()=>{
+        if(busy)return;
+        busy=true;draft.disabled=true;
+        let count=0;
+        try{
+          for(const {area,source,key,check} of entries){
+            if(!panel.isConnected || panel.hidden)break;
+            if(area.value.trim())continue;
+            status.textContent="جاري الترجمة…";
+            const out=await api("/api/translate",{method:"POST",body:JSON.stringify({text:source})});
+            const en=latinDigits(out?.text||"").trim();
+            if(!area.value.trim() && en && protectedValues(source)===protectedValues(en)){
+              area.value=en;memory.set(key,{source,text:en});check.checked=false;count++;
+            }
+          }
+          status.textContent="مسودات جديدة للمراجعة · "+count+" · أي رد اختلفت أرقامه أو حقوله اتساب فاضي.";
+        }catch{status.textContent="تعذّرت الترجمة. المسودات السابقة محفوظة في الصفحة."}
+        finally{busy=false;draft.disabled=false}
+      };
+      save.onclick=async()=>{
+        if(busy)return;
+        const selected=entries.filter(e=>e.check.checked);
+        if(!selected.length){status.textContent="حدّد الردود اللي راجعتها الأول";return}
+        const updates={};
+        for(const {key,area,source} of selected){
+          const en=latinDigits(area.value).trim();
+          if(!/[a-z]/i.test(en)||en.length>8000||protectedValues(source)!==protectedValues(en)){
+            status.textContent="راجع النص والأرقام والحقول في "+key;area.focus();return;
+          }
+          updates[key]={...state.store.overrides[key],en,at:new Date().toISOString(),by:state.role};
+        }
+        busy=true;save.disabled=true;
+        const before=state.store.overrides;
+        try{
+          const fresh=await api("/api/store");
+          if((fresh.updated||null)!==(state.store.updated||null)){status.textContent="المكتبة اتغيّرت، حدّث الصفحة قبل الحفظ";return}
+          state.store.overrides={...before,...updates};
+          await persist();
+          for(const e of selected)memory.delete(e.key);buildIndex();renderCards();toast("تم حفظ "+selected.length+" ترجمة");
+        }catch{state.store.overrides=before;status.textContent="تعذّر حفظ الترجمة"}
+        finally{busy=false;save.disabled=false}
+      };
+    }
+    launch.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!panel.childNodes.length)draw()};
+  }
+
   function reviewDesk() {
     const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
@@ -481,6 +571,7 @@ if (typeof document !== 'undefined' && document.body) {
       }
     }
     $("#desk-total").textContent = fmtNum(count)+" رد · الفئات ممكن تتداخل";
+    translationDesk(groups.get("ناقص إنجليزي"));
     const checks=$("#checks"), list=$("#check-list");
     checks.replaceChildren(); list.replaceChildren();
     for (const [label, rows] of groups) {
