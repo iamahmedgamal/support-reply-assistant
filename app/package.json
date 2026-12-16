@@ -1,7 +1,7 @@
 {
   "name": "beehive-reader",
   "productName": "BeehiveReply",
-  "version": "3.0.17",
+  "version": "3.0.18",
   "description": "مساعد الردود - بيقرا المحادثة من صورة النافذة ويقترح 3 ردود",
   "main": "src/main.js",
   "author": "Ahmed Gamal",
@@ -9,14 +9,17 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never",
-    "dist:publish": "electron-builder --win nsis --publish always"
+    "dist": "node scripts/prepare-ocr.cjs && electron-builder --win nsis --publish never",
+    "dist:publish": "node scripts/prepare-ocr.cjs && electron-builder --win nsis --publish always"
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "electron": "^42.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "@tesseract.js-data/ara": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0"
   }
 }

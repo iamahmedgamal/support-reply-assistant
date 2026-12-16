@@ -310,3 +310,6 @@ button:focus-visible{outline:2px solid #7fe5bd;outline-offset:2px}
 #reply-fields{max-height:120px;overflow:auto;padding:4px 12px}
 #reply-fields label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:13px;margin:5px 0}
 #reply-fields input{width:60%;min-width:0;padding:6px;border-radius:4px;background:var(--surface);border:1px solid var(--line);color:var(--text)}
+
+.capture-settings{margin:0 12px 8px;font-size:12px;color:var(--muted,#abb4b1);border-bottom:1px solid #84938b38;padding:7px 0}
+.capture-settings summary{cursor:pointer}.capture-settings select{margin:10px 8px;background:#22302b;color:#e8f0ed;padding:5px;border:1px solid #577066;border-radius:4px}.capture-settings span{display:block;line-height:1.6}

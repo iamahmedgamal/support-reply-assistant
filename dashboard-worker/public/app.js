@@ -119,7 +119,7 @@ function refineCourtesy(value,kind) {
     .map((part,i)=>i%2?part:part.replace(FEM_RE,(m,pre,w)=>pre+(FEM[w]||w))).join("");
 
   const state = {
-    lang: "ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
+    lang: localStorage.getItem("bt-language")==="en"?"en":"ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
     kind: null, stage: null, q: "", hq: "", returnTo: "section", view: "home",
     gender: "m", team: "bolt", mode: "ready", editing: false, newMode: false,
     fieldVals: {}, comp: null, disc: null, role: "owner",
@@ -923,7 +923,8 @@ if (typeof document !== 'undefined' && document.body) {
     const c = state.cases.find((x) => x.id === id);
     if (!c) return;
     state.returnTo = state.view === "search" ? "search" : state.view === "home" ? "home" : "section";
-    if (state.kase?.id !== c.id) {
+    if (!state.kase || familyKey(state.kase)!==familyKey(c)) {
+      cardInputs.clear();partyInputs.clear();
       $("#client-name").value="";
       state.comp=null;
     }
@@ -1006,6 +1007,7 @@ if (typeof document !== 'undefined' && document.body) {
      فالمتغيّر هو نسخة الرد (عربي/إنجليزي) — مش صفحة العرض. الافتراضي عربي. */
   function setLang(lang) {
     state.lang = lang === "en" ? "en" : "ar";
+    try{localStorage.setItem("bt-language",state.lang)}catch{}
     if (state.lang === "en") state.mode = "ready";
     renderChips();
     renderReply();
@@ -1162,6 +1164,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   function copyIssue(c,r) {
     const ov=overrideFor(c,r);
+    if (state.lang==="en" && (state.comp || state.disc))return "الاختيار الإضافي يحتاج نص إنجليزي موثق";
     if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
     if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
@@ -1190,8 +1193,8 @@ if (typeof document !== 'undefined' && document.body) {
     const ar = textFor(r, name), en = enFor(r, name);
     const arEl = block.querySelector(".reply");
     const enEl = block.querySelector(".reply-en");
-    arEl.textContent = ar;
-    enEl.textContent = en || "";
+    arEl.textContent = latinDigits(ar);
+    enEl.textContent = latinDigits(en || "");
     arEl.hidden = state.lang === "en";
     enEl.hidden = !en || state.lang === "ar";
     block.querySelector(".reply-pair").classList.toggle("one", state.lang !== "both");
@@ -1204,8 +1207,8 @@ if (typeof document !== 'undefined' && document.body) {
     const el = document.createElement("article");
     el.className = "reply-block";
     el.dataset.rid = r.id;
-    const role = ROLE_LABEL[r.kind] || "رد";
-    const sub = [r.stage, r.title && r.title !== c.title ? r.title : ""].filter(Boolean).join(" · ");
+    const role = r.stage || r.title || ROLE_LABEL[r.kind] || "الرد";
+    const sub = r.stage && r.title && r.title!==r.stage ? r.title : "";
     el.innerHTML =
       '<div class="reply-head"><span class="reply-role">' + esc(role) + "</span>" +
       (sub ? '<span class="reply-sub">' + esc(sub) + "</span>" : "") +
@@ -1241,7 +1244,7 @@ if (typeof document !== 'undefined' && document.body) {
       const inp = document.createElement("input");
       inp.type = "text";
       inp.value = state.fieldVals[f] || "";
-      inp.oninput = () => { state.fieldVals[f] = inp.value; fillBlock(el, c, r, $("#client-name").value.trim()); };
+      inp.oninput = () => { cardInput(c,r).fields[f] = inp.value; withCard(c,r,n=>fillBlock(el,c,r,n)); };
       lab.appendChild(inp);
       fw.appendChild(lab);
     }
@@ -1265,8 +1268,8 @@ if (typeof document !== 'undefined' && document.body) {
       meta.textContent = (when ? `آخر تعديل ${when} · ` : "آخر تعديل · ") + (ov.by === "editor" ? "المحرّر" : "المالك");
       meta.hidden = false;
     }
-    el.querySelector(".copy").onclick = (e) => copyBlock(c, r, e.currentTarget);
-    el.querySelector(".edit").onclick = () => { state.reply = r; openEditor(false); };
+    el.querySelector(".copy").onclick = (e) => {const btn=e.currentTarget;return withCard(c,r,n=>copyBlock(c,r,btn,n));};
+    el.querySelector(".edit").onclick = () => editCard(c,r);
     if (state.lang === "en" && !r.en && !r.enf && !ov?.en && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
         r.kind !== "staff" && r.prov !== "ours" && !r.comp && !r.missing && (ov?.body || r.body || "").trim()) {
       const draft = document.createElement("button");
@@ -1282,28 +1285,8 @@ if (typeof document !== 'undefined' && document.body) {
       };
       const saved=draftMemory.get(cacheKey);
       if(saved?.source===src) showDraft(saved.text);
-      else if(!ov?.body && !c.custom && r.prov==="src" && src.length<=4000 && r===state.reply){
-        preview.textContent="جاري تجهيز مسودة إنجليزية للمراجعة…";
-        const taskKey=cacheKey+"|"+src;
-        if(!pendingTranslations.has(taskKey)){
-          const work=api("/api/translate",{method:"POST",body:JSON.stringify({text:src})})
-            .then(res=>{
-              const value=latinDigits(res?.text||"").trim();
-              if(!value || protectedValues(src)!==protectedValues(value))return "";
-              if(!draftMemory.has(cacheKey))draftMemory.set(cacheKey,{source:src,text:value});
-              return value;
-            }).catch(()=>"").finally(()=>pendingTranslations.delete(taskKey));
-          pendingTranslations.set(taskKey,work);
-        }
-        pendingTranslations.get(taskKey).then(value=>{
-          if(!el.isConnected)return;
-          if(value)showDraft(value);
-          else preview.textContent="محتاج مراجعة يدوية للترجمة والحقول";
-        });
-      }
       draft.onclick = () => {
-        state.reply = r;
-        openEditor(false);
+        editCard(c,r);
         $("#editor-title").textContent = "راجع الترجمة قبل حفظها";
         $("#ed-body").value = latinDigits(ov?.body || r.body);
         $("#ed-body").readOnly = true;
@@ -1320,67 +1303,84 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
 
+  const cardInputs=new Map(),partyInputs=new Map();
+  function party(kind){
+    if(!partyInputs.has(kind))partyInputs.set(kind,{name:"",gender:""});
+    return partyInputs.get(kind);
+  }
+  function cardInput(c,r){
+    const key=c.id+"|"+r.id;
+    if(!cardInputs.has(key))cardInputs.set(key,{fields:{},comp:null,disc:null});
+    return cardInputs.get(key);
+  }
+  function withCard(c,r,fn){
+    const saved={kase:state.kase,reply:state.reply,kind:state.kind,stage:state.stage,gender:state.gender,fieldVals:state.fieldVals,comp:state.comp,disc:state.disc};
+    const data=cardInput(c,r),person=party(r.kind);
+    Object.assign(state,{kase:c,reply:r,kind:r.kind,stage:r.stage||"",gender:person.gender||state.gender,fieldVals:data.fields,comp:data.comp,disc:data.disc});
+    try{return fn(person.name)}finally{Object.assign(state,saved)}
+  }
+  function editCard(c,r){
+    state.kase=c;state.reply=r;state.kind=r.kind;state.stage=r.stage||"";
+    openEditor(false);
+  }
   function renderRoute(){
-    const current=state.kase, host=$("#case-route");
-    host.replaceChildren();
-    const family=familyMembers(current);
-    $("#t-title").textContent=displayCaseTitle(current);
+    $("#case-route").hidden=true;
+    $("#kind-tabs").hidden=true;
+    $("#stage-row").hidden=true;
+    $(".name-field").hidden=true;
+    $("#fields-row").hidden=true;$("#comp-group").hidden=true;$("#disc-row").hidden=true;
+    $("#t-title").textContent=displayCaseTitle(state.kase);
+  }
+  function renderReply(){
+    const list=$("#reply-list");
+    if(!list || !state.kase || state.editing)return;
+    renderRoute();
+    const family=familyMembers(state.kase);
     const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
-    host.hidden=false;
-    $("#kind-tabs").hidden=true;$("#stage-row").hidden=true;
-    const heading=document.createElement("h3");
-    heading.textContent=current.internal?"الرسائل الداخلية":"اختار الطرف والرسالة";
-    host.append(heading);
+    list.replaceChildren();
     for(const kind of KINDS){
       const items=routes.filter(x=>x.r.kind===kind.id);
-      if(!items.length && (current.internal || !["rider","captain"].includes(kind.id)))continue;
-      const line=document.createElement("div"),label=document.createElement("strong");
-      label.textContent=kind.id==="captain"?"التواصل مع الكابتن":kind.id==="staff"?"إجراء داخلي":kind.label;
-      line.append(label);
-      if(!items.length){
-        const empty=document.createElement("span");empty.className="route-empty";
-        empty.textContent="لا يوجد رد لهذا الطرف في المصدر";
-        line.append(empty);
+      if(!items.length&&(state.kase.internal||!["rider","captain"].includes(kind.id)))continue;
+      const section=document.createElement("section");section.className="party-section";section.dataset.kind=kind.id;
+      const head=document.createElement("header");head.className="party-heading";
+      const h=document.createElement("h2");h.textContent=kind.id==="captain"?"الكابتن":kind.id==="rider"?"العميل":kind.id==="staff"?"ملاحظات داخلية":kind.label;head.append(h);
+      if(items.length && ["rider","captain"].includes(kind.id)){
+        const p=party(kind.id),controls=document.createElement("div");controls.className="party-controls";
+        const name=document.createElement("input");name.type="text";name.placeholder="الاسم (اختياري)";name.setAttribute("aria-label","اسم "+h.textContent);name.value=p.name;name.autocomplete="off";
+        name.oninput=()=>{p.name=name.value;for(const {c,r} of items){const block=[...section.querySelectorAll("[data-rid]")].find(x=>x.dataset.rid===r.id);if(block)withCard(c,r,n=>fillBlock(block,c,r,n))}};
+        const gender=document.createElement("select");gender.setAttribute("aria-label","صيغة "+h.textContent);
+        for(const [v,t] of [["","الصيغة الافتراضية"],["m","مذكر"],["f","مؤنث"]])gender.add(new Option(t,v));
+        gender.value=p.gender;gender.onchange=()=>{p.gender=gender.value;renderReply()};
+        controls.append(name,gender);head.append(controls);
       }
+      section.append(head);
+      if(!items.length){const p=document.createElement("p");p.className="route-empty";p.textContent="لا يوجد رد موثق لهذا الطرف في المصدر.";section.append(p)}
       for(const {c,r} of items){
-        const b=document.createElement("button");
-        b.className="chip";b.type="button";
-        const title=(r.title||c.title).replace(/\s*[-–]\s*(?:عميل|كابتن)\s*$/,"");
-        b.textContent=items.length>1 ? (r.stage && !title.includes(r.stage)?r.stage+" · ":"")+title : (r.stage||title);
-        if(items.length>1 && items.filter(x=>x.r.title===r.title && x.r.stage===r.stage).length>1)b.textContent+=" · "+(items.findIndex(x=>x.r===r)+1);
-        if(r.alternative)b.textContent=r.stage;
-        if(r.missing || r.prov==="ours" || r.gap)b.textContent+=" · يحتاج مصدر أو مراجعة";
-        else if(r.review)b.textContent+=" · يحتاج مراجعة";
-        b.dataset.caseId=c.id;b.dataset.replyId=r.id;
-        b.title=r.title||c.title;
-        b.setAttribute("aria-pressed",String(c===current && r.kind===state.kind && (r.stage||"")===(state.stage||"") && state.reply===r));
-        b.onclick=()=>{
-          if(state.editing && !confirm("تسيب التعديل من غير حفظ؟"))return;
-          const back=state.returnTo,backLabel=$("#back-sec-name").textContent;
-          state.kind=r.kind;state.mode="ready";state.comp=null;$("#client-name").value="";
-          openCase(c.id);state.returnTo=back;$("#back-sec-name").textContent=backLabel;
-          state.stage=r.stage||"";state.reply=r;
-          renderKindTabs();renderStages();renderFields();renderComp();renderDiscounts();renderReply();
-          const index=replyOrder(c).indexOf(r);
-          const el=$("#reply-list").children[index];
-          if(el){el.classList.add("chosen-reply");el.scrollIntoView?.({block:"nearest"})}
-        };
-        line.append(b);
+        const el=withCard(c,r,n=>blockEl(c,r,n));
+        const proc=caseProcedure(c);
+        if(proc?.steps?.length){
+          const btn=document.createElement("button");btn.className="btn btn-quiet btn-sm";btn.textContent="الإجراء من المصدر";
+          btn.onclick=()=>withCard(c,r,()=>openProc());el.querySelector(".block-actions").append(btn);
+        }
+        // Compensation is a per-reply choice. Never reuse it on the other recipient.
+        if(r.comp&&typeof r.comp==="object"){
+          const field=document.createElement("label");field.className="field";field.textContent="طريقة التعويض";
+          const select=document.createElement("select");select.add(new Option("بدون اختيار",""));
+          for(const key of Object.keys(r.comp))select.add(new Option(key,key));
+          select.value=cardInput(c,r).comp||"";select.onchange=()=>{cardInput(c,r).comp=select.value||null;withCard(c,r,n=>fillBlock(el,c,r,n))};
+          field.append(select);el.querySelector(".reply-fields").append(field);el.querySelector(".reply-fields").hidden=false;
+        }
+        if(kind.id==="rider" && (state.store.discounts||[]).length && !c.internal && !r.review){
+          const field=document.createElement("label");field.className="field";field.textContent="خصم (اختياري)";
+          const select=document.createElement("select");select.add(new Option("بدون",""));
+          for(const d of state.store.discounts)select.add(new Option(d.name,d.id));
+          select.value=cardInput(c,r).disc||"";select.onchange=()=>{cardInput(c,r).disc=select.value||null;withCard(c,r,n=>fillBlock(el,c,r,n))};
+          field.append(select);el.querySelector(".reply-fields").append(field);el.querySelector(".reply-fields").hidden=false;
+        }
+        section.append(el);
       }
-      host.append(line);
+      list.append(section);
     }
-    const help=document.createElement("small");
-    help.textContent=current.internal?"هذه النصوص للرجوع الداخلي فقط. النسخ والإرسال غير متاحين.":"اختار الرسالة حسب الحالة الفعلية. المراحل من المصدر، مش توصية بتنفيذ إجراء.";
-    host.append(help);
-  }
-
-  function renderReply() {
-    const list = $("#reply-list");
-    if (!list || !state.kase) return;
-    renderRoute();
-    const name = $("#client-name").value.trim();
-    list.innerHTML = "";
-    for (const r of replyOrder(state.kase)) list.appendChild(blockEl(state.kase, r, name));
   }
 
   /* ---------- procedure ---------- */
@@ -1428,7 +1428,7 @@ if (typeof document !== 'undefined' && document.body) {
     for (const el of $$(".locked-line")) el.hidden = true;
     $("#ed-reset").hidden = isNew || !overrideFor(c, r);
     $("#ed-save").textContent = isNew ? "إضافة الكيس" : "حفظ التعديل";
-    $("#ed-body").value = isNew ? "" : latinDigits(bodyFor(c, r, "{{اسم العميل}}"));
+    $("#ed-body").value = isNew ? "" : latinDigits(overrideFor(c,r)?.body ?? r.body ?? "");
     const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
     $("#ed-en").value = isNew ? "" : latinDigits(ovEn);
     /* الأوتوماتيك بيبدأ من هنا: العربي اللي في الصندوق هو اللي الإنجليزي متساوي معاه،
@@ -1505,6 +1505,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   function scheduleTranslate() {
     if (!state.editing) return;
+    if($("#ed-body").value.trim()!==enSrc)enManual=false;
     clearTimeout(enTimer);
     enTimer = setTimeout(() => { enBusy = translateToEn(false).finally(() => { enBusy = null; }); }, 1100);
   }
@@ -1557,6 +1558,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (!enManual && enSrc !== body && $("#ed-en").value.trim()) {
       toast("راجع النسخة الإنجليزية القديمة وعدّلها قبل الحفظ"); return;
     }
+    if($("#ed-en").value.trim() && protectedValues(body)!==protectedValues($("#ed-en").value.trim()))return toast("راجع الأرقام والحقول والروابط قبل الحفظ");
     if (enDraft && !enManual && !window.confirm("راجعت الترجمة وتأكدت إن الإجراء والمدة والمبلغ مطابقين للأصل؟")) return;
     try {
       if (state.newMode) {
@@ -1580,7 +1582,7 @@ if (typeof document !== 'undefined' && document.body) {
         if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; }
         await persist();
         closeEditor();
-        renderReply();
+        buildIndex();renderCards();openCase(c.id);
         toast("تم حفظ التعديل");
       }
     } catch (e) { toast("تعذّر الحفظ — تحقق من الاتصال"); }
@@ -1693,8 +1695,7 @@ if (typeof document !== 'undefined' && document.body) {
     return null;
   }
 
-  async function copyBlock(c, r, btn) {
-    const name = $("#client-name").value.trim();
+  async function copyBlock(c, r, btn, name=party(r.kind).name) {
     const issue=copyIssue(c,r); if(issue){toast(issue);return;}
     const src = state.lang === "en" ? enFor(r, name) : textFor(r, name);
     const text = cleanCopy(src);
@@ -2047,7 +2048,7 @@ if (typeof document !== 'undefined' && document.body) {
        والتعديل اليدوي في الإنجليزي بيوقف الأوتوماتيك. */
     $("#ed-body").addEventListener("input", scheduleTranslate);
     $("#ed-en").addEventListener("input", () => { enRequest++; enManual = true; enSrc = ""; enHint("الإنجليزي متعدّل بإيدك — بيتحفظ زي ما هو."); });
-    $("#ed-cancel").onclick = closeEditor;
+    $("#ed-cancel").onclick = ()=>{closeEditor();renderReply()};
     $("#ed-reset").onclick = resetEdit;
     $("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
     $("#sync-library").onclick=async()=>{

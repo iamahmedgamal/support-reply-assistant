@@ -14,13 +14,14 @@ const latinDigits = value => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, globalShortcut, desktopCapturer } = require('electron');
 
 const settings = require('./settings');
 const { LibraryStore, pickReply, casesForAudience } = require('./library');
 const { createMatcher } = require('./matcher');
 const { detectGender } = require('./gender');
-const { listBrowserWindows, pickWindow, isBeehiveWindow, readOcr, analysisFromOcr, pickCustomerMessage, classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
+const { classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
+const {readWindow,closeReader}=require('./screen-ocr');
 const { detectLanguage } = require('./ai');
 const { buildTranscript, panelMeta } = require('./context');
 
@@ -104,6 +105,7 @@ function pushState(extra) {
   const s = Object.assign({
     view: hasPassword() ? 'panel' : 'gate',
     reading: false,
+    cropPreset:config.cropPreset||"standard",
     update: updateState,
     languageChoice,
     screenRevision,
@@ -188,10 +190,6 @@ function langLabel(code) {
 let screenKey = '';
 let screenRevision=0;
 let readEpoch = 0;
-function screenWindow(windows) {
-  const matches = windows.filter(w => isBeehiveWindow(w) && /^chrome$/i.test(w.process));
-  return matches.find(w => w.foreground) || (matches.length === 1 ? matches[0] : null);
-}
 function resetScreen() {
   screenRevision++; lastScenario=null;
   cards = []; lastAnalysis = null; lastCustomerText = ''; screenKey = '';
@@ -204,27 +202,19 @@ async function readOnce() {
   busy = true;
   try {
     const epoch = readEpoch;
-    const listing = await listBrowserWindows();
+    if(!screenKey)pushState({reading:true,source:'image',detail:'قراءة محلية',canCopy:false});
+    const ocr = await readWindow(desktopCapturer,config.cropPreset);
     if (epoch !== readEpoch || stopped) return;
-    const win = screenWindow(listing.windows || []);
-    targetWindow = win;
-    if (!win) {
-      resetScreen();
-      pushState({message: listing.error || 'افتح نافذة Beehive واحدة في Chrome أو استخدم البحث.', canCopy:false});
-      return;
+    const win=ocr.window;
+    targetWindow=win || null;
+    setupNeeded=false;
+    const analysis=ocr.analysis;
+    const source='image';
+    const detail='قراءة محلية · عربي / English';
+    if(!ocr.ok || !analysis?.messageLike){
+      resetScreen();pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});return;
     }
-    setupNeeded = false;
-    const ocr = await readOcr(win.hwnd, {scale:2});
-    if (epoch !== readEpoch || stopped) return;
-    const analysis = analysisFromOcr(ocr, win, {});
-    const source = 'image';
-    const detail = 'قراءة محلية · ' + langLabel(ocr.lang || '');
-    if (!analysis.ok || !analysis.messageLike) {
-      resetScreen();
-      pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});
-      return;
-    }
-    const key = JSON.stringify([win.hwnd,win.title,ocr.lines.map(l=>l.text)]);
+    const key=JSON.stringify([win.hwnd,win.title,analysis.lines.map(l=>l.text)]);
     if (screenKey !== key) resetScreen();
     screenKey = key;
     firstRead = false;
@@ -323,7 +313,7 @@ async function readOnce() {
     });
   } catch (err) {
     resetScreen();
-    pushState({message:'القراءة اتوقفت. جرّب البحث اليدوي.',canCopy:false});
+    pushState({message:'تعذّر تشغيل محرّك القراءة المحلي. افتح التشخيص أو استخدم البحث اليدوي.',canCopy:false});
   } finally {
     busy = false;
   }
@@ -605,12 +595,8 @@ function registerShortcuts() {
 }
 
 async function checkBrowserNow() {
-  const listing = await listBrowserWindows();
-  targetWindow = screenWindow(listing.windows || []);
-  setupNeeded = false;
-  if (targetWindow && !stopped) { firstRead = true; startPolling(); }
-  pushState({});
-  return { ok: Boolean(targetWindow), title: targetWindow ? targetWindow.title : '', error: listing.ok === false ? String(listing.error || '') : '' };
+  await readOnce();
+  return {ok:Boolean(targetWindow),title:targetWindow?.title||'',error:lastState?.message||''};
 }
 
 ipcMain.handle('check-browser', async () => checkBrowserNow());
@@ -636,11 +622,11 @@ app.whenReady().then(() => {
   createPanel();
   registerShortcuts();
   if (hasPassword()) {
-    store.sync().then(() => { rebuildMatcher(); startPolling(); }).catch(() => {});
+    startPolling(); store.sync().then(() => { rebuildMatcher(); }).catch(() => {});
   }
 });
 
-app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (err) { /* مفيش اختصارات */ } });
+app.on('will-quit', () => { closeReader().catch(()=>{}); try { globalShortcut.unregisterAll(); } catch (err) { /* مفيش اختصارات */ } });
 
 app.on('window-all-closed', () => { app.quit(); });
 
@@ -706,18 +692,23 @@ ipcMain.handle('stop', async () => {
 });
 
 ipcMain.handle('diagnose', async () => {
-  const listing = await listBrowserWindows();
-  const w = screenWindow(listing.windows || []);
-  const lines = ['قراءة محلية من الصورة فقط · ' + appVersion()];
-  if (!w) lines.push(listing.error || 'افتح نافذة Beehive واحدة في Chrome.');
-  else if (stopped) lines.push('القراءة متوقفة');
-  else {
-    const ocr = await readOcr(w.hwnd, {scale:2});
-    lines.push(ocr.ok ? 'عدد السطور المقروءة ' + ocr.lines.length : ocr.error);
-  }
-  return { lines };
+  const lines=['قارئ الصور المحلي · '+appVersion(),'لا يعتمد على PowerShell أو المتصفح من الداخل'];
+  if(stopped)return {lines:[...lines,'القراءة متوقفة']};
+  if(busy)return {lines:[...lines,'جاري القراءة. انتظر النتيجة.']};
+  busy=true;
+  try{
+    const result=await readWindow(desktopCapturer,config.cropPreset);
+    lines.push(result.ok?'عدد سطور المحادثة '+result.analysis.lines.length:result.error);
+  }catch(e){lines.push('تعذّر تهيئة محرّك OCR المحلي. تأكد من اكتمال التثبيت.')}
+  finally{busy=false}
+  return {lines};
 });
-
+ipcMain.handle('crop-preset', async(event,value)=>{
+  if(!['standard','wide','compact'].includes(value))return false;
+  config.cropPreset=value;settings.save(configDir,config);
+  readEpoch++;resetScreen();readOnce().catch(()=>{});
+  return true;
+});
 ipcMain.handle('read-now', async () => {
   await readOnce();
   return lastState;

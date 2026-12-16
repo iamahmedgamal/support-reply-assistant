@@ -25,13 +25,30 @@ test('cache keeps English and explicit variants',()=>{
 test('Arabic original does not become English',()=>{
  assert.equal(manual.browse(cached,{audience:'driver',language:'en'}).cards.length,0);
 });
-test('screen path has no browser connection or cloud suggestion calls',()=>{
+test('screen path is local and never invokes PowerShell or browser APIs',()=>{
  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
- assert.doesNotMatch(main,/readViaCdp|readConversation\(|suggestWithAi|rephraseReply|9333|beehive\.bolt\.eu/);
- assert.match(main,/await readOcr/);
- const script=fs.readFileSync(path.join(__dirname,'../src/ps/ocr.ps1'),'utf8');
- assert.doesNotMatch(script,/CopyFromScreen/);
- assert.match(script,/PrintWindow/);
+ assert.doesNotMatch(main,/readViaCdp|readConversation\(|suggestWithAi|rephraseReply|9333|beehive\.bolt\.eu|listBrowserWindows\(|readOcr\(/);
+ assert.match(main,/await readWindow\(desktopCapturer/);
+ const screen=fs.readFileSync(path.join(__dirname,'../src/screen-ocr.js'),'utf8');
+ assert.match(screen,/types:\['window'\]/);
+ assert.doesNotMatch(screen,/fetch\(|powershell\.exe|execFile\(|spawn\(/);
+});
+test('window picker excludes other apps and the panel; ambiguity requires user action',()=>{
+ const {chooseWindow}=require('../src/screen-ocr');
+ const a={id:'window:1:0',name:'Beehive - Google Chrome'};
+ const b={id:'window:2:0',name:'ردود Beehive'};
+ assert.equal(chooseWindow([a,b]),a);
+ assert.equal(chooseWindow([b]),null);
+ assert.equal(chooseWindow([a,{...a,id:'window:3:0'}]),null);
+});
+test('left-aligned short customer bubbles survive OCR crop',()=>{
+ const {analyzeBlocks,chatCrop}=require('../src/screen-ocr');
+ const {classifyLines,pendingReply}=require('../src/reader');
+ const rows=[{text:'عندي مشكلة في الرحلة',bbox:{x0:40,y0:420,x1:220,y1:440},confidence:90},{text:'أرجو التحقق',bbox:{x0:40,y0:460,x1:115,y1:480},confidence:90},{text:'Yesterday, 23:59',bbox:{x0:40,y0:492,x1:200,y1:510},confidence:90}];
+ const analysis=analyzeBlocks([{paragraphs:[{lines:rows}]}],{width:1000,height:600});
+ assert.equal(analysis.messageLike,2);
+ assert.equal(pendingReply(classifyLines(analysis,'left',[])).target.text,'أرجو التحقق');
+ const crop=chatCrop({width:2048,height:1080});assert.ok(crop.x>400 && crop.width>1000 && crop.y>100 && crop.y+crop.height<1000);
 });
 
 test('Western digits in UI and clipboard, including Persian and leading zeros',()=>{

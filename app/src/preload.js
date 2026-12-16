@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('app', {
   login: (password) => ipcRenderer.invoke('login', password),
   setSide: (side) => ipcRenderer.invoke('set-side', side),
   readNow: () => ipcRenderer.invoke('read-now'),
+  cropPreset: value => ipcRenderer.invoke('crop-preset',value),
   diagnose: () => ipcRenderer.invoke('diagnose'),
   stop: () => ipcRenderer.invoke('stop'),
   checkBrowser: () => ipcRenderer.invoke('check-browser'),

@@ -19,6 +19,7 @@ files:
   - src/**/*
   - "!src/cdp.js"
   - "!src/ps/**"
+  - "!node_modules/@tesseract.js-data/**"
   - package.json
 
 win:
@@ -42,7 +43,10 @@ publish:
   repo: support-reply-assistant-releases
   releaseType: release
 
+asarUnpack:
+  - node_modules/tesseract.js/**/*
+  - node_modules/tesseract.js-core/**/*
 extraResources:
-  - from: src/ps
-    to: ps
-    filter: ['ocr.ps1', 'list-windows.ps1']
+  - from: tessdata
+    to: tessdata
+    filter: ['*.traineddata.gz']

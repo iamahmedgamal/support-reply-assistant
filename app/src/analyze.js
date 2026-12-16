@@ -159,8 +159,8 @@ function analyzeUia(raw, options) {
     if (text.length < 2 || text.length > 1500) continue;
     const l = Number(n.l), tp = Number(n.tp), w = Number(n.w);
     const ratio = w / box.w;
-    const minRatio = opts.ocr ? 0.12 : 0.06;
-    const maxRatio = opts.ocr ? 0.98 : 0.9;
+    const minRatio = opts.chatCrop ? 0.025 : opts.ocr ? 0.12 : 0.06;
+    const maxRatio = opts.chatCrop ? 0.98 : opts.ocr ? 0.98 : 0.9;
     if (ratio < minRatio || ratio > maxRatio) continue;
     if (opts.ocr && text.length < 4) continue;
     const leftGap = l - box.l;

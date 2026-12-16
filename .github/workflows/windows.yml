@@ -1,8 +1,9 @@
 name: Build and check Windows installer
-# Manual only. The installer is built on the machine, so a Windows runner on every push spent the most expensive
-# minutes we have on a build nobody was waiting for. Run it from the Actions tab when a packaged installer is wanted.
 on:
   workflow_dispatch:
+  push:
+    branches: [main, review/screen-only-replies]
+    paths: ['app/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -21,20 +22,19 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: node --test test/screen.test.cjs
+      - run: node scripts/prepare-ocr.cjs
+      - run: node test/ocr-engine.cjs
       - run: npm run dist
       - name: Verify packaged resources and installer metadata
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $installer = "BeehiveReply-Setup-$version.exe"
-          foreach ($f in @($installer,"latest.yml","win-unpacked/resources/app-update.yml","win-unpacked/resources/ps/ocr.ps1","win-unpacked/resources/ps/list-windows.ps1")) {
+          foreach ($f in @($installer,"latest.yml","win-unpacked/resources/app-update.yml","win-unpacked/resources/tessdata/ara.traineddata.gz","win-unpacked/resources/tessdata/eng.traineddata.gz")) {
             if (!(Test-Path "dist/$f")) { throw "Missing $f" }
           }
           if (!(Select-String -Path dist/latest.yml -SimpleMatch $installer)) { throw 'Incorrect version' }
           $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash "dist/$installer" -Algorithm SHA512).Hash))
           if (!(Select-String -Path dist/latest.yml -SimpleMatch $hash)) { throw 'Hash mismatch' }
-          $result = Join-Path $env:RUNNER_TEMP 'windows.json'
-          & powershell.exe -NoProfile -File dist/win-unpacked/resources/ps/list-windows.ps1 -OutFile $result
-          if (!(Get-Content $result -Raw | ConvertFrom-Json).ok) { throw 'Window enumeration failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: BeehiveReply-Windows

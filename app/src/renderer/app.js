@@ -408,6 +408,7 @@ function render(next) {
   if (document.activeElement !== nameField) nameField.value = state.name || '';
 
   const notice = $('notice');
+  $("crop-preset").value=state.cropPreset||"standard";
   const showNotice = Boolean(state.message) && !state.needsSide;
   notice.classList.toggle('hidden', !showNotice);
   if (showNotice) notice.textContent = state.message;
@@ -746,3 +747,5 @@ if (typeof document !== 'undefined' && document.body) {
     }
   },true);
 }
+
+$("crop-preset").onchange=()=>window.app.cropPreset($("crop-preset").value);

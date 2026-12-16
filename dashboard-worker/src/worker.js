@@ -239,6 +239,8 @@ function cleanStore(input) {
         title: String(r.title || "").slice(0, 120),
         body: String(r.body || "").slice(0, 8e3),
         f: String(r.f || r.body || "").slice(0, 8e3),
+        en: String(r.en || "").slice(0, 8e3),
+        enf: String(r.enf || "").slice(0, 8e3),
         orig: String(r.orig || r.body || "").slice(0, 8e3),
         fields: [],
         comp: null,

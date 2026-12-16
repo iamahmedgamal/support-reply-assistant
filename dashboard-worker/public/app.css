@@ -762,11 +762,11 @@ input, textarea { font: inherit; color: inherit; }
 .reply-block .reply-head { border-bottom: none; padding: 0 0 10px; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
 .reply-block .reply-pair { border: none; }
 
-/* english editor */
-.en-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.en-head > span { font-size: 11.5px; color: var(--muted); }
-.en-hint { font-size: 12px; color: var(--muted); margin: 0; min-height: 16px; }
-.en-field .en-hint:empty { display: none; }
+/* language toggle + english editor */
+.lang-seg { display: flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; margin-inline-end: 6px; }
+.lang-seg .seg-btn { padding: 4px 10px; font-size: 12px; }
+.en-actions { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.en-hint { font-size: 12px; color: var(--muted); }
 #ed-en { direction: ltr; text-align: left; font-family: var(--font-en, Inter), system-ui, sans-serif; }
 
 /* الخصومات */
@@ -805,3 +805,14 @@ button:focus-visible{outline:2px solid #299e77;outline-offset:2px}
 #search-filters select{padding:7px 12px;background:var(--panel);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:5px}
 #search-filters label{display:flex;align-items:center;gap:6px;color:var(--ink)}
 #filter-en{accent-color:#21835e}
+
+/* Workbench: one language control, recipients as stacked sections. */
+#view-tpl .controls{position:sticky;top:0;z-index:5;background:var(--bg,#151b18);border-block:1px solid #8883;padding:12px 0;box-shadow:none}
+#view-tpl .party-section{display:flex;flex-direction:column;gap:12px;margin:12px 0 22px}
+.party-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid #8885;padding:8px 0}
+.party-heading h2{font-size:20px;line-height:1.4;margin:0}
+.party-controls{display:flex;gap:8px;flex-wrap:wrap}.party-controls input,.party-controls select,.reply-fields select{font:inherit;color:inherit;padding:7px 9px;border:1px solid #8887;border-radius:5px;background:var(--surface,#202a25);max-width:100%}
+.party-controls input{width:155px}.party-section .reply-block{margin:0;padding:16px;border-radius:6px}
+.party-section .route-empty{color:var(--muted);border:1px dashed #8886;margin:0;padding:10px;border-radius:4px;font-size:13px}
+.party-section .reply-ref{opacity:.72;font-size:12px}
+@media(max-width:650px){.party-heading{align-items:start}.party-controls{width:100%}.party-controls input{flex:1}}
