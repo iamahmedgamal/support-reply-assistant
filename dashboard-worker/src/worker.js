@@ -404,6 +404,16 @@ async function handleApi(req, env, url) {
       return json({ error: String(e.message || e) }, 400);
     }
     const prev = await env.STORE.get("store:v1");
+    // A stale editor must never overwrite a more recent library snapshot.
+    if (!Object.prototype.hasOwnProperty.call(parsed, "baseUpdated"))
+      return json({ error: "reload dashboard before saving" }, 409);
+    {
+      let currentUpdated = null;
+      try { currentUpdated = prev ? JSON.parse(prev).updated || null : null; }
+      catch { return json({ error: "store unreadable" }, 409); }
+      if ((parsed.baseUpdated || null) !== currentUpdated)
+        return json({ error: "stale store; reload before saving" }, 409);
+    }
     if (prev) {
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
       await env.STORE.put(`store:prev:${stamp}`, prev, { expirationTtl: 60 * 60 * 24 * 30 });

@@ -255,6 +255,7 @@ if (typeof document !== 'undefined' && document.body) {
     const res = await fetch(path, { credentials: "same-origin",
       headers: opts.body ? { "content-type": "application/json" } : undefined, ...opts });
     if (res.status === 401) { showGate(); throw new Error("unauthorized"); }
+    if (res.status === 409) { toast("المكتبة اتغيّرت. حدّث الصفحة قبل حفظ تعديلات جديدة"); throw new Error("stale store"); }
     if (!res.ok) throw new Error((await res.text().catch(() => "")) || res.statusText);
     const ct = res.headers.get("content-type") || "";
     return ct.includes("json") ? res.json() : res.text();
@@ -661,6 +662,9 @@ if (typeof document !== 'undefined' && document.body) {
           if((fresh.updated||null)!==(state.store.updated||null)){status.textContent="المكتبة اتغيّرت، حدّث الصفحة قبل الحفظ";return}
           state.store.overrides={...before,...updates};
           await persist();
+          for(const [key,v] of Object.entries(updates)){
+            if(state.store.overrides[key]?.en!==v.en)throw Error("translation not saved");
+          }
           for(const e of selected)memory.delete(e.key);buildIndex();renderCards();toast("تم حفظ الترجمات · "+selected.length);
         }catch{state.store.overrides=before;status.textContent="تعذّر حفظ الترجمة"}
         finally{busy=false;save.disabled=false}
@@ -1608,13 +1612,13 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   async function persist() {
-    const payload = { v: 1, overrides: state.store.overrides, settings: state.store.settings || {},
+    const payload = { v: 1, baseUpdated: state.store.updated || null, overrides: state.store.overrides, settings: state.store.settings || {},
       custom: state.store.custom || [], layout: state.store.layout || {},
       discounts: state.store.discounts || [], discs: state.store.discs || {} };
     const out = await api("/api/store", { method: "PUT", body: JSON.stringify(payload) });
     state.store = { ...state.store, ...out };
     libSent = "";
-    pushLibrary();
+    setTimeout(pushLibrary,0);
   }
 
   /* ---------- sections: add / rename / delete ---------- */
@@ -1722,6 +1726,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   async function importJson(file) {
+    const before=structuredClone(state.store);
     try {
       const data = JSON.parse(await file.text());
       const ov = data.overrides || {};
@@ -1729,13 +1734,19 @@ if (typeof document !== 'undefined' && document.body) {
       for (const [k, v] of Object.entries(ov)) if(v && (typeof v.body==="string" || typeof v.en==="string" && v.en.trim())) {
         clean[k]={...(typeof v.body==="string"?{body:v.body}:{}),...(typeof v.en==="string"?{en:v.en}:{}),at:v.at||new Date().toISOString(),by:v.by};
       }
-      state.store.overrides = {...state.store.overrides,...clean};
-      if (data.settings && typeof data.settings === "object") state.store.settings = data.settings;
-      if (Array.isArray(data.custom)) state.store.custom = data.custom;
+      const fresh=await api("/api/store");
+      if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
+      for(const [k,v] of Object.entries(clean))state.store.overrides[k]={...state.store.overrides[k],...v};
+      if (data.settings && typeof data.settings === "object") state.store.settings = {...state.store.settings,...data.settings};
+      if (Array.isArray(data.custom)) {
+        const cases=new Map((state.store.custom||[]).map(c=>[c.id,c]));
+        for(const c of data.custom)if(c && c.id && !cases.has(c.id))cases.set(c.id,c);
+        state.store.custom=[...cases.values()];
+      }
       await persist(); buildIndex(); renderCards();
       if (state.view === "section") renderSection();
       toast("تم الاستيراد");
-    } catch (e) { toast("الملف غير صالح"); }
+    } catch (e) { state.store=before;toast("تعذّر الاستيراد. حدّث الصفحة وراجع الملف"); }
   }
 
   /* ---------- theme / gate ---------- */
