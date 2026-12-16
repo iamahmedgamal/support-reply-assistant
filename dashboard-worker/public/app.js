@@ -455,6 +455,9 @@ if (typeof document !== 'undefined' && document.body) {
         c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
       }
       for(const r of c.replies){
+        const qnote=overrideFor(c,r)?.note||"";
+        if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
+        if(qnote.startsWith("QA_APPROVED:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en&&!r.missing){r.review=false;r.enNew=false;}
         if(!c.custom && !r.missing && !overrideFor(c,r)?.body && r.prov==="src"){
           if(c.legacy || /^p[0-9]/.test(r.id)){
             const prepared=explicitFields(r.body);
@@ -1054,6 +1057,7 @@ if (typeof document !== 'undefined' && document.body) {
       lab.className = "field mini-field";
       lab.innerHTML = `<span>${esc(f)}</span><input type="text" placeholder="اختياري" maxlength="40">`;
       const inp = lab.querySelector("input");
+      inp.placeholder = "اختياري · ("+fieldLabel(f,state.lang==="en")+")";
       inp.value = state.fieldVals[f] || "";
       inp.addEventListener("input", () => { state.fieldVals[f] = inp.value; renderReply(); });
       wrap.appendChild(lab);
@@ -1140,6 +1144,26 @@ if (typeof document !== 'undefined' && document.body) {
     return fillName(body || "", name);
   }
 
+
+  // Empty case-specific fields remain visible in copied text; they are never silently deleted.
+  function fieldLabel(k, english=false) {
+    const t=String(k).trim();
+    if(!english)return t;
+    const n=t.match(/^المبلغ\s+(\d+)$/);
+    if(n)return "Amount "+n[1];
+    const labels={"التاريخ":"Date","الوقت":"Time","تاريخ الرحلة":"Trip date","وقت الرحلة":"Trip time","تاريخ التحويل":"Transfer date","رقم الشكوى":"Complaint number","سبب الحظر":"Block reason","سبب المشكلة":"Issue reason","سبب زيادة السعر":"Fare increase reason","اسم المستند":"Document name","الغرض المفقود":"Lost item","عدد الرحلات":"Number of trips","عدد الرحلات المطلوبة":"Required trips","عدد الرحلات المكتملة":"Completed trips","عدد الساعات المطلوبة":"Required hours","عدد الساعات المكتملة":"Completed hours","معدل القبول المطلوب":"Required acceptance rate","معدل القبول الفعلي":"Actual acceptance rate","مدينة العرض":"Offer city","مدينة العمل":"Trip city","آخر أرقام الجوال":"Last digits of mobile number","من تاريخ":"From date","إلى تاريخ":"To date","تاريخ الطلب":"Request date","تاريخ انتهاء الفحص":"Inspection expiry date","تاريخ دورة التحويل":"Payout cycle date"};
+    return labels[t]||t;
+  }
+  function fillOptionalFields(text,english=false){
+    return String(text||"").replace(/\{\{([^}]+)\}\}/g,(_,raw)=>{
+      const k=raw.trim(), value=String(state.fieldVals[k]||"").trim();
+      return value?latinDigits(value):"("+fieldLabel(k,english)+")";
+    });
+  }
+  function fixedValues(text) {
+    return protectedValues(String(text||"").replace(/\{\{[^{}]+\}\}/g,""));
+  }
+
   function textFor(r, name) {
     const c = state.kase;
     if (!c || !r) return "";
@@ -1156,7 +1180,7 @@ if (typeof document !== 'undefined' && document.body) {
       const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
       if (discReady(dd)) out += "\n\n" + discSentence(dd);
     }
-    out = out.replace(/\{\{([^}]+)\}\}/g, (m, tok) => (state.fieldVals[tok.trim()] || "").trim());
+    out = fillOptionalFields(out,false);
     out = out.replace(/معك أحمد /g, `معك ${agentName()} `);
     out = out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ")
              .replace(/\(\s*\)/g, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
@@ -1173,7 +1197,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (!raw) return "";
     let out = String(raw);
     out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
-    out = out.replace(/\{\{([^}]+)\}\}/g, (m, tok) => (state.fieldVals[tok.trim()] || "").trim());
+    out = fillOptionalFields(out,true);
     if (!name) out = out.replace(/Hello\s*,/g,"Hello,").replace(/Dear\s*,/g, "Dear Customer,");
     return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/[ \t]+([,.!?])/g, "$1").trim();
   }
@@ -1190,6 +1214,8 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
     if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
+    if (r.qualityHold) return r.qualityHold;
+    if (state.mode==="orig" && ov?.note?.startsWith("QA_")) return "الأصل للمقارنة فقط · استخدم الصياغة الجاهزة";
     if (r.gap) return r.gap;
     if (r.needsInput && state.mode==="orig")return "الحقول في النسخة الجاهزة";
     if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
@@ -1197,13 +1223,10 @@ if (typeof document !== 'undefined' && document.body) {
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
       state.mode==="orig" ? r.orig : bodyFor(c,r,"");
     if(!String(raw || "").trim()) return state.lang==="en" ? "مفيش نسخة إنجليزية" : "محتاج مصدر";
-    const required=new Set([...Array.from(raw.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim())]);
-    const missing=[...required].filter(k=>!/^(اسم العميل|name|customer_?name)$/i.test(k) && !String(state.fieldVals[k] || "").trim());
-    for(const field of required){
-      const value=latinDigits(state.fieldVals[field]||"").trim();
-      if(value && /^المبلغ \d+$/.test(field) && !/^-?\d+(?:[.٫]\d{1,2})?$/.test(value))return "راجع "+field;
-    }
-    if(missing.length) return "كمّل الحقول · "+missing.join("، ");
+
+
+
+    // Optional fields stay as parenthesised labels in the copied reply.
     return "";
   }
   function fillBlock(block, c, r, name) {
@@ -1265,6 +1288,7 @@ if (typeof document !== 'undefined' && document.body) {
       lab.innerHTML = "<span>" + esc(f) + "</span>";
       const inp = document.createElement("input");
       inp.type = "text";
+      inp.placeholder = "اختياري · ("+fieldLabel(f,state.lang==="en")+")";
       inp.value = state.fieldVals[f] || "";
       inp.oninput = () => { cardInput(c,r).fields[f] = inp.value; withCard(c,r,n=>fillBlock(el,c,r,n)); };
       lab.appendChild(inp);
@@ -1288,6 +1312,17 @@ if (typeof document !== 'undefined' && document.body) {
         state.store.overrides[key]={...previous,body:previous?.body||r.body,en:previous?.en||r.en,draftApproved:true,at:new Date().toISOString(),by:"owner"};
         try{await persist();buildIndex();renderCards();openCase(c.id);toast("تم اعتماد الصياغة مع الاحتفاظ بمصدرها المقترح")}
         catch{if(previous)state.store.overrides[key]=previous;else delete state.store.overrides[key];toast("تعذّر الاعتماد")}
+      };
+      el.querySelector(".block-actions").prepend(approve);
+    }
+    if(r.qualityHold&&state.role==="owner"&&ov?.body&&ov?.en){
+      const approve=document.createElement("button");approve.className="btn btn-quiet btn-sm";approve.textContent="اعتماد بعد التحقق من المصدر";
+      approve.onclick=async()=>{
+        if(!confirm("هل تحققت من النص والإجراء والسياسة الحالية من المصدر؟ لا تعتمد العروض المنتهية أو المعلومات غير المؤكدة."))return;
+        const key=c.id+"|"+r.id,previous=state.store.overrides[key];
+        state.store.overrides[key]={...previous,note:"QA_APPROVED: راجعه المالك",by:"owner",at:new Date().toISOString()};
+        try{await persist();buildIndex();renderCards();openCase(c.id);toast("تم الاعتماد بعد تحقق المالك")}
+        catch{state.store.overrides[key]=previous;toast("تعذّر الاعتماد")}
       };
       el.querySelector(".block-actions").prepend(approve);
     }
@@ -1611,7 +1646,7 @@ if (typeof document !== 'undefined' && document.body) {
       } else {
         const c = state.kase, r = state.reply;
         const en = $("#ed-en").value.trim();
-        state.store.overrides[`${c.id}|${r.id}`] = { body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
+        state.store.overrides[`${c.id}|${r.id}`] = { ...state.store.overrides[`${c.id}|${r.id}`], body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
         if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; }
         await persist();
         closeEditor();
@@ -1763,7 +1798,7 @@ if (typeof document !== 'undefined' && document.body) {
     const before=structuredClone(state.store);
     try {
       const data = JSON.parse(await file.text());
-      if(Array.isArray(data.translations)||Array.isArray(data.supplements)){
+      if(Array.isArray(data.translations)||Array.isArray(data.supplements)||Array.isArray(data.repairs)){
         const fresh=await api("/api/store");
         if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
         let applied=0,skipped=0,added=0;
@@ -1774,9 +1809,24 @@ if (typeof document !== 'undefined' && document.body) {
           if(!r||r.review||r.missing||c.internal||r.comp||r.prov!=="src"||r.en||r.enf||old?.en||!en||source!==latinDigits(v.source||"").trim()||protectedValues(source)!==protectedValues(en)){skipped++;continue}
           state.store.overrides[key]={...old,en,at:new Date().toISOString(),by:"owner"};applied++;
         }
+        let repaired=0,held=0;
+        for(const v of data.repairs||[]){
+          const c=state.cases.find(x=>x.id===v.caseId)||state.cases.find(x=>x.replies.some(r=>r.id===v.replyId));
+          const r=c?.replies.find(x=>x.id===v.replyId);
+          const key=c&&r?c.id+"|"+r.id:"",old=key?state.store.overrides[key]:null;
+          const source=latinDigits(old?.body||r?.body||"").trim(), supplied=latinDigits(v.source||"").trim();
+          const body=latinDigits(v.body||"").trim(), en=latinDigits(v.en||"").trim(),hold=String(v.hold||"").trim().slice(0,180);
+          if(state.role!=="owner"||!r||r.missing||c.internal||r.comp||r.prov!=="src"||r.en||r.enf||old?.en||old?.body||!supplied||!body||!en||
+             (source!==supplied && source!==explicitFields(supplied))||fixedValues(supplied)!==fixedValues(body)||protectedValues(body)!==protectedValues(en)){
+            skipped++;continue;
+          }
+          const note=(hold||r.review)?"QA_HOLD: "+(hold||"النص الأصلي معلّم للمراجعة"):"QA_FIXED: حقول اختيارية وترجمة مقابلة للمصدر";
+          state.store.overrides[key]={body,en,note,at:new Date().toISOString(),by:"owner"};
+          applied++;repaired++;if(note.startsWith("QA_HOLD:"))held++;
+        }
         const ids=new Set((state.store.custom||[]).map(c=>c.id));
         for(const v of data.supplements||[]){
-          const c=state.cases.find(x=>x.id===v.parentId);
+          const c=state.cases.find(x=>x.id===v.parentId)||state.cases.find(x=>x.replies.some(r=>r.id.startsWith(v.parentId+"-")));
           if(!c||c.internal||ids.has(v.id)||!Array.isArray(v.replies)||!v.replies.length)continue;
           const replies=v.replies.filter(r=>["rider","captain"].includes(r.kind)&&r.body?.trim()&&r.en?.trim()&&protectedValues(r.body)===protectedValues(r.en)).map(r=>({...r,prov:"draft",review:true,orig:""}));
           if(!replies.length)continue;
@@ -1784,7 +1834,7 @@ if (typeof document !== 'undefined' && document.body) {
         }
         if(!applied&&!added){toast("لا توجد إضافات جديدة مطابقة للمصدر");return}
         await persist();buildIndex();renderCards();showView("home");
-        const status=$("#sync-status");status.textContent="تم حفظ "+applied+" ترجمة مراجعة و"+added+" صياغة مقترحة · تم تجاوز "+skipped+" رد موجود أو مختلف المصدر";
+        const status=$("#sync-status");status.textContent="تم حفظ "+applied+" ترجمة مراجعة و"+added+" صياغة مقترحة · إصلاح "+repaired+" قالب · موقوف للمراجعة "+held+" · تم تجاوز "+skipped+" رد موجود أو مختلف المصدر";
         toast(status.textContent);return;
       }
       const ov = data.overrides || {};
@@ -1938,7 +1988,7 @@ if (typeof document !== 'undefined' && document.body) {
           stage: r.stage || "",
           title: r.prov==="draft" ? "صياغة مقترحة · "+(r.title||"") : r.alternative ? r.stage : r.title || "",
           review: !!r.review || r.prov === "ours", prov:r.prov || "",
-          fields: (r.fields || []).slice(),
+          fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
           ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
           original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,

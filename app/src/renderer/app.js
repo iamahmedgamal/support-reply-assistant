@@ -56,6 +56,7 @@ function drawFields(preview) {
     label.textContent=field;
     const box=document.createElement('input');
     box.dir='auto';box.autocomplete='off';box.maxLength=160;
+    box.placeholder='اختياري · ('+fieldLabel(field)+')';
     box.value=fieldValues.get(key)?.get(field) || '';
     box.oninput=()=>{
       if(!fieldValues.has(key))fieldValues.set(key,new Map());
@@ -73,6 +74,15 @@ function reword(raw) {
 function keyFor(card,body) {
   return JSON.stringify([state.manual,state.customerText,state.gender,card.id,card.replyId,body]);
 }
+function fieldLabel(k, english=false) {
+  const t=String(k).trim();
+  if(!english)return t;
+  const n=t.match(/^المبلغ\s+(\d+)$/);
+  if(n)return "Amount "+n[1];
+  const labels={"التاريخ":"Date","الوقت":"Time","تاريخ الرحلة":"Trip date","وقت الرحلة":"Trip time","تاريخ التحويل":"Transfer date","رقم الشكوى":"Complaint number","سبب الحظر":"Block reason","سبب المشكلة":"Issue reason","سبب زيادة السعر":"Fare increase reason","اسم المستند":"Document name","الغرض المفقود":"Lost item","عدد الرحلات":"Number of trips","عدد الرحلات المطلوبة":"Required trips","عدد الرحلات المكتملة":"Completed trips","عدد الساعات المطلوبة":"Required hours","عدد الساعات المكتملة":"Completed hours","معدل القبول المطلوب":"Required acceptance rate","معدل القبول الفعلي":"Actual acceptance rate","مدينة العرض":"Offer city","مدينة العمل":"Trip city","آخر أرقام الجوال":"Last digits of mobile number","من تاريخ":"From date","إلى تاريخ":"To date","تاريخ الطلب":"Request date","تاريخ انتهاء الفحص":"Inspection expiry date","تاريخ دورة التحويل":"Payout cycle date"};
+  return labels[t]||t;
+}
+
 function compose(card) {
   if(card.choices?.length && !card.stageSelected) return {body:'',original:'',alternate:'',missing:['اختار الرسالة حسب المرحلة'],tokens:[],fieldKey:''};
   const gender = state.gender;
@@ -93,9 +103,12 @@ function compose(card) {
   const fieldKey=JSON.stringify([state.manual,card.id,card.replyId,body]);
   const tokens=[...new Set(Array.from(body.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()))];
   const beforeFields=body;
-  const fill=raw=>raw.replace(/\{\{([^}]+)\}\}/g,(original,k)=>fieldValues.get(fieldKey)?.get(k.trim()) || original);
+  const missing=tokens.filter(k=>!fieldValues.get(fieldKey)?.get(k));
+  const fill=raw=>raw.replace(/\{\{([^}]+)\}\}/g,(_,k)=>{
+    const key=k.trim(),value=fieldValues.get(fieldKey)?.get(key);
+    return value?String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)&15)):"("+fieldLabel(key,!arabicBody)+")";
+  });
   body=fill(body);
-  const missing = (body.match(/\{\{[^}]+\}\}/g) || []).map((t) => t.replace(/[{}]/g, '').trim());
   const original = body;
   const alternate = fill(reword(beforeFields));
   const key = keyFor(card,body);
@@ -239,7 +252,7 @@ function renderCards() {
     if (composed.missing.length) {
       const missing = document.createElement('div');
       missing.className = 'missing';
-      missing.textContent = 'حقول ناقصة: ' + composed.missing.join('، ');
+      missing.textContent = 'حقول اختيارية ستظهر بين قوسين: ' + composed.missing.join('، ');
       el.appendChild(missing);
     }
 
@@ -253,7 +266,7 @@ function renderCards() {
   const active = list[state.selected];
   const preview = active && compose(active);
   drawFields(preview);
-  $('copy').disabled = !active || active.review || (active.enReview && (state.manual ? state.manualLang : state.language)==='en') || !preview.body.trim() || preview.missing.length > 0 || (!state.manual && state.canCopy === false);
+  $('copy').disabled = !active || active.review || (active.enReview && (state.manual ? state.manualLang : state.language)==='en') || !preview.body.trim() || (!state.manual && state.canCopy === false);
   const reBtn = $('rephrase');
   reBtn.disabled = !preview || preview.original === preview.alternate || !!active.review;
   reBtn.textContent = preview?.changed ? 'رجوع للأصل' : 'إعادة صياغة';
@@ -568,7 +581,7 @@ $('copy').onclick = async () => {
   const card = visibleCards()[state.selected];
   if (!card) return;
   const composed = compose(card);
-  if ($('copy').disabled || composed.missing.length || !composed.body.trim()) return;
+  if ($('copy').disabled || !composed.body.trim()) return;
   await window.app.copy(composed.body);
   const btn = $('copy');
   const original = btn.textContent;
