@@ -154,6 +154,8 @@ public class BxRect {
   $res.error = $_.Exception.Message
 } finally {
   $res.ms = [int]$sw.ElapsedMilliseconds
+  if ($stream) { try { $stream.Dispose() } catch { } }
+  if ($soft) { try { $soft.Dispose() } catch { } }
   if ($png -and (Test-Path $png)) { try { Remove-Item $png -Force } catch { } }
   $json = $res | ConvertTo-Json -Depth 7 -Compress
   [System.IO.File]::WriteAllText($OutFile, $json, (New-Object System.Text.UTF8Encoding($false)))

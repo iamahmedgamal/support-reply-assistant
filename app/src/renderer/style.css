@@ -306,3 +306,7 @@ button:focus-visible{outline:2px solid #7fe5bd;outline-offset:2px}
 
 #reply-language{background:var(--surface);color:var(--text);font:inherit;border:1px solid var(--line);border-radius:5px;max-width:33%}
 .panel.manual-mode #reply-language{display:none}
+
+#reply-fields{max-height:120px;overflow:auto;padding:4px 12px}
+#reply-fields label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:13px;margin:5px 0}
+#reply-fields input{width:60%;min-width:0;padding:6px;border-radius:4px;background:var(--surface);border:1px solid var(--line);color:var(--text)}

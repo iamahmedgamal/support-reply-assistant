@@ -433,10 +433,12 @@
   };
 
   function reviewDesk() {
-    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","من غير قسم"].map(k=>[k,[]]));
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
     for (const c of state.cases) {
+      const hub=state.sections.find(s=>s.id===c.section)?.hub;
+      if(hub!=="hub-lost" && /مفقود|غرض متروك|العثور على الغرض/.test(c.title+" "+c.sectionName)) groups.get("راجع تصنيف المفقودات").push({c});
       if (!sections.has(c.section)) groups.get("من غير قسم").push({c});
       for (const r of c.replies) {
         count++;
@@ -873,6 +875,7 @@
     const ov=overrideFor(c,r);
     if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
+    if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
       state.mode==="orig" ? r.orig : bodyFor(c,r,"");
@@ -1671,7 +1674,7 @@
       const sel = window.getSelection();
       if (!el || !e.clipboardData || !sel || sel.isCollapsed) return;
       const node = sel.anchorNode;
-      if (!node || !el.contains(node)) return;
+      if (!node || !sel.containsNode(el,true)) return;
       for (const block of el.querySelectorAll(".reply-block")) {
         if (block.dataset.locked && sel.containsNode(block,true)) { e.preventDefault();toast(block.dataset.locked);return; }
       }

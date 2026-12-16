@@ -105,6 +105,8 @@ function pushState(extra) {
     reading: false,
     update: updateState,
     languageChoice,
+    screenRevision,
+    scenario:lastScenario,
     stopped,
     pending: true,
     needsSide: false,
@@ -183,12 +185,14 @@ function langLabel(code) {
 }
 
 let screenKey = '';
+let screenRevision=0;
 let readEpoch = 0;
 function screenWindow(windows) {
   const matches = windows.filter(w => isBeehiveWindow(w) && /^chrome$/i.test(w.process));
   return matches.find(w => w.foreground) || (matches.length === 1 ? matches[0] : null);
 }
 function resetScreen() {
+  screenRevision++; lastScenario=null;
   cards = []; lastAnalysis = null; lastCustomerText = ''; screenKey = '';
   customerName = ''; nameChoices = []; gender = ''; genderReason = ''; selected = 0;
 }
@@ -240,8 +244,7 @@ async function readOnce() {
     const truncatedTop = Boolean(lines.length && Number(lines[0].tp) <= 40);
 
     if (!verdict.target) {
-      cards = [];
-      lastCustomerText = '';
+      resetScreen();
       pushState({
         message: 'لا توجد رسالة من العميل على الشاشة.',
         cards: [], customerText: '', source, detail,
@@ -252,7 +255,7 @@ async function readOnce() {
 
     const answerTarget = { text: verdict.target.text, time: verdict.target.time || '', role: 'customer' };
     if (!verdict.pending) {
-      cards = [];
+      resetScreen();
       lastCustomerText = verdict.target.text;
       pushState({
         message: 'مفيش رد مطلوب — آخر رسالة من العميل اترد عليها.',
@@ -457,7 +460,7 @@ function currentLanguage(text) {
 function candidateList(text, language) {
   const active = currentMatcher();
   if (!active) return {list:[], englishMissing:0};
-  const genderGuess = detectGender(text);
+  const genderGuess = detectGender(text).gender;
   const eligible = casesForAudience(store.library.cases,audience);
   const results = active.match(text, 8);
   const out = [];
@@ -552,7 +555,7 @@ async function buildCards(text) {
   const empty = {
     cards: [], method: 'text', note: '',
     name: nameChoices.length ? nameChoices[0].text : '',
-    gender: personaEarly.gender || '',
+    gender: personaEarly.gender || ({male:'m',female:'f'}[detectGender(text).gender] || ''),
     genderReason: personaEarly.gender ? ('من الصفحة: ' + personaEarly.evidence) : '',
     stage: ctx.scenario.stage, stageEn: ctx.scenario.stageEn,
     nextStep: '', nextStepEn: '',
@@ -603,7 +606,7 @@ async function checkBrowserNow() {
   const listing = await listBrowserWindows();
   targetWindow = screenWindow(listing.windows || []);
   setupNeeded = false;
-  if (targetWindow) { firstRead = true; startPolling(); }
+  if (targetWindow && !stopped) { firstRead = true; startPolling(); }
   pushState({});
   return { ok: Boolean(targetWindow), title: targetWindow ? targetWindow.title : '', error: listing.ok === false ? String(listing.error || '') : '' };
 }

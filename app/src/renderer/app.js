@@ -36,6 +36,36 @@ const courtesy = [
   [/We appreciate your patience/i,'Thank you for your patience']
 ];
 let rewriteKey = '';
+const fieldValues=new Map();
+function clearDraft() {
+  rewriteKey='';
+  fieldValues.clear();
+  $('reply-fields').replaceChildren();
+  $('reply-fields').hidden=true;
+  delete $('reply-fields').dataset.key;
+}
+function drawFields(preview) {
+  const host=$('reply-fields');
+  const key=preview?.fieldKey || '';
+  if(host.dataset.key===key) return;
+  host.dataset.key=key;
+  host.replaceChildren();
+  host.hidden=!preview?.tokens.length;
+  for(const field of preview?.tokens || []) {
+    const label=document.createElement('label');
+    label.textContent=field;
+    const box=document.createElement('input');
+    box.dir='auto';box.autocomplete='off';box.maxLength=160;
+    box.value=fieldValues.get(key)?.get(field) || '';
+    box.oninput=()=>{
+      if(!fieldValues.has(key))fieldValues.set(key,new Map());
+      fieldValues.get(key).set(field,box.value.trim());
+      rewriteKey='';
+      renderCards();
+    };
+    label.append(box);host.append(label);
+  }
+}
 function reword(raw) {
   const rule = courtesy.find(([pattern]) => pattern.test(raw));
   return rule ? raw.replace(...rule) : raw;
@@ -53,18 +83,23 @@ function compose(card) {
   const arabicBody = /[\u0600-\u06FF]/.test(String(body).replace(/\{\{[^}]*\}\}/g, ''));
   const token = '\\{\\{\\s*اسم العميل\\s*\\}\\}|\\{\\{\\s*customer(_?name)?\\s*\\}\\}';
   if (name) {
-    body = body.replace(new RegExp(token, 'gi'), name);
+    body = body.replace(new RegExp(token, 'gi'), () => name);
   } else if (arabicBody) {
     body = body.replace(new RegExp(token, 'g'), 'حضرتك');
   } else {
     body = stripPlaceholder(body, token);
   }
+  const fieldKey=JSON.stringify([state.manual,card.id,card.replyId,body]);
+  const tokens=[...new Set(Array.from(body.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()))];
+  const beforeFields=body;
+  const fill=raw=>raw.replace(/\{\{([^}]+)\}\}/g,(original,k)=>fieldValues.get(fieldKey)?.get(k.trim()) || original);
+  body=fill(body);
   const missing = (body.match(/\{\{[^}]+\}\}/g) || []).map((t) => t.replace(/[{}]/g, '').trim());
   const original = body;
-  const alternate = reword(body);
+  const alternate = fill(reword(beforeFields));
   const key = keyFor(card,body);
   const changed = rewriteKey === key && alternate !== body;
-  return {body: changed ? alternate : body, original, key, changed, alternate, missing};
+  return {tokens,fieldKey,body: changed ? alternate : body, original, key, changed, alternate, missing};
 
 }
 
@@ -199,6 +234,7 @@ function renderCards() {
   });
   const active = list[state.selected];
   const preview = active && compose(active);
+  drawFields(preview);
   $('copy').disabled = !active || active.review || (active.enReview && (state.manual ? state.manualLang : state.language)==='en') || !preview.body.trim() || preview.missing.length > 0 || (!state.manual && state.canCopy === false);
   const reBtn = $('rephrase');
   reBtn.disabled = !preview || preview.original === preview.alternate || !!active.review;
@@ -292,9 +328,9 @@ function renderNameChoices() {
 }
 
 function render(next) {
-  if (next && (next.customerText !== state.customerText || next.stopped)) rewriteKey = '';
+  if (next && !state.manual && (next.screenRevision !== state.screenRevision || next.customerText !== state.customerText || next.stopped)) clearDraft();
   if(next?.audience && next.audience !== state.audience) {
-    manualSequence++; state.manualCards=[];
+    clearDraft(); manualSequence++; state.manualCards=[];
     state.manualNote='ابحث تاني للمستلم الجديد';
   }
   if(next?.languageChoice) $('reply-language').value=next.languageChoice;
@@ -621,7 +657,7 @@ function runManualBrowse() {
 }
 
 $('manual-toggle').onclick = () => {
-  state.manual = !state.manual;
+  clearDraft(); state.manual = !state.manual;
   state.selected = 0;
   if (state.manual && !state.manualCards.length) {
     state.manualNote = 'الصق رسالة العميل، أو دوس «تصفّح المكتبة».';
@@ -634,13 +670,13 @@ $('manual-toggle').onclick = () => {
 $('manual-close').onclick = () => { $('manual-toggle').click(); };
 
 $('manual-q').addEventListener('input', () => {
-  manualSequence++; state.manualCards=[]; renderCards();
+  clearDraft(); manualSequence++; state.manualCards=[]; renderCards();
   clearTimeout(manualTimer);
   manualTimer = setTimeout(runManualSearch, 250);
 });
 
 $('manual-lang').onclick = () => {
-  manualSequence++; state.manualCards=[]; state.selected=0; renderCards();
+  clearDraft(); manualSequence++; state.manualCards=[]; state.selected=0; renderCards();
   state.manualLang = state.manualLang === 'en' ? 'ar' : 'en';
   if (String($('manual-q').value || '').trim()) runManualSearch();
   else render();
@@ -649,7 +685,7 @@ $('manual-lang').onclick = () => {
 $('manual-browse').onclick = () => runManualBrowse();
 
 $('manual-clear').onclick = () => {
-  manualSequence++; $('manual-q').value = '';
+  clearDraft(); manualSequence++; $('manual-q').value = '';
   state.manualCards = [];
   state.manualQuery = '';
   state.selected = 0;
