@@ -1065,7 +1065,11 @@
     $("#ed-body").value = isNew ? "" : bodyFor(c, r, "{{اسم العميل}}");
     const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
     $("#ed-en").value = isNew ? "" : String(ovEn);
-    $("#ed-en-hint").textContent = "";
+    /* الأوتوماتيك بيبدأ من هنا: العربي اللي في الصندوق هو اللي الإنجليزي متساوي معاه،
+       ومفيش تعديل يدوي على الإنجليزي لسه. */
+    clearTimeout(enTimer);
+    enBusy = null; enManual = false; enSrc = $("#ed-body").value.trim();
+    enHint("");
     $("#reply-list").hidden = true;
     $("#editor").hidden = false;
     $("#controls").style.opacity = ".45";
@@ -1085,27 +1089,66 @@
     $("#controls").style.pointerEvents = "";
   }
 
-  async function translateEditor() {
-    const btn = $("#ed-translate"), hint = $("#ed-en-hint");
-    const text = $("#ed-body").value.trim();
-    if (!text) { toast("متن الرد فاضي"); return; }
-    const old = btn.textContent;
-    btn.disabled = true; btn.textContent = "…بترجم";
-    hint.textContent = "";
+  /* ---------- الترجمة الأوتوماتيك ----------
+     العربي هو الأصل: أي تعديل في متن الرد العربي بيحدّث النسخة الإنجليزية لوحده
+     (نداء /api/translate على Workers AI). لو الإنجليزي اتعدّل بإيد، الأوتوماتيك بيقف
+     وما بيكتبش فوق الشغل اليدوي، والزرار اليدوي بيفضل موجود. */
+  let enManual = false;   /* الإنجليزي اتعدّل بإيد بعد آخر ترجمة */
+  let enBusy = null;      /* وعد الترجمة الجارية */
+  let enTimer = null;     /* مؤقت الانتظار بعد آخر حرف */
+  let enSrc = "";         /* آخر نص عربي اترجم */
+
+  function enHint(txt) { const h = $("#ed-en-hint"); if (h) h.textContent = txt || ""; }
+
+  async function translateToEn(force) {
+    if (!state.editing) return;
+    const body = $("#ed-body").value.trim();
+    if (!body) { enHint(""); return; }
+    if (!force && (enManual || body === enSrc)) {
+      if (enManual) enHint("الإنجليزي متعدّل بإيدك — سايبه زي ما هو. «ترجم من العربي دلوقتي» لو تحب تحدّثه.");
+      return;
+    }
+    enHint("…بيترجم من العربي");
     try {
-      const res = await api("/api/translate", { method: "POST", body: JSON.stringify({ text }) });
+      const res = await api("/api/translate", { method: "POST", body: JSON.stringify({ text: body }) });
       const t = String((res && res.text) || "").trim();
       if (!t) throw new Error("empty");
+      /* العربي اتغيّر وهو بيترجم: النتيجة دي بقت قديمة، بنترجم اللي موجود دلوقتي. */
+      if ($("#ed-body").value.trim() !== body) return translateToEn(force);
       $("#ed-en").value = t;
-      hint.textContent = "ترجمة مقترحة — راجعها وعدّلها قبل الحفظ";
+      enSrc = body; enManual = false;
+      enHint("الإنجليزي اتحدّث أوتوماتيك من العربي — راجعه قبل الحفظ");
     } catch (e) {
-      hint.textContent = "تعذّرت الترجمة — اكتب الإنجليزي يدويًا";
-    } finally { btn.disabled = false; btn.textContent = old; }
+      enHint("تعذّرت الترجمة الأوتوماتيك — اضغط «ترجم من العربي دلوقتي» أو اكتبه بنفسك");
+    }
+  }
+
+  function scheduleTranslate() {
+    if (!state.editing) return;
+    clearTimeout(enTimer);
+    enTimer = setTimeout(() => { enBusy = translateToEn(false).finally(() => { enBusy = null; }); }, 1100);
+  }
+
+  async function translateEditor() {
+    const btn = $("#ed-translate"), old = btn.textContent;
+    if (!$("#ed-body").value.trim()) { toast("متن الرد فاضي"); return; }
+    btn.disabled = true; btn.textContent = "…بترجم";
+    enManual = false;
+    clearTimeout(enTimer);
+    try { await translateToEn(true); } finally { btn.disabled = false; btn.textContent = old; }
   }
 
   async function saveEdit() {
     const body = $("#ed-body").value.trim();
     if (!body) { toast("متن الرد فاضي"); return; }
+    /* الإنجليزي لازم يطابق العربي اللي بيتحفظ: بنستنى الترجمة الجارية، ولو العربي اتغيّر
+       من غير ترجمة بنترجمه قبل الحفظ — إلا لو الإنجليزي متعدّل بإيد، ساعتها بنسيبه. */
+    clearTimeout(enTimer);
+    if (enBusy) { try { await enBusy; } catch (e) {} }
+    if (!enManual && $("#ed-body").value.trim() !== enSrc) {
+      enBusy = translateToEn(false);
+      try { await enBusy; } catch (e) {} finally { enBusy = null; }
+    }
     try {
       if (state.newMode) {
         const title = $("#ed-title").value.trim() || "كيس جديد";
@@ -1578,6 +1621,10 @@
     $("#del-btn").onclick = deleteCustom;
     $("#ed-save").onclick = saveEdit;
     $("#ed-translate").onclick = translateEditor;
+    /* العربي هو الأصل: التعديل فيه بيحدّث الإنجليزي بعد ما يبطّل كتابة،
+       والتعديل اليدوي في الإنجليزي بيوقف الأوتوماتيك. */
+    $("#ed-body").addEventListener("input", scheduleTranslate);
+    $("#ed-en").addEventListener("input", () => { enManual = true; enSrc = ""; enHint("الإنجليزي متعدّل بإيدك — بيتحفظ زي ما هو."); });
     $("#ed-cancel").onclick = closeEditor;
     $("#ed-reset").onclick = resetEdit;
     $("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
