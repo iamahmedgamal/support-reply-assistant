@@ -17,6 +17,8 @@ directories:
 
 files:
   - src/**/*
+  - "!src/cdp.js"
+  - "!src/ps/**"
   - package.json
 
 win:

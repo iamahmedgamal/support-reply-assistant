@@ -1,8 +1,8 @@
 {
   "name": "beehive-reader",
   "productName": "BeehiveReply",
-  "version": "3.0.15-beta.1",
-  "description": "مساعد الردود - بيقرا المحادثة من شجرة الوصول ويقترح ٣ ردود",
+  "version": "3.0.15",
+  "description": "مساعد الردود - بيقرا المحادثة من صورة النافذة ويقترح ٣ ردود",
   "main": "src/main.js",
   "author": "Ahmed Gamal",
   "license": "UNLICENSED",

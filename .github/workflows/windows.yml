@@ -1,0 +1,46 @@
+name: Build and check Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, review/screen-only-replies]
+    paths: ['app/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node --test test/screen.test.cjs
+      - run: npm run dist
+      - name: Verify packaged resources and installer metadata
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = "BeehiveReply-Setup-$version.exe"
+          foreach ($f in @($installer,"latest.yml","win-unpacked/resources/app-update.yml","win-unpacked/resources/ps/ocr.ps1","win-unpacked/resources/ps/list-windows.ps1")) {
+            if (!(Test-Path "dist/$f")) { throw "Missing $f" }
+          }
+          if (!(Select-String -Path dist/latest.yml -SimpleMatch $installer)) { throw 'Incorrect version' }
+          $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash "dist/$installer" -Algorithm SHA512).Hash))
+          if (!(Select-String -Path dist/latest.yml -SimpleMatch $hash)) { throw 'Hash mismatch' }
+          $result = Join-Path $env:RUNNER_TEMP 'windows.json'
+          & powershell.exe -NoProfile -File dist/win-unpacked/resources/ps/list-windows.ps1 -OutFile $result
+          if (!(Get-Content $result -Raw | ConvertFrom-Json).ok) { throw 'Window enumeration failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeehiveReply-Windows
+          if-no-files-found: error
+          path: |
+            app/dist/BeehiveReply-Setup-*.exe
+            app/dist/latest.yml
+            app/dist/*.blockmap
