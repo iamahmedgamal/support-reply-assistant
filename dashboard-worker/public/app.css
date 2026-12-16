@@ -800,3 +800,8 @@ input, textarea { font: inherit; color: inherit; }
 .copy:disabled{background:var(--panel-2);color:var(--ink);white-space:normal;cursor:not-allowed}
 button:focus-visible{outline:2px solid #299e77;outline-offset:2px}
 @media(max-width:560px){#cards .card{padding:12px;gap:6px;border-bottom:1px solid var(--line)}}
+
+#search-filters{margin-top:14px}
+#search-filters select{padding:7px 12px;background:var(--panel);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:5px}
+#search-filters label{display:flex;align-items:center;gap:6px;color:var(--ink)}
+#filter-en{accent-color:#21835e}

@@ -371,6 +371,9 @@
       c._hay += " " + arNorm(en);
       c._bt = tok(c.replies.map(r=>[r.title,r.body,r.stage].join(" ")).join(" ")+" "+en);
     }
+    const select=$("#filter-hub"), before=select.value;
+    select.replaceChildren(new Option("كل الأقسام",""),...state.hubs.map(h=>new Option(h.name,h.id)));
+    select.value=state.hubs.some(h=>h.id===before)?before:"";
     const catSel = $("#ed-cat");
     if (catSel) {
       catSel.innerHTML = state.hubs.map((h) => `<optgroup label="${esc(h.name)}">` +
@@ -390,13 +393,13 @@
     for (const c of state.cases || []) {
       for (const r of c.replies || []) {
         if (r.prov === "ours") ours++; else if (r.prov === "edit") edit++; else src++;
-        const hasText = !!String(r.body || r.f || "").trim();
+        const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
         if (r.missing && !hasText) { miss++; continue; }
         /* «محتاج مراجعتك» = رد فيه نص فعلاً ومحتاج عين أحمد: مكتوب جديد أو إنجليزي جديد */
         if (hasText && (r.review || r.enNew)) rev++;
       }
     }
-    el.textContent = `من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
+    el.textContent = `الإجمالي ${fmtNum(src+ours+edit)} · من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
       + ` · محتاج مراجعتك ${fmtNum(rev)}` + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
   }
   /* ---------- views ---------- */
@@ -465,7 +468,15 @@
         for(const {c,r} of rows) {
           const row=document.createElement("button");
           row.textContent=[c.sectionName,c.title,r?.title!==c.title?r?.title:"",r?.id].filter(Boolean).join("  /  ");
-          row.onclick=()=>{ if(r) state.kind=r.kind; openCase(c.id); };
+          row.onclick=()=>{
+            if(r) state.kind=r.kind;
+            openCase(c.id);
+            if(r) {
+              state.stage=r.stage || ""; pickReply(); renderStages(); renderFields(); renderComp(); renderReply();
+              const index=replyOrder(c).indexOf(r);
+              $("#reply-list").children[index]?.scrollIntoView?.({block:"nearest"});
+            }
+          };
           list.append(row);
         }
       };
@@ -497,6 +508,15 @@
     $("#hub-sub").textContent = h.desc || "";
     const wrap = $("#hub-cards");
     wrap.innerHTML = "";
+    if(h.id==="hub-lost"){
+      const all=cardEl("المفقودات في كل الأقسام","ابحث في حالات الركاب والكباتن والسلامة كمان",0,()=>{
+        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
+        const input=$("#global-search"); input.value="مفقودات";
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+      }, ICONS.default);
+      all.querySelector(".card-count")?.remove();
+      wrap.appendChild(all);
+    }
     const secs = state.sections.filter((s) => s.hub === h.id);
     for (const sc of secs) {
       wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default));
@@ -628,15 +648,25 @@
   }
 
   function renderSearch() {
-    const items = searchMatches();
+    const hub=$("#filter-hub").value, kind=$("#filter-kind").value, english=$("#filter-en").checked;
+    const matches=searchMatches();
+    const items=matches.filter(c=>
+      (!hub || state.sections.some(s=>s.id===c.section&&s.hub===hub)) &&
+      (!kind && !english || c.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en || "").trim()))));
+    for(const input of $("#search-filters").querySelectorAll("select,input")) input.onchange=renderSearch;
     $("#search-count").textContent = items.length
-      ? fmtNum(items.length) + " نتيجة في كل الكيسات"
+      ? fmtNum(items.length) + " من " + fmtNum(matches.length) + " نتيجة"
       : "مفيش نتائج";
     const list = $("#search-list");
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
     const frag = document.createDocumentFragment();
-    for (const c of items.slice(0, 100)) frag.appendChild(rowEl(c, true));
+    for(const c of items) {
+      const row=rowEl(c,true);
+      const open=row.onclick;
+      row.onclick=()=>{if(kind) state.kind=kind; open();};
+      frag.appendChild(row);
+    }
     list.appendChild(frag);
   }
 
@@ -650,6 +680,7 @@
       state.comp=null;
     }
     state.kase = c;
+    state.stage=null;
     state.editing = false;
     state.fieldVals = {};
     const kinds = KINDS.map((k) => k.id).filter((k) => c.replies.some((r) => r.kind === k));
@@ -700,7 +731,7 @@
       b.setAttribute("aria-pressed", String(state.kind === k.id));
       const st = [...new Set(state.kase.replies.filter((r) => r.kind === k.id).map((r) => r.stage).filter(Boolean))];
       b.textContent = st.length === 1 ? `${k.label} · ${st[0]}` : k.label;
-      b.onclick = () => { state.kind = k.id; state.stage = null; pickReply(); renderKindTabs(); renderStages(); renderChips(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
+      b.onclick = () => { state.kind = k.id; state.comp=null; state.fieldVals={}; state.disc=null; $("#client-name").value=""; state.stage = null; pickReply(); renderKindTabs(); renderStages(); renderChips(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
       wrap.appendChild(b);
     }
   }
@@ -708,7 +739,7 @@
   function renderStages() {
     const wrap = $("#stage-row");
     const same = state.kase.replies.filter((r) => r.kind === state.kind);
-    const stages = [...new Set(same.map((r) => r.stage).filter(Boolean))];
+    const stages = [...new Set(same.map(r => r.stage || ""))];
     wrap.innerHTML = "";
     wrap.hidden = stages.length < 2;
     for (const s of stages) {
@@ -716,8 +747,8 @@
       b.className = "chip";
       b.type = "button";
       b.setAttribute("aria-pressed", String(state.stage === s));
-      b.textContent = s;
-      b.onclick = () => { state.stage = s; pickReply(); renderStages(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
+      b.textContent = s || "الرد الأساسي";
+      b.onclick = () => { state.comp=null; state.fieldVals={}; state.stage = s; pickReply(); renderStages(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
       wrap.appendChild(b);
     }
   }
@@ -734,7 +765,7 @@
     const wrap = $("#fields-row");
     wrap.innerHTML = "";
     const fields = (state.reply && state.reply.fields) || [];
-    wrap.hidden = !fields.length;
+    wrap.hidden = true;
     for (const f of fields) {
       const lab = document.createElement("label");
       lab.className = "field mini-field";
@@ -866,9 +897,7 @@
   const ROLE_LABEL = { rider: "رد العميل", captain: "رد الكابتن", notice: "تنبيه", staff: "ملاحظة داخلية" };
 
   function replyOrder(c) {
-    const rank = (r) => (r.kind === "rider" ? 0 : r.kind === "staff" ? 3 : 1);
-    return (c.replies || []).map((r, i) => ({ r, i }))
-      .sort((a, b) => (rank(a.r) - rank(b.r)) || (a.i - b.i)).map((x) => x.r);
+    return c.replies.filter(r=>r.kind===state.kind && (r.stage || "")===(state.stage || ""));
   }
 
   function copyIssue(c,r) {
@@ -1023,7 +1052,7 @@
     for (const el of $$(".locked-line")) el.hidden = true;
     $("#ed-reset").hidden = isNew || !overrideFor(c, r);
     $("#ed-save").textContent = isNew ? "إضافة الكيس" : "حفظ التعديل";
-    $("#ed-body").value = isNew ? "" : bodyFor(c, r, $("#client-name").value.trim());
+    $("#ed-body").value = isNew ? "" : bodyFor(c, r, "{{اسم العميل}}");
     const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
     $("#ed-en").value = isNew ? "" : String(ovEn);
     $("#ed-en-hint").textContent = "";
@@ -1067,10 +1096,6 @@
   async function saveEdit() {
     const body = $("#ed-body").value.trim();
     if (!body) { toast("متن الرد فاضي"); return; }
-    if (!state.newMode && !$("#ed-en").value.trim()) {
-      await translateEditor();
-      if ($("#ed-en").value.trim()) { toast("اتولّدت ترجمة إنجليزية — راجعها وبعدين اضغط حفظ"); return; }
-    }
     try {
       if (state.newMode) {
         const title = $("#ed-title").value.trim() || "كيس جديد";
@@ -1508,6 +1533,7 @@
       state.hq = gs.value.trim();
       $("#global-search-clear").hidden = !state.hq;
       if (!state.hq) {
+        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
         const back = state.prevView || "home";
         if (back === "section") renderSection();
         if (back === "hub") renderHub();
@@ -1519,6 +1545,7 @@
       showView("search");
     });
     $("#global-search-clear").onclick = () => {
+      $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
       state.hq = "";
       gs.value = "";
       $("#global-search-clear").hidden = true;
@@ -1687,7 +1714,7 @@
       if (e.key === "Escape" && state.editing) closeEditor();
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && state.view === "tpl") {
         const b = document.querySelector("#reply-list .reply-block .copy");
-        if (b) b.click();
+        if (b && $$("#reply-list .reply-block .copy").length === 1 && !state.editing) b.click();
       }
     });
 
