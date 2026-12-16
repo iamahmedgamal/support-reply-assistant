@@ -1,9 +1,8 @@
 name: Build and check Windows installer
+# Manual only. The installer is built on the machine, so a Windows runner on every push spent the most expensive
+# minutes we have on a build nobody was waiting for. Run it from the Actions tab when a packaged installer is wanted.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, review/screen-only-replies]
-    paths: ['app/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
