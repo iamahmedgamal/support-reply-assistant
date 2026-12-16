@@ -311,6 +311,18 @@ if (typeof document !== 'undefined' && document.body) {
     $("#font-preview").textContent = fontPreviewText();
   }
 
+  // Replace only empty slots, preserving literal values, source text and URLs.
+  function explicitFields(value){
+    let slot=0;
+    return String(value||"").replace(/بمبلغ\. ريال/g,"بمبلغ ريال")
+      .replace(/(?:في تاريخ|بتاريخ) الساعة المذكورة/g,"بتاريخ {{التاريخ}} الساعة {{الوقت}}")
+      .replace(/في الساعة المذكورة/g,"الساعة {{وقت الرحلة}}")
+      .replace(/بتاريخ XX XX XX/g,"بتاريخ {{تاريخ الرحلة}}")
+      .replace(/\bXX (?=ريال)/g,"")
+      .replace(/(بقيمة|الفائض|مديونيتك:|قيمتها:|الحالي هو|بمبلغ|مبلغ|مديونيتك الآن|مدان ب|كانت|المديونية|والتعويضات|رصيد|اخذ|رصيد ب|اجمالي الرصيد|مدان|وقدره|مدان ب:|رصيدك ب|الفارق|مديونيتك|الرحلة|الرحله:|المستحقة|إلالغاء|بإجمالي|رصيدك|منك|خصم|كان|بسعر|الى) ريال(?=[،.\s]|$)/g,
+      (_,prefix)=>prefix+" {{المبلغ "+(++slot)+"}} ريال");
+  }
+
   /* ---------- data ---------- */
   function buildIndex() {
     const data = window.CASES_DATA || { sections: [], cases: [] };
@@ -402,6 +414,17 @@ if (typeof document !== 'undefined' && document.body) {
       }
       for(const r of c.replies){
         if(!c.custom && !r.missing && !overrideFor(c,r)?.body && r.prov==="src"){
+          if(c.legacy || /^p[0-9]/.test(r.id)){
+            const prepared=explicitFields(r.body);
+            if(prepared!==r.body){
+              const female=explicitFields(r.f || r.body);
+              if(protectedValues(prepared)!==protectedValues(female)){
+                r.gap="راجع اختلاف الحقول بين الصيغتين";r.review=true;
+              }
+              r.body=prepared;r.f=female;r.needsInput=true;
+              if(r.en && protectedValues(r.en)!==protectedValues(prepared))r.enNew=true;
+            }
+          }
           const core=(r.body||"").split("تشرفنا بخدمتك")[0].trim();
           const links=Array.from((r.orig||"").matchAll(/https:\/\/[^\s<>"]+/g),m=>m[0].replace(/[.،]+$/,""));
           if(/(?:الرابط|الموقع|اليوتيوب) التالي[:.، ]*$/.test(core) && !core.includes("https://")){
@@ -1120,6 +1143,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
     if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
     if (r.gap) return r.gap;
+    if (r.needsInput && state.mode==="orig")return "الحقول في النسخة الجاهزة";
     if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
@@ -1127,6 +1151,10 @@ if (typeof document !== 'undefined' && document.body) {
     if(!String(raw || "").trim()) return state.lang==="en" ? "مفيش نسخة إنجليزية" : "محتاج مصدر";
     const required=new Set([...Array.from(raw.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim())]);
     const missing=[...required].filter(k=>!/^(اسم العميل|name|customer_?name)$/i.test(k) && !String(state.fieldVals[k] || "").trim());
+    for(const field of required){
+      const value=latinDigits(state.fieldVals[field]||"").trim();
+      if(value && /^المبلغ \d+$/.test(field) && !/^-?\d+(?:[.٫]\d{1,2})?$/.test(value))return "راجع "+field;
+    }
     if(missing.length) return "كمّل الحقول · "+missing.join("، ");
     return "";
   }
