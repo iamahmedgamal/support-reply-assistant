@@ -490,6 +490,7 @@ function candidateList(text, language) {
       id: r.id,
       replyId: reply.id,
       title: r.title,
+      choices: manual.stageChoices(caseItem,{language,gender:genderGuess,percent:r.percent,kindLabel:picked.label}),
       caseTitle: caseItem.title || r.title,
       replyTitle: reply.title || '',
       stage: reply.stage || '',

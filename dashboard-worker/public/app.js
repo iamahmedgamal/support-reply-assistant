@@ -7,6 +7,26 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
+const relatedCases = [
+  ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
+  ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
+];
+function refineCourtesy(value,kind) {
+  const text=String(value||'');
+  const pieces=text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g);
+  return pieces.map((part,i)=>{
+    if(i%2)return part;
+    let s=part.replace(/\brecieved\b/g,"received").replace(/\binconvience\b/g,"inconvenience")
+      .replace(/(^|\s)الازعاج(?=\s|[.،]|$)/g,"$1الإزعاج")
+      .replace(/(^|\s)الاجراء(?=\s|[.،]|$)/g,"$1الإجراء")
+      .replace(/سيتم مراجعة/g,"ستتم مراجعة").replace(/(^|\s)تم مراجعة/g,"$1تمت مراجعة")
+      .replace(/نعتذر منك على/g,"نعتذر لك عن").replace(/عن ما حدث/g,"عمّا حدث");
+    if(kind==="rider")s=s.replace(/نعتذر لك عن تصرف الكابتن،/,"نأسف لما تعرّضت له، ونعتذر لك عن تصرف الكابتن،")
+      .replace(/نرجو توضيح ما حدث بالتفصيل من بداية الرحلة/,"حتى نفهم ما حدث، نرجو مشاركة التفاصيل من بداية الرحلة")
+      .replace(/نأسف لما حدث لك من تجربة غير مرضية/,"نأسف لأن تجربتك لم تكن كما توقعت");
+    return s;
+  }).join('');
+}
   const KINDS = [
     { id: "rider", label: "رد العميل" },
     { id: "captain", label: "رد الكابتن" },
@@ -373,6 +393,16 @@ if (typeof document !== 'undefined' && document.body) {
       const ov = state.store.overrides[`${c.id}|${r.id}`];
       if (ov && typeof ov.en === "string" && ov.en.trim()) r.en = ov.en;
     }
+    for(const c of cases) {
+      const g=relatedCases.find(ids=>ids.includes(c.id));
+      if(g){
+        const extra=cases.filter(x=>g.includes(x.id)).map(x=>x.title).join(" ");
+        c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
+      }
+      for(const r of c.replies){
+        if((!r.stage && c.id==="s7-03") || (c.id==="s4-03" && r.kind==="captain"))r.stage=r.title;
+      }
+    }
     state.cases = cases;
     let secs = data.sections.map((s) => ({ ...s }));
     for (const s of LEGACY_SECTIONS) {
@@ -733,8 +763,10 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function rowEl(c, withSection) {
-    const kinds = [...new Set(c.replies.map((r) => r.kind))];
-    const stages = [...new Set(c.replies.map((r) => r.stage).filter(Boolean))];
+    const ids=relatedCases.find(g=>g.includes(c.id));
+    const linked=ids?state.cases.filter(x=>ids.includes(x.id)).flatMap(x=>x.replies):c.replies;
+    const kinds = [...new Set(linked.map((r) => r.kind))];
+    const stages = [...new Set(linked.filter(r=>r.kind==="captain").map(r=>r.stage||r.title).filter(Boolean))];
     const review = c.replies.some((r) => r.review);
     const b = document.createElement("button");
     b.type = "button";
@@ -744,7 +776,7 @@ if (typeof document !== 'undefined' && document.body) {
       ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} مراحل</span>` : ""}
       ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">مكتوب جديد</span>` : ""}</span>
       <span class="r-arrow">←</span>`;
-    b.onclick = () => openCase(c.id);
+    b.onclick = () => {state.kind=(state.view==="search" && $("#filter-kind").value) || "rider";openCase(c.id);};
     return b;
   }
 
@@ -803,6 +835,7 @@ if (typeof document !== 'undefined' && document.body) {
     state.stage=null;
     state.editing = false;
     state.fieldVals = {};
+
     const kinds = KINDS.map((k) => k.id).filter((k) => c.replies.some((r) => r.kind === k));
     state.kind = kinds.includes(state.kind) && c.replies.some((r) => r.kind === state.kind) ? state.kind : kinds[0];
     pickReply();
@@ -998,7 +1031,8 @@ if (typeof document !== 'undefined' && document.body) {
     } else {
       const body = bodyFor(c, r, name);
       const comp = r.comp === true && state.comp ? "\n\n" + compText(state.comp) : "";
-      out = body + comp;
+      const usePolish=!overrideFor(c,r)?.body && !r.review && !r.missing && r.prov==="src" && r.kind!=="staff" && !c.internal;
+      out = (usePolish?refineCourtesy(body,r.kind):body) + comp;
       const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
       if (discReady(dd)) out += "\n\n" + discSentence(dd);
     }
@@ -1020,7 +1054,7 @@ if (typeof document !== 'undefined' && document.body) {
     let out = String(raw);
     out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
     out = out.replace(/\{\{([^}]+)\}\}/g, (m, tok) => (state.fieldVals[tok.trim()] || "").trim());
-    if (!name) out = out.replace(/Dear\s*,/g, "Dear Customer,");
+    if (!name) out = out.replace(/Hello\s*,/g,"Hello,").replace(/Dear\s*,/g, "Dear Customer,");
     return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/[ \t]+([,.!?])/g, "$1").trim();
   }
 
@@ -1085,6 +1119,10 @@ if (typeof document !== 'undefined' && document.body) {
     const ref=document.createElement("small");
     ref.className="reply-ref";
     ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":"نسخة المكتبة",r.id].join(" · ");
+    if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
+      const source=bodyFor(c,r,"");
+      if(source!==refineCourtesy(source,r.kind))ref.textContent+=" · صياغة محسّنة";
+    }
     el.prepend(ref);
     const fw = el.querySelector(".reply-fields");
     const fields = new Set(r.fields || []);
@@ -1146,9 +1184,54 @@ if (typeof document !== 'undefined' && document.body) {
     return el;
   }
 
+
+  function renderRoute(){
+    const current=state.kase, host=$("#case-route");
+    host.replaceChildren();
+    const ids=relatedCases.find(g=>g.includes(current.id))||[current.id];
+    const family=ids.map(id=>state.cases.find(c=>c.id===id)).filter(Boolean);
+    const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
+    host.hidden=routes.length<2;
+    if(host.hidden)return;
+    $("#kind-tabs").hidden=true;$("#stage-row").hidden=true;
+    for(const kind of KINDS){
+      const items=routes.filter(x=>x.r.kind===kind.id);
+      if(!items.length)continue;
+      const line=document.createElement("div"),label=document.createElement("strong");
+      label.textContent=kind.id==="captain"?"التواصل مع الكابتن":kind.label;
+      line.append(label);
+      for(const {c,r} of items){
+        const b=document.createElement("button");
+        b.className="chip";b.type="button";
+        const title=(r.title||c.title).replace(/\s*[-–]\s*(?:عميل|كابتن)\s*$/,"");
+        b.textContent=items.length>1 ? (r.stage && !title.includes(r.stage)?r.stage+" · ":"")+title : (r.stage||title);
+        if(items.length>1 && items.filter(x=>x.r.title===r.title && x.r.stage===r.stage).length>1)b.textContent+=" · "+(items.findIndex(x=>x.r===r)+1);
+        b.title=r.title||c.title;
+        b.setAttribute("aria-pressed",String(c===current && r.kind===state.kind && (r.stage||"")===(state.stage||"") && state.reply===r));
+        b.onclick=()=>{
+          if(state.editing && !confirm("تسيب التعديل من غير حفظ؟"))return;
+          const back=state.returnTo,backLabel=$("#back-sec-name").textContent;
+          state.kind=r.kind;state.mode="ready";state.comp=null;$("#client-name").value="";
+          openCase(c.id);state.returnTo=back;$("#back-sec-name").textContent=backLabel;
+          state.stage=r.stage||"";state.reply=r;
+          renderKindTabs();renderStages();renderFields();renderComp();renderDiscounts();renderReply();
+          const index=replyOrder(c).indexOf(r);
+          const el=$("#reply-list").children[index];
+          if(el){el.classList.add("chosen-reply");el.scrollIntoView?.({block:"nearest"})}
+        };
+        line.append(b);
+      }
+      host.append(line);
+    }
+    const help=document.createElement("small");
+    help.textContent="اختار الرسالة حسب الحالة الفعلية. ترتيبها من المكتبة، وعدد الشكاوى مش بيتحدّد تلقائيًا.";
+    host.append(help);
+  }
+
   function renderReply() {
     const list = $("#reply-list");
     if (!list || !state.kase) return;
+    renderRoute();
     const name = $("#client-name").value.trim();
     list.innerHTML = "";
     for (const r of replyOrder(state.kase)) list.appendChild(blockEl(state.kase, r, name));
@@ -1631,6 +1714,9 @@ if (typeof document !== 'undefined' && document.body) {
         const ovr = state.store.overrides[`${c.id}|${r.id}`];
         const rEff = ovr && typeof ovr.body === "string" ? { ...r, body: ovr.body, f: "" } : r;
         const ready = { m: composeReady(rEff, "m"), f: composeReady(rEff, "f") };
+        if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
+          ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
+        }
         if (!ready.m) continue;
         replies.push({
           id: r.id,

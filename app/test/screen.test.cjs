@@ -41,3 +41,15 @@ test('Western digits in UI and clipboard, including Persian and leading zeros',(
     assert.equal(require('node:vm').runInNewContext(line+'\nlatinDigits("٠۰1٢۳٤٥۶٧۸٩")'),'00123456789');
   }
 });
+
+test('related replies keep both stages, isolate audiences and require reviewed English',()=>{
+ const cases=['s6-04','s6-05','s6-06'].map((id,i)=>({id,title:'Example '+i,replies:[{id:id+'r',title:'Message '+i,stage:'Step '+i,kind:i?'captain':'rider',ready:{m:'AR'+i,en:i===1?'EN':''}}]}));
+ const lib=normalizeLibrary(normalizeLibrary({cases}));
+ const driver=manual.browse(lib,{audience:'driver'}).cards;
+ assert.equal(driver.length,1);
+ assert.deepEqual(driver[0].choices.map(x=>x.card.stage),['Step 1','Step 2']);
+ const en=manual.browse(lib,{audience:'driver',language:'en'}).cards[0];
+ assert.equal(en.choices[0].card.rawM,'EN');
+ assert.equal(en.choices[1].card,null);
+ assert.equal(manual.browse(lib,{audience:'customer'}).cards[0].rawM,'AR0');
+});

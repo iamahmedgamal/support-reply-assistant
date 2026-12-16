@@ -74,6 +74,7 @@ function keyFor(card,body) {
   return JSON.stringify([state.manual,state.customerText,state.gender,card.id,card.replyId,body]);
 }
 function compose(card) {
+  if(card.choices?.length && !card.stageSelected) return {body:'',original:'',alternate:'',missing:['اختار الرسالة حسب المرحلة'],tokens:[],fieldKey:''};
   const gender = state.gender;
   let body = '';
   if (gender === 'f' && card.rawF) body = card.rawF;
@@ -138,6 +139,23 @@ function renderCards() {
     head.appendChild(left);
     head.appendChild(right);
 
+    if(card.choices?.length){
+      const buttons=document.createElement('div');buttons.className='var-row';
+      for(const option of card.choices){
+        const b=document.createElement('button');
+        b.type='button';b.disabled=!option.card;
+        b.textContent=option.label+(option.card?'':' · غير متاح باللغة دي أو محتاج مراجعة');
+        b.className='var-chip'+(card.stageSelected && option.card?.replyId===card.replyId?' on':'');
+        b.style.cssText='white-space:normal;height:auto;text-align:start';
+        b.onclick=event=>{
+          event.stopPropagation();clearDraft();state.selected=index;
+          Object.assign(card,option.card,{choices:card.choices,stageSelected:true,selVariant:null,_origM:undefined,_origF:undefined});
+          renderCards();
+        };
+        buttons.append(b);
+      }
+      el.append(buttons);
+    }
     /* شرائح نسخ التعويض: الافتراضي هو الرد الأصلي */
     const varList = (card.variants || []).filter((v) => v && v.label);
     if (varList.length) {
@@ -168,7 +186,7 @@ function renderCards() {
     const body = document.createElement('div');
     body.className = 'body' + (card.selVariant ? ' expanded' : '');
     body.setAttribute('dir', 'auto');
-    body.textContent = composed.body;
+    body.textContent = composed.body || (card.choices?.length?'اختار الرسالة المناسبة من المصدر. المطابقة للحالة فقط.':'');
 
     const foot = document.createElement('div');
     foot.className = 'foot-line';

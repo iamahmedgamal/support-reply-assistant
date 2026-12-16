@@ -49,7 +49,9 @@ function makeCard(caseItem, reply, options) {
   const body = source[wanted] || source[other] || '';
   if (!body) return null;
 
+  const choices=opts.single ? [] : stageChoices(caseItem,opts);
   return {
+    choices,
     id: caseItem.id,
     replyId: reply.id,
     title: caseItem.title || reply.title || '',
@@ -75,8 +77,17 @@ function makeCard(caseItem, reply, options) {
 }
 
 /* الرد اللي هنعرضه للكيس: نفس اختيار البرنامج (نوع الجمهور، وبعدها النوع) */
-function replyFor(caseItem, gender) {
-  const picked = pickReply(caseItem, { gender });
+function stageChoices(item,options) {
+  const all=item.replies.filter(r=>!r.compensationLabel);
+  if(all.length<2)return [];
+  return all.map(r=>{
+    const card=makeCard(item,r,{...options,single:true});
+    return {label:r.title||r.stage||r.id,card:!r.review && !(options.language==="en" && r.english?.review) ? card : null};
+  });
+}
+function replyFor(caseItem, gender, language) {
+  const replies=caseItem.replies.filter(r=>!r.compensationLabel && !r.review && (language!=="en" || (hasEnglish(r)&&!r.english?.review)));
+  const picked = pickReply({...caseItem,replies}, { gender });
   if (!picked) return null;
   return { reply: picked.reply, label: picked.label };
 }
@@ -111,7 +122,7 @@ function search(library, options) {
   for (const result of results) {
     const caseItem = cases.find((c) => c.id === result.id);
     if (!caseItem) continue;
-    const picked = replyFor(caseItem, opts.gender);
+    const picked = replyFor(caseItem, opts.gender, language);
     if (!picked) continue;
     const card = makeCard(caseItem, picked.reply, {
       language, gender: opts.gender, percent: result.percent, kindLabel: picked.label
@@ -135,7 +146,7 @@ function browse(library, options) {
   const limit = Math.max(1, Math.min(200, Number(opts.limit) || 40));
   const cards = [];
   for (const caseItem of cases) {
-    const picked = replyFor(caseItem, opts.gender);
+    const picked = replyFor(caseItem, opts.gender, language);
     if (!picked) continue;
     const card = makeCard(caseItem, picked.reply, {
       language, gender: opts.gender, percent: null, kindLabel: picked.label
@@ -147,4 +158,4 @@ function browse(library, options) {
   return { cards, englishMissing: countEnglishMissing(cases, language), total: cases.length };
 }
 
-module.exports = { search, browse, englishOf, hasEnglish };
+module.exports = { stageChoices, search, browse, englishOf, hasEnglish };

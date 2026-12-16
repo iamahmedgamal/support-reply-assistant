@@ -128,6 +128,7 @@ function normalizeReplies(rawCase, caseId) {
       kind,
       audience: audienceForKind(kind),
       title: text(rawReply.title),
+      stage: text(rawReply.stage),
       ready,
       original,
       english: (enText || enFemText) ? { m: enText || enFemText, f: enFemText || enText, review: enReview } : null,
@@ -510,14 +511,23 @@ module.exports = {
   بترجّع الأكياس الخاصة بجمهور معيّن (عميل ولا سواق). لو مفيش ولا واحد
   للجمهور المطلوب، بترجّع الكل عشان الشاشة متبقاش فاضية من غير سبب.
 */
+const relatedCases = [
+  ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
+  ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
+];
 function casesForAudience(cases, audience) {
   const list = Array.isArray(cases) ? cases : [];
   const wanted = audience === 'driver' ? 'driver' : 'customer';
   const kind = wanted === 'driver' ? 'captain' : 'rider';
+  const seen = new Set();
   return list.flatMap(c => {
-    const replies = (c.replies || []).filter(r => r.kind === kind ||
+    const ids=relatedCases.find(g=>g.includes(c.id));
+    if(ids && seen.has(ids))return [];
+    if(ids)seen.add(ids);
+    const family=ids?ids.map(id=>list.find(x=>x.id===id)).filter(Boolean):[c];
+    const replies = family.flatMap(x=>x.replies||[]).filter(r => r.kind === kind ||
       (!r.kind && (c.audience || 'customer') === wanted));
-    return replies.length ? [{...c, audience:wanted, replies}] : [];
+    return replies.length ? [{...c, title:family[0].title.replace(/\s*[-–]\s*(عميل|كابتن)$/, ""),keywords:[...(Array.isArray(c.keywords)?c.keywords:[]),...family.slice(1).map(x=>x.title)], audience:wanted, replies}] : [];
   });
 }
 
