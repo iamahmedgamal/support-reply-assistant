@@ -86,19 +86,10 @@ function refineCourtesy(value,kind) {
     "راجع": "راجعي", "اضغط": "اضغطي", "اختر": "اختاري", "أدخل": "أدخلي",
     "ادخل": "أدخلي", "سجل": "سجلي", "جرب": "جربي", "انتظر": "انتظري",
     "اتبع": "اتبعي", "احجز": "احجزي", "قم": "قومي", "أعد": "أعيدي",
-    "تأكدي": "تأكد", "تواصلي": "تواصل", "أرسلي": "أرسل", "راجعي": "راجع",
-    "اضغطي": "اضغط", "اختاري": "اختر", "أدخلي": "أدخل", "سجلي": "سجل",
-    "جربي": "جرب", "انتظري": "انتظر", "اتبعي": "اتبع", "احجزي": "احجز",
-    "قومي": "قم", "أعيدي": "أعد", "عزيزتي": "عزيزي", "شريكتنا": "شريكنا",
-    "شريكتك": "شريكك", "تريدين": "تريد", "تقدرين": "تقدر", "تحتاجين": "تحتاج",
-    "تعرفين": "تعرف", "تلاحظين": "تلاحظ", "تفضلين": "تفضل", "تحبين": "تحب",
-    "تشوفين": "تشوف", "تودين": "تود", "تقومين": "تقوم", "تستطيعين": "تستطيع",
-    "تتواصلين": "تتواصل", "تستخدمين": "تستخدم", "تستلمين": "تستلم",
-    "تسددين": "تسدد", "تجدين": "تجد", "تسجلين": "تسجل", "تختارين": "تختار",
-    "ترغبين": "ترغب", "تحصلين": "تحصل", "تملكين": "تملك", "تعملين": "تعمل",
   };
   const FEM_RE = new RegExp("(^|[\\s،.,!؟:؛()\"'])(" + Object.keys(FEM).sort((a, b) => b.length - a.length).join("|") + ")(?=$|[\\s،,.!؟:؛()\"'])", "g");
-  const applyGender = (text, g) => (g !== "f" ? text : text.replace(FEM_RE, (m, pre, w) => pre + (FEM[w] || w)));
+  const applyGender = (text, g) => g !== "f" ? text : text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g)
+    .map((part,i)=>i%2?part:part.replace(FEM_RE,(m,pre,w)=>pre+(FEM[w]||w))).join("");
 
   const state = {
     lang: "ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
@@ -400,6 +391,9 @@ if (typeof document !== 'undefined' && document.body) {
         c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
       }
       for(const r of c.replies){
+        if(r.kind==="captain" && /سيتم التواصل مع (?:الكابتن|السائق) للتأكد من وجود المفقودات/.test(r.body||"")){
+          r.review=true;r.roleMismatch=true;
+        }
         if((!r.stage && c.id==="s7-03") || (c.id==="s4-03" && r.kind==="captain"))r.stage=r.title;
       }
     }
@@ -494,6 +488,7 @@ if (typeof document !== 'undefined' && document.body) {
     default: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   };
 
+  const pendingTranslations = new Map();
   const draftMemory = new Map();
   function translationDesk(rows) {
     const host=$("#translation-desk");
@@ -813,13 +808,23 @@ if (typeof document !== 'undefined' && document.body) {
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
     const frag = document.createDocumentFragment();
+    const displayedGroups=new Set();
     for(const c of items) {
+      const group=relatedCases.find(g=>g.includes(c.id));
+      if(group && displayedGroups.has(group))continue;
+      if(group)displayedGroups.add(group);
       const row=rowEl(c,true);
       const open=row.onclick;
+      if(group) {
+        const title=row.querySelector(".r-title");
+        const primary=state.cases.find(x=>x.id===group[0]);
+        if(primary)title.textContent=primary.title.replace(/\s*[-–]\s*عميل$/,"");
+      }
       row.onclick=()=>{if(kind) state.kind=kind; open();};
       frag.appendChild(row);
     }
     list.appendChild(frag);
+    if(list.children.length!==items.length)$("#search-count").textContent=fmtNum(list.children.length)+" حالة · "+fmtNum(items.length)+" نتيجة مرتبطة";
   }
 
   /* ---------- case ---------- */
@@ -1016,7 +1021,7 @@ if (typeof document !== 'undefined' && document.body) {
     else if (r.comp && typeof r.comp === "object" && state.comp && r.comp[state.comp]) {
       const cc = r.comp[state.comp];
       body = state.gender === "f" ? (cc.f || cc.m) : cc.m;
-    } else body = state.gender === "f" ? (r.f || r.body) : r.body;
+    } else body = state.gender === "f" ? (r.f && r.f!==r.body ? r.f : applyGender(r.body||"","f")) : r.body;
     return fillName(body || "", name);
   }
 
@@ -1041,7 +1046,7 @@ if (typeof document !== 'undefined' && document.body) {
     out = out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ")
              .replace(/\(\s*\)/g, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
     out = out.trim();
-    return state.mode === "orig" || r.full ? out : applyGender(out, state.gender);
+    return out;
   }
 
   function enFor(r, name) {
@@ -1069,6 +1074,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
     if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
+    if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
       state.mode==="orig" ? r.orig : bodyFor(c,r,"");
@@ -1164,11 +1170,40 @@ if (typeof document !== 'undefined' && document.body) {
     }
     el.querySelector(".copy").onclick = (e) => copyBlock(c, r, e.currentTarget);
     el.querySelector(".edit").onclick = () => { state.reply = r; openEditor(false); };
-    if (state.lang === "en" && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
+    if (state.lang === "en" && !r.en && !r.enf && !ov?.en && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
         r.kind !== "staff" && r.prov !== "ours" && !r.comp && !r.missing && (ov?.body || r.body || "").trim()) {
       const draft = document.createElement("button");
       draft.className = "btn btn-primary btn-sm";
       draft.textContent = "ترجم الأصل للمراجعة";
+      const src=latinDigits(ov?.body || r.body).trim();
+      const cacheKey=c.id+"|"+r.id;
+      const preview=el.querySelector(".en-missing");
+      const showDraft=en=>{
+        if(!el.isConnected && !en)return;
+        preview.dir="auto";preview.textContent="مسودة للمراجعة · "+en;
+        draft.textContent="راجع الترجمة مع الأصل";
+      };
+      const saved=draftMemory.get(cacheKey);
+      if(saved?.source===src) showDraft(saved.text);
+      else if(!ov?.body && !c.custom && r.prov==="src" && src.length<=4000 && r===state.reply){
+        preview.textContent="جاري تجهيز مسودة إنجليزية للمراجعة…";
+        const taskKey=cacheKey+"|"+src;
+        if(!pendingTranslations.has(taskKey)){
+          const work=api("/api/translate",{method:"POST",body:JSON.stringify({text:src})})
+            .then(res=>{
+              const value=latinDigits(res?.text||"").trim();
+              if(!value || protectedValues(src)!==protectedValues(value))return "";
+              if(!draftMemory.has(cacheKey))draftMemory.set(cacheKey,{source:src,text:value});
+              return value;
+            }).catch(()=>"").finally(()=>pendingTranslations.delete(taskKey));
+          pendingTranslations.set(taskKey,work);
+        }
+        pendingTranslations.get(taskKey).then(value=>{
+          if(!el.isConnected)return;
+          if(value)showDraft(value);
+          else preview.textContent="محتاج مراجعة يدوية للترجمة والحقول";
+        });
+      }
       draft.onclick = () => {
         state.reply = r;
         openEditor(false);
@@ -1176,7 +1211,10 @@ if (typeof document !== 'undefined' && document.body) {
         $("#ed-body").value = latinDigits(ov?.body || r.body);
         $("#ed-body").readOnly = true;
         $("#ed-save").textContent = "اعتماد الإنجليزية فقط";
-        translateEditor();
+        const cached=draftMemory.get(cacheKey);
+        if(cached?.source===src && cached.text){
+          $("#ed-en").value=cached.text;enDraft=cached.text;enHint("راجع النص والمعلومات قبل الحفظ");
+        }else translateEditor();
       };
       el.querySelector(".block-actions").prepend(draft);
     }
@@ -1190,6 +1228,7 @@ if (typeof document !== 'undefined' && document.body) {
     host.replaceChildren();
     const ids=relatedCases.find(g=>g.includes(current.id))||[current.id];
     const family=ids.map(id=>state.cases.find(c=>c.id===id)).filter(Boolean);
+    if(family.length>1)$("#t-title").textContent=family[0].title.replace(/\s*[-–]\s*عميل$/,"");
     const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
     host.hidden=routes.length<2;
     if(host.hidden)return;
@@ -1584,8 +1623,10 @@ if (typeof document !== 'undefined' && document.body) {
       const data = JSON.parse(await file.text());
       const ov = data.overrides || {};
       const clean = {};
-      for (const [k, v] of Object.entries(ov)) if (v && typeof v.body === "string") clean[k] = { body: v.body, at: v.at || new Date().toISOString() };
-      state.store.overrides = clean;
+      for (const [k, v] of Object.entries(ov)) if(v && (typeof v.body==="string" || typeof v.en==="string" && v.en.trim())) {
+        clean[k]={...(typeof v.body==="string"?{body:v.body}:{}),...(typeof v.en==="string"?{en:v.en}:{}),at:v.at||new Date().toISOString(),by:v.by};
+      }
+      state.store.overrides = {...state.store.overrides,...clean};
       if (data.settings && typeof data.settings === "object") state.store.settings = data.settings;
       if (Array.isArray(data.custom)) state.store.custom = data.custom;
       await persist(); buildIndex(); renderCards();
@@ -1622,6 +1663,7 @@ if (typeof document !== 'undefined' && document.body) {
       showApp();
       if (state.role !== "owner") {
         const pb = $("#pass-btn"), ib = $("#import-btn"), inf = $("#import-file");
+        $("#sync-library").hidden=true;
         if (pb) pb.hidden = true;
         if (ib) ib.hidden = true;
         if (inf) inf.remove();
@@ -1656,7 +1698,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   /* كل النص بقى جوه المتن: مفيش تحية ولا توقيع بيتضافوا وقت التركيب. */
   function composeReady(r, gender, extra) {
-    const isF = gender === "f", hasF = !!r.f;
+    const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
     if (isF && !hasF) out = applyGender(out || "", "f");
     if (extra) out = `${out}\n\n${extra}`;
@@ -1894,6 +1936,24 @@ if (typeof document !== 'undefined' && document.body) {
     $("#ed-cancel").onclick = closeEditor;
     $("#ed-reset").onclick = resetEdit;
     $("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    $("#sync-library").onclick=async()=>{
+      const btn=$("#sync-library"),msg=$("#sync-status");
+      btn.disabled=true;msg.textContent="جاري التحقق من النسخة المنشورة…";
+      try{
+        const fresh=await api("/api/store");
+        if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale");
+        const data=buildLibraryExport();
+        const old=await api("/api/library.json");
+        const ids=lib=>new Set(lib.cases.flatMap(c=>c.replies.map(r=>r.id)));
+        const previous=ids(old),next=ids(data);
+        if(!next.size || [...previous].some(id=>!next.has(id))){
+          msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
+        }
+        await api("/api/library",{method:"POST",body:JSON.stringify(data)});
+        msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(next.size)+" رد";
+      }catch{msg.textContent="تعذّرت المزامنة. حدّث الصفحة وراجع المكتبة."}
+      finally{btn.disabled=false}
+    };
     $("#export-btn").onclick = exportJson;
     $("#import-btn").onclick = () => $("#import-file").click();
     $("#import-file").onchange = (e) => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ""; };
