@@ -163,7 +163,37 @@
     return prev[b.length];
   }
 
-  const cleanCopy = (t) => String(t || "")
+const latinDigits = value => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
+// Keep source records, identifiers, credentials and raw exports intact.
+function displayDigits(node) {
+  if (node.nodeType === 3) {
+    if (node.parentElement?.closest('script,style,textarea,[contenteditable=true]')) return;
+    const value = latinDigits(node.data);
+    if (node.data !== value) node.data = value;
+  } else if (node.nodeType === 1) {
+    for (const child of node.childNodes) displayDigits(child);
+  }
+}
+if (typeof document !== 'undefined' && document.body) {
+  displayDigits(document.body);
+  new MutationObserver(records => {
+    for (const r of records) {
+      if (r.type === 'characterData') displayDigits(r.target);
+      else for (const n of r.addedNodes) displayDigits(n);
+    }
+  }).observe(document.body,{subtree:true,childList:true,characterData:true});
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!el.matches('textarea,input[type=text],input[type=search],input:not([type])') || e.isComposing || el.autocomplete === 'username' || /pass|token|secret/i.test(el.id)) return;
+    const next = latinDigits(el.value);
+    if (next !== el.value) {
+      const start = el.selectionStart, end = el.selectionEnd;
+      el.value = next;
+      if (start != null) el.setSelectionRange(start,end);
+    }
+  },true);
+}
+  const cleanCopy = (t) => latinDigits(t || "")
     .replace(/\u00A0/g, " ")
     .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "")
     .replace(/[ \t]+/g, " ")
@@ -172,7 +202,7 @@
     .trim();
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmtNum = (n) => new Intl.NumberFormat("ar-EG").format(n);
+  const fmtNum = (n) => new Intl.NumberFormat("ar-EG-u-nu-latn").format(n);
 
   let toastTimer = 0;
   function toast(msg) {
@@ -999,7 +1029,7 @@
       badge.hidden = false;
       const d = ov.at ? new Date(ov.at) : null;
       const when = d && !isNaN(d.getTime())
-        ? d.toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+        ? d.toLocaleString("ar-EG-u-nu-latn", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
       meta.textContent = (when ? `آخر تعديل ${when} · ` : "آخر تعديل · ") + (ov.by === "editor" ? "المحرّر" : "المالك");
       meta.hidden = false;
     }
@@ -1061,9 +1091,9 @@
     for (const el of $$(".locked-line")) el.hidden = true;
     $("#ed-reset").hidden = isNew || !overrideFor(c, r);
     $("#ed-save").textContent = isNew ? "إضافة الكيس" : "حفظ التعديل";
-    $("#ed-body").value = isNew ? "" : bodyFor(c, r, "{{اسم العميل}}");
+    $("#ed-body").value = isNew ? "" : latinDigits(bodyFor(c, r, "{{اسم العميل}}"));
     const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
-    $("#ed-en").value = isNew ? "" : String(ovEn);
+    $("#ed-en").value = isNew ? "" : latinDigits(ovEn);
     /* الأوتوماتيك بيبدأ من هنا: العربي اللي في الصندوق هو اللي الإنجليزي متساوي معاه،
        ومفيش تعديل يدوي على الإنجليزي لسه. */
     clearTimeout(enTimer);
@@ -1095,7 +1125,7 @@
      وما بيكتبش فوق الشغل اليدوي، والزرار اليدوي بيفضل موجود. */
   let enSession = 0, enRequest = 0, enDraft = "";
   function protectedValues(text) {
-    return JSON.stringify((text.replace(/[٠-٩]/g, d => String(d.charCodeAt(0)-1632))
+    return JSON.stringify((latinDigits(text).replace(/[٠-٩]/g, d => String(d.charCodeAt(0)-1632))
       .replace(/٫/g, ".").match(/\{\{[^{}]+\}\}|https?:\/\/[^\s]+|\d+(?:[.,:]\d+)*(?:%|٪)?/g) || [])
       .map(v => v.replace(/٪/g, "%")).sort());
   }
@@ -1126,7 +1156,7 @@
         return;
       }
       enDraft = t;
-      $("#ed-en").value = t;
+      $("#ed-en").value = latinDigits(t);
       enSrc = body; enManual = false;
       enHint("الإنجليزي اتحدّث أوتوماتيك من العربي — راجعه قبل الحفظ");
     } catch (e) {

@@ -51,20 +51,20 @@ public class BxRect {
   } else {
     if (-not $Hwnd) { throw 'مفيش صورة ولا مقبض نافذة' }
     $res.stage = 'capture'
-    $hwnd = [IntPtr][int64]$Hwnd
-    $r = [BxRect]::Of($hwnd)
+    [IntPtr]$windowHandle = [IntPtr][int64]$Hwnd
+    $r = [BxRect]::Of( $windowHandle)
     if ($r[2] -le 0 -or $r[3] -le 0) { throw 'مقدرتش أجيب مقاس النافذة' }
     $res.rect = @{ left = $r[0]; top = $r[1]; width = $r[2]; height = $r[3] }
 
     $bmp = New-Object System.Drawing.Bitmap($r[2], $r[3])
     $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $before = [BxRect]::Title($hwnd)
+    $before = [BxRect]::Title( $windowHandle)
     if ($before -notmatch 'beehive|بيهيف') { throw 'افتح تبويب بيهايف' }
     $dc = $g.GetHdc()
     try {
-      if (-not [BxRect]::PrintWindow($hwnd, $dc, 2)) { throw 'تعذّر التقاط النافذة' }
+      if (-not [BxRect]::PrintWindow( $windowHandle, $dc, 2)) { throw 'تعذّر التقاط النافذة' }
     } finally { $g.ReleaseHdc($dc); $g.Dispose() }
-    if ([BxRect]::Title($hwnd) -ne $before) { throw 'اتغيّر التبويب أثناء القراءة' }
+    if ([BxRect]::Title( $windowHandle) -ne $before) { throw 'اتغيّر التبويب أثناء القراءة' }
     $Scale = [Math]::Max(1,[Math]::Min($Scale,[Math]::Floor(4096/[Math]::Max($r[2],$r[3]))))
 
     $big = New-Object System.Drawing.Bitmap(($r[2] * $Scale), ($r[3] * $Scale))

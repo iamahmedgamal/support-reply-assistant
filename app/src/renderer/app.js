@@ -697,3 +697,34 @@ $('manual-clear').onclick = () => {
 
 $('reply-language').onchange=e=>window.app.replyLanguage(e.target.value);
 window.app.boot();
+
+const latinDigits = value => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
+// Keep source records, identifiers, credentials and raw exports intact.
+function displayDigits(node) {
+  if (node.nodeType === 3) {
+    if (node.parentElement?.closest('script,style,textarea,[contenteditable=true]')) return;
+    const value = latinDigits(node.data);
+    if (node.data !== value) node.data = value;
+  } else if (node.nodeType === 1) {
+    for (const child of node.childNodes) displayDigits(child);
+  }
+}
+if (typeof document !== 'undefined' && document.body) {
+  displayDigits(document.body);
+  new MutationObserver(records => {
+    for (const r of records) {
+      if (r.type === 'characterData') displayDigits(r.target);
+      else for (const n of r.addedNodes) displayDigits(n);
+    }
+  }).observe(document.body,{subtree:true,childList:true,characterData:true});
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!el.matches('textarea,input[type=text],input[type=search],input:not([type])') || e.isComposing || el.autocomplete === 'username' || /pass|token|secret/i.test(el.id)) return;
+    const next = latinDigits(el.value);
+    if (next !== el.value) {
+      const start = el.selectionStart, end = el.selectionEnd;
+      el.value = next;
+      if (start != null) el.setSelectionRange(start,end);
+    }
+  },true);
+}

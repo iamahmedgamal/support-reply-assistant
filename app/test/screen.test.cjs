@@ -33,3 +33,11 @@ test('screen path has no browser connection or cloud suggestion calls',()=>{
  assert.doesNotMatch(script,/CopyFromScreen/);
  assert.match(script,/PrintWindow/);
 });
+
+test('Western digits in UI and clipboard, including Persian and leading zeros',()=>{
+  for(const file of ['main.js','renderer/app.js']){
+    const code=fs.readFileSync(path.join(__dirname,'../src',file),'utf8');
+    const line=code.match(/^const latinDigits = .*$/m)[0];
+    assert.equal(require('node:vm').runInNewContext(line+'\nlatinDigits("٠۰1٢۳٤٥۶٧۸٩")'),'00123456789');
+  }
+});

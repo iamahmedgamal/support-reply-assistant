@@ -1,5 +1,6 @@
 'use strict';
 
+const latinDigits = value => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
 /*
   مساعد الردود — البانل اللي بيقرا المحادثة من صورة النافذة وبيقترح ٣ ردود.
 
@@ -751,7 +752,7 @@ ipcMain.handle('set-audience', async (event, value) => {
 
 ipcMain.handle('copy-reply', async (event, text) => {
   if (!String(text || '').trim() || /{{[^}]*}}/.test(text)) return false;
-  clipboard.writeText(String(text));
+  clipboard.writeText(latinDigits(text));
   return true;
 });
 
