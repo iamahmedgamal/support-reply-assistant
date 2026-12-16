@@ -362,10 +362,9 @@
       if (s) c.sectionName = s.name;
     }
     state.sections = secs.sort((a, b) => a.order - b.order);
-    const priority = ["hub-customers","hub-safety","hub-lost","hub-captains"];
-    const labels = ["الركاب","السلامة","المفقودات","الكباتن"];
-    const rank = h => priority.includes(h.id) ? priority.indexOf(h.id) : 4;
-    state.hubs = (data.hubs || []).map(h => ({...h, name:labels[rank(h)] || h.name})).sort((a,b) => rank(a)-rank(b));
+    /* أسماء المداخل وترتيبها من الداتا نفسها زي اللي على اللينك المنشور
+       («سيفيتي / العملاء / مفقودات / دعم الكباتن») — مفيش إعادة تسمية ولا ترتيب مختلف. */
+    state.hubs = (data.hubs || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
     for (const c of cases) {
       const en = c.replies.map(r => [r.en,r.enf,overrideFor(c,r)?.body].filter(Boolean).join(" ")).join(" ");
       c._hay += " " + arNorm(en);
