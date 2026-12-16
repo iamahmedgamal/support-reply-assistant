@@ -19,6 +19,8 @@ function refineCourtesy(value,kind) {
     let s=part.replace(/\brecieved\b/g,"received").replace(/\binconvience\b/g,"inconvenience")
       .replace(/(^|\s)الازعاج(?=\s|[.،]|$)/g,"$1الإزعاج")
       .replace(/(^|\s)الاجراء(?=\s|[.،]|$)/g,"$1الإجراء")
+      .replace(/دائمآ/g,"دائمًا").replace(/دائما علي علم/g,"دائمًا على علم")
+      .replace(/تم إسترجاع/g,"تم استرجاع").replace(/نعتذر بشدة لأنك اضطررت للتعامل مع مثل هذه التجربة/g,"نأسف لأنك مررت بهذه التجربة، ونعتذر لك عمّا حدث")
       .replace(/(^|\s)لايطلب(?=\s)/g,"$1لا يطلب")
       .replace(/(^|\s)أستخدام(?=\s)/g,"$1استخدام")
       .replace(/(^|\s)اضافة(?=\s)/g,"$1إضافة")
@@ -420,6 +422,26 @@ if (typeof document !== 'undefined' && document.body) {
         if((!r.stage && c.id==="s7-03") || (c.id==="s4-03" && r.kind==="captain"))r.stage=r.title;
       }
     }
+    // A separate stage per same-audience alternative. Use only source excerpts.
+    for (const c of cases) {
+      const buckets = new Map();
+      for (const r of c.replies) {
+        const key=JSON.stringify([r.kind,r.stage||""]);
+        if(!buckets.has(key))buckets.set(key,[]);
+        buckets.get(key).push(r);
+      }
+      for(const alternatives of buckets.values()){
+        if(alternatives.length<2)continue;
+        alternatives.forEach((r,index)=>{
+          const lines=String(r.body||"").split(/\n/).map(x=>x.trim()).filter(Boolean);
+          const lead=lines.find(x=>! /^(حياك الله|معك |شكرًا لتواصلك|سعداء بتواصلك|سعيدين بتواصلك|تشرفنا بخدمتك|فريق بولت)/.test(x)) || "";
+          const excerpt=lead.length>62 ? lead.slice(0,62).replace(/\s+\S*$/,"")+"…" : lead;
+          const summary=r.gap || excerpt || r.title || r.id;
+          r.stage=[r.stage,String(index+1),summary].filter(Boolean).join(" · ");
+          r.alternative=true;
+        });
+      }
+    }
     state.cases = cases;
     let secs = data.sections.map((s) => ({ ...s }));
     for (const s of LEGACY_SECTIONS) {
@@ -752,7 +774,7 @@ if (typeof document !== 'undefined' && document.body) {
     }
     /* لو نص الرسالة طويل، مش لازم كل كلمة تتطابق — الأغلبية تكفي */
     const need = qtoks.length <= 2 ? qtoks.length : Math.max(2, Math.ceil(qtoks.length * 0.4));
-    return matched >= need ? total : 0;
+    return matched >= need ? total * (1 + matched / qtoks.length) : 0;
   }
 
   /* بنسيب أقرب نتائج بس: اللي سكوره أقل من 35% من أحسن نتيجة ضوضاء */
@@ -1203,7 +1225,7 @@ if (typeof document !== 'undefined' && document.body) {
       const cacheKey=c.id+"|"+r.id;
       const preview=el.querySelector(".en-missing");
       const showDraft=en=>{
-        if(!el.isConnected && !en)return;
+        if(!en)return;
         preview.dir="auto";preview.textContent="مسودة للمراجعة · "+en;
         draft.textContent="راجع الترجمة مع الأصل";
       };
@@ -1269,6 +1291,7 @@ if (typeof document !== 'undefined' && document.body) {
         const title=(r.title||c.title).replace(/\s*[-–]\s*(?:عميل|كابتن)\s*$/,"");
         b.textContent=items.length>1 ? (r.stage && !title.includes(r.stage)?r.stage+" · ":"")+title : (r.stage||title);
         if(items.length>1 && items.filter(x=>x.r.title===r.title && x.r.stage===r.stage).length>1)b.textContent+=" · "+(items.findIndex(x=>x.r===r)+1);
+        if(r.alternative)b.textContent=r.stage;
         b.title=r.title||c.title;
         b.setAttribute("aria-pressed",String(c===current && r.kind===state.kind && (r.stage||"")===(state.stage||"") && state.reply===r));
         b.onclick=()=>{
@@ -1788,7 +1811,7 @@ if (typeof document !== 'undefined' && document.body) {
           id: r.id,
           kind: r.kind || "rider",
           stage: r.stage || "",
-          title: r.title || "",
+          title: r.alternative ? r.stage : r.title || "",
           review: !!r.review || r.prov === "ours", prov:r.prov || "",
           fields: (r.fields || []).slice(),
           ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
