@@ -19,6 +19,14 @@ function refineCourtesy(value,kind) {
     let s=part.replace(/\brecieved\b/g,"received").replace(/\binconvience\b/g,"inconvenience")
       .replace(/(^|\s)الازعاج(?=\s|[.،]|$)/g,"$1الإزعاج")
       .replace(/(^|\s)الاجراء(?=\s|[.،]|$)/g,"$1الإجراء")
+      .replace(/(^|\s)لايطلب(?=\s)/g,"$1لا يطلب")
+      .replace(/(^|\s)أستخدام(?=\s)/g,"$1استخدام")
+      .replace(/(^|\s)اضافة(?=\s)/g,"$1إضافة")
+      .replace(/(^|\s)تلقائي من النظام/g,"$1تلقائيًا من النظام")
+      .replace(/(^|\s)اكمل(?=\s)/g,"$1أكمل")
+      .replace(/(^|\s)ابلاغنا(?=\s|[،.])/g,"$1إبلاغنا")
+      .replace(/(^|\s)وبامكانك(?=\s)/g,"$1وبإمكانك")
+      .replace(/رقم هاتف أخر/g,"رقم هاتف آخر")
       .replace(/سيتم مراجعة/g,"ستتم مراجعة").replace(/(^|\s)تم مراجعة/g,"$1تمت مراجعة")
       .replace(/نعتذر منك على/g,"نعتذر لك عن").replace(/عن ما حدث/g,"عمّا حدث");
     if(kind==="rider")s=s.replace(/نعتذر لك عن تصرف الكابتن،/,"نأسف لما تعرّضت له، ونعتذر لك عن تصرف الكابتن،")
@@ -305,7 +313,7 @@ if (typeof document !== 'undefined' && document.body) {
   function buildIndex() {
     const data = window.CASES_DATA || { sections: [], cases: [] };
     const legacy = (window.TEMPLATE_DATA && window.TEMPLATE_DATA.templates) || [];
-    const cases = data.cases.map((c) => ({ ...c, _hay: arNorm([c.title, c.sectionName,
+    const cases = data.cases.map((c) => ({ ...c, replies:c.replies.map(r=>({...r})), _hay: arNorm([c.title, c.sectionName,
       ...c.replies.map((r) => r.title + " " + r.body)].join(" ")),
       _tt: tok([c.title, c.sectionName, c.caseLabel || ""].join(" ")),
       _bt: tok(c.replies.map((r) => r.title + " " + r.body + " " + (r.stage || "")).join(" ")) }));
@@ -391,6 +399,21 @@ if (typeof document !== 'undefined' && document.body) {
         c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
       }
       for(const r of c.replies){
+        if(!c.custom && !r.missing && !overrideFor(c,r)?.body && r.prov==="src"){
+          const core=(r.body||"").split("تشرفنا بخدمتك")[0].trim();
+          const links=Array.from((r.orig||"").matchAll(/https:\/\/[^\s<>"]+/g),m=>m[0].replace(/[.،]+$/,""));
+          if(/(?:الرابط|الموقع|اليوتيوب) التالي[:.، ]*$/.test(core) && !core.includes("https://")){
+            if(links.length===1 && /^https:\/\/(?:www\.youtube\.com|maps\.app\.goo\.gl)\//.test(links[0])){
+              for(const key of ["body","f"])if(r[key] && !r[key].includes(links[0]))r[key]=r[key].replace(/التالي[:.، ]*(?=\s*(?:تشرفنا بخدمتك|$))/,"التالي:\n"+links[0]);
+            } else { r.review=true;r.gap="الرابط مش موجود في المصدر"; }
+          }
+          if(/بسبب[.،: ]*$/.test(core) || /لعدد رحلة[.،]/.test(core)){
+            r.review=true;r.gap="راجع السبب أو العدد في المصدر";
+          }
+          if(/(?:سعداء بتواصلك مع فريق بولت|سعيدين بتواصلك معنا)[.! ]*$/.test(core)){
+            r.review=true;r.gap="الرد فيه ترحيب فقط · راجع الأصل";
+          }
+        }
         if(r.kind==="captain" && /سيتم التواصل مع (?:الكابتن|السائق) للتأكد من وجود المفقودات/.test(r.body||"")){
           r.review=true;r.roleMismatch=true;
         }
@@ -571,7 +594,7 @@ if (typeof document !== 'undefined' && document.body) {
           if((fresh.updated||null)!==(state.store.updated||null)){status.textContent="المكتبة اتغيّرت، حدّث الصفحة قبل الحفظ";return}
           state.store.overrides={...before,...updates};
           await persist();
-          for(const e of selected)memory.delete(e.key);buildIndex();renderCards();toast("تم حفظ "+selected.length+" ترجمة");
+          for(const e of selected)memory.delete(e.key);buildIndex();renderCards();toast("تم حفظ الترجمات · "+selected.length);
         }catch{state.store.overrides=before;status.textContent="تعذّر حفظ الترجمة"}
         finally{busy=false;save.disabled=false}
       };
@@ -591,7 +614,7 @@ if (typeof document !== 'undefined' && document.body) {
         count++;
         const ov=overrideFor(c,r);
         if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
-        if (r.review || r.enNew || r.prov==="edit" || ov) groups.get("محتاج مراجعة").push({c,r});
+        if (r.review || r.enNew || r.prov==="edit" || ov?.body) groups.get("محتاج مراجعة").push({c,r});
         if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
       }
     }
@@ -1074,6 +1097,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
     if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
     if (r.kind==="staff" || c.internal) return "داخلي · غير مخصص للعميل";
+    if (r.gap) return r.gap;
     if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
@@ -1949,7 +1973,8 @@ if (typeof document !== 'undefined' && document.body) {
         if(!next.size || [...previous].some(id=>!next.has(id))){
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
-        await api("/api/library",{method:"POST",body:JSON.stringify(data)});
+        const payload=JSON.stringify(data);
+        await api("/api/library",{method:"POST",body:payload});
         msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(next.size)+" رد";
       }catch{msg.textContent="تعذّرت المزامنة. حدّث الصفحة وراجع المكتبة."}
       finally{btn.disabled=false}
