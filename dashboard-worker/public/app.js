@@ -1035,6 +1035,22 @@ if (typeof document !== 'undefined' && document.body) {
     }
     el.querySelector(".copy").onclick = (e) => copyBlock(c, r, e.currentTarget);
     el.querySelector(".edit").onclick = () => { state.reply = r; openEditor(false); };
+    if (state.lang === "en" && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
+        r.kind !== "staff" && r.prov !== "ours" && !r.comp && !r.missing && (ov?.body || r.body || "").trim()) {
+      const draft = document.createElement("button");
+      draft.className = "btn btn-primary btn-sm";
+      draft.textContent = "ترجم الأصل للمراجعة";
+      draft.onclick = () => {
+        state.reply = r;
+        openEditor(false);
+        $("#editor-title").textContent = "راجع الترجمة قبل حفظها";
+        $("#ed-body").value = latinDigits(ov?.body || r.body);
+        $("#ed-body").readOnly = true;
+        $("#ed-save").textContent = "اعتماد الإنجليزية فقط";
+        translateEditor();
+      };
+      el.querySelector(".block-actions").prepend(draft);
+    }
     fillBlock(el, c, r, name);
     return el;
   }
@@ -1080,6 +1096,7 @@ if (typeof document !== 'undefined' && document.body) {
   /* ---------- editor ---------- */
   function openEditor(isNew) {
     state.mode = "ready";
+    $("#ed-body").readOnly = false;
     state.editing = true;
     state.newMode = !!isNew;
     const c = state.kase, r = state.reply;
@@ -1144,6 +1161,7 @@ if (typeof document !== 'undefined' && document.body) {
       if (enManual) enHint("الإنجليزي متعدّل بإيدك — سايبه زي ما هو. «ترجم من العربي دلوقتي» لو تحب تحدّثه.");
       return;
     }
+    const request = ++enRequest;
     enHint("…بيترجم من العربي");
     try {
       const res = await api("/api/translate", { method: "POST", body: JSON.stringify({ text: body }) });
@@ -1181,6 +1199,28 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   async function saveEdit() {
+    if ($("#ed-body").readOnly) {
+      const c = state.kase, r = state.reply, en = $("#ed-en").value.trim();
+      const source = $("#ed-body").value.trim();
+      if (!en || $("#ed-translate").disabled) return toast("استنى الترجمة أو اكتبها يدويًا");
+      if (protectedValues(source) !== protectedValues(en)) return toast("راجع الأرقام والحقول والروابط");
+      if (!window.confirm("راجعت الإجراء والشروط والأرقام في الترجمة؟")) return;
+      const key = c.id + "|" + r.id, previous = state.store.overrides[key];
+      const next = {...previous,en,at:new Date().toISOString(),by:state.role==="editor"?"editor":"owner"};
+      state.store.overrides[key] = next;
+      $("#ed-save").disabled = true;
+      const current = enSession;
+      try {
+        await persist();
+        if (state.store.overrides[key]?.en !== en) throw Error("not saved");
+        if (current === enSession) { closeEditor(); buildIndex(); renderCards(); openCase(c.id); }
+        toast("اتحفظت النسخة الإنجليزية");
+      } catch {
+        if (previous) state.store.overrides[key] = previous; else delete state.store.overrides[key];
+        toast("تعذّر حفظ الترجمة");
+      } finally { $("#ed-save").disabled = false; }
+      return;
+    }
     const session = enSession;
     const body = $("#ed-body").value.trim();
     if (!body) { toast("متن الرد فاضي"); return; }
