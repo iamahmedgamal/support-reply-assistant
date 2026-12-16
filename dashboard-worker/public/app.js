@@ -47,7 +47,17 @@ function refineCourtesy(value,kind) {
       .replace(/إلالغاء/g,"الإلغاء").replace(/نرجوا منك/g,"نرجو منك")
       .replace(/تزويدنابالبيانات/g,"تزويدنا بالبيانات").replace(/بشكل تلقائيًا/g,"تلقائيًا")
       .replace(/سيتم مراجعة/g,"ستتم مراجعة").replace(/(^|\s)تم مراجعة/g,"$1تمت مراجعة")
-      .replace(/نعتذر منك على/g,"نعتذر لك عن").replace(/عن ما حدث/g,"عمّا حدث");
+      .replace(/نعتذر منك على/g,"نعتذر لك عن")
+      .replace(/(^|\s)زودني ب/g,"$1يرجى تزويدنا ب")
+      .replace(/(^|\s)بامكانك(?=\s|[،.])/g,"$1بإمكانك")
+      .replace(/يتم مراجعة/g,"تجري مراجعة")
+      .replace(/تم اضافة/g,"تمت إضافة")
+      .replace(/تم الغاء/g,"تم إلغاء")
+      .replace(/سيتم اضافة/g,"ستتم إضافة")
+      .replace(/يوما سعيدا/g,"يومًا سعيدًا")
+      .replace(/يوم سعيد(?=[.،]|$)/g,"يومًا سعيدًا")
+      .replace(/نأسف على تصرف/g,"نأسف لتصرف")
+      .replace(/(^|\s)لايمكن(?=\s)/g,"$1لا يمكن").replace(/عن ما حدث/g,"عمّا حدث");
     if(kind==="rider")s=s.replace(/نعتذر لك عن تصرف الكابتن،/,"نأسف لما تعرّضت له، ونعتذر لك عن تصرف الكابتن،")
       .replace(/نرجو توضيح ما حدث بالتفصيل من بداية الرحلة/,"حتى نفهم ما حدث، نرجو مشاركة التفاصيل من بداية الرحلة")
       .replace(/نأسف لما حدث لك من تجربة غير مرضية/,"نأسف لأن تجربتك لم تكن كما توقعت");
@@ -366,6 +376,7 @@ if (typeof document !== 'undefined' && document.body) {
         _bt: tok(replies.map((r) => r.body).join(" ")) });
     }
     for (const c of (state.store.custom || [])) {
+      if(c.parentId)continue;
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
     }
@@ -404,6 +415,17 @@ if (typeof document !== 'undefined' && document.body) {
     }
     if (merged.length) {
       for (let i = cases.length - 1; i >= 0; i--) if (drop.has(cases[i].id)) cases.splice(i, 1);
+    }
+    // Private authored supplements are attached after the exact-title merge.
+    // Their parent/source case IDs never change and they cannot replace policy replies.
+    for(const draft of state.store.custom||[]){
+      if(!draft.parentId)continue;
+      const parent=cases.find(c=>c.id===draft.parentId) || cases.find(c=>merged.some(g=>g.target===c.id && g.from.some(f=>f.id===draft.parentId)));
+      if(!parent||parent.internal)continue;
+      for(const r of draft.replies||[]){
+        const ov=state.store.overrides[parent.id+"|"+r.id];
+        parent.replies.push({...r,prov:"draft",draft:true,orig:"",review:!ov?.draftApproved});
+      }
     }
     const seenReply = new Set();
     for (const c of cases) {
@@ -536,7 +558,7 @@ if (typeof document !== 'undefined' && document.body) {
     let src = 0, ours = 0, edit = 0, rev = 0, miss = 0;
     for (const c of state.cases || []) {
       for (const r of c.replies || []) {
-        if (r.prov === "ours") ours++; else if (r.prov === "edit") edit++; else src++;
+        if (r.prov === "ours" || r.prov==="draft") ours++; else if (r.prov === "edit") edit++; else src++;
         const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
         if (r.missing && !hasText) { miss++; continue; }
         /* «محتاج مراجعتك» = رد فيه نص فعلاً ومحتاج عين أحمد: مكتوب جديد أو إنجليزي جديد */
@@ -1254,10 +1276,21 @@ if (typeof document !== 'undefined' && document.body) {
     const pv = r.prov;
     if (state.mode !== "orig" && pv && pv !== "src") {
       pb.hidden = false;
-      pb.className = "prov-badge " + (pv === "ours" ? "ours" : "edit");
-      pb.textContent = pv === "ours" ? "محتاج مصدر" : "صياغة معدّلة · قارن بالأصل";
+      pb.className = "prov-badge " + (pv === "ours" || pv==="draft" ? "ours" : "edit");
+      pb.textContent = pv==="draft" ? "صياغة مقترحة · غير واردة بالمصدر" : pv === "ours" ? "محتاج مصدر" : "صياغة معدّلة · قارن بالأصل";
     }
     const ov = overrideFor(c, r);
+    if(r.prov==="draft" && r.review && state.role==="owner"){
+      const approve=document.createElement("button");approve.className="btn btn-quiet btn-sm";approve.textContent="اعتماد الصياغة المقترحة";
+      approve.onclick=async()=>{
+        if(!confirm("هذه صياغة إضافية وليست سياسة رسمية. هل راجعت النص وتأكدت من عدم وجود إجراء غير موثق؟"))return;
+        const key=c.id+"|"+r.id,previous=state.store.overrides[key];
+        state.store.overrides[key]={...previous,body:previous?.body||r.body,en:previous?.en||r.en,draftApproved:true,at:new Date().toISOString(),by:"owner"};
+        try{await persist();buildIndex();renderCards();openCase(c.id);toast("تم اعتماد الصياغة مع الاحتفاظ بمصدرها المقترح")}
+        catch{if(previous)state.store.overrides[key]=previous;else delete state.store.overrides[key];toast("تعذّر الاعتماد")}
+      };
+      el.querySelector(".block-actions").prepend(approve);
+    }
     const meta = el.querySelector(".edit-meta");
     const badge = el.querySelector(".edited-badge");
     if (ov && state.mode !== "orig") {
@@ -1730,6 +1763,30 @@ if (typeof document !== 'undefined' && document.body) {
     const before=structuredClone(state.store);
     try {
       const data = JSON.parse(await file.text());
+      if(Array.isArray(data.translations)||Array.isArray(data.supplements)){
+        const fresh=await api("/api/store");
+        if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
+        let applied=0,skipped=0,added=0;
+        for(const v of data.translations||[]){
+          const c=state.cases.find(x=>x.id===v.caseId),r=c?.replies.find(x=>x.id===v.replyId);
+          const key=c&&r?c.id+"|"+r.id:"",old=key?state.store.overrides[key]:null;
+          const source=latinDigits(old?.body||r?.body||"").trim(),en=latinDigits(v.en||"").trim();
+          if(!r||r.review||r.missing||c.internal||r.comp||r.prov!=="src"||r.en||r.enf||old?.en||!en||source!==latinDigits(v.source||"").trim()||protectedValues(source)!==protectedValues(en)){skipped++;continue}
+          state.store.overrides[key]={...old,en,at:new Date().toISOString(),by:"owner"};applied++;
+        }
+        const ids=new Set((state.store.custom||[]).map(c=>c.id));
+        for(const v of data.supplements||[]){
+          const c=state.cases.find(x=>x.id===v.parentId);
+          if(!c||c.internal||ids.has(v.id)||!Array.isArray(v.replies)||!v.replies.length)continue;
+          const replies=v.replies.filter(r=>["rider","captain"].includes(r.kind)&&r.body?.trim()&&r.en?.trim()&&protectedValues(r.body)===protectedValues(r.en)).map(r=>({...r,prov:"draft",review:true,orig:""}));
+          if(!replies.length)continue;
+          state.store.custom.push({id:v.id,parentId:c.id,title:c.title,section:c.section,sectionName:c.sectionName,replies});ids.add(v.id);added+=replies.length;
+        }
+        if(!applied&&!added){toast("لا توجد إضافات جديدة مطابقة للمصدر");return}
+        await persist();buildIndex();renderCards();showView("home");
+        const status=$("#sync-status");status.textContent="تم حفظ "+applied+" ترجمة مراجعة و"+added+" صياغة مقترحة · تم تجاوز "+skipped+" رد موجود أو مختلف المصدر";
+        toast(status.textContent);return;
+      }
       const ov = data.overrides || {};
       const clean = {};
       for (const [k, v] of Object.entries(ov)) if(v && (typeof v.body==="string" || typeof v.en==="string" && v.en.trim())) {
@@ -1879,7 +1936,7 @@ if (typeof document !== 'undefined' && document.body) {
           id: r.id,
           kind: r.kind || "rider",
           stage: r.stage || "",
-          title: r.alternative ? r.stage : r.title || "",
+          title: r.prov==="draft" ? "صياغة مقترحة · "+(r.title||"") : r.alternative ? r.stage : r.title || "",
           review: !!r.review || r.prov === "ours", prov:r.prov || "",
           fields: (r.fields || []).slice(),
           ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },

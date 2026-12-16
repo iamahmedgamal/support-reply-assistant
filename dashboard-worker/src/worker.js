@@ -227,6 +227,7 @@ function cleanStore(input) {
   if (Array.isArray(cu)) {
     out.custom = cu.slice(0, 300).map((c) => Array.isArray(c.replies) ? {
       id: String(c.id || "").slice(0, 40),
+      parentId: String(c.parentId || "").slice(0,40),
       title: String(c.title || "").slice(0, 120),
       caseLabel: String(c.caseLabel || "").slice(0, 120),
       section: String(c.section || "general").slice(0, 40),
@@ -241,7 +242,9 @@ function cleanStore(input) {
         f: String(r.f || r.body || "").slice(0, 8e3),
         en: String(r.en || "").slice(0, 8e3),
         enf: String(r.enf || "").slice(0, 8e3),
-        orig: String(r.orig || r.body || "").slice(0, 8e3),
+        orig: c.parentId ? "" : String(r.orig || r.body || "").slice(0, 8e3),
+        prov: c.parentId ? "draft" : "",
+        draft: !!c.parentId,
         fields: [],
         comp: null,
         full: true,
@@ -278,6 +281,7 @@ function cleanStore(input) {
     out.overrides[k] = { body: v.body, at: typeof v.at === "string" ? v.at : out.updated, by };
     if (typeof v.note === "string" && v.note.trim()) out.overrides[k].note = v.note.trim().slice(0, 200);
     if (typeof v.en === "string") out.overrides[k].en = v.en.slice(0, 8e3);
+    if (v.draftApproved === true && by==="owner")out.overrides[k].draftApproved=true;
   }
   return out;
 }
