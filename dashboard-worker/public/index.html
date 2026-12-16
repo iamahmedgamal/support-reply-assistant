@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>كيسات الدعم · بولت</title>
+<title>مكتبة الردود · بولت</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="fonts.css?v=1">
-<link rel="stylesheet" href="app.css?v=20261216D">
+<link rel="stylesheet" href="app.css?v=screen1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d17e'/%3E%3Cpath d='M18 5 9 18h5l-2 9 10-13h-5l1-9z' fill='%23052a18'/%3E%3C/svg%3E">
 <script>(function(){try{var f=JSON.parse(localStorage.getItem("bt-fonts")||"{}");var r=document.documentElement.style;if(f.ar)r.setProperty("--bt-ar",f.ar);if(f.en)r.setProperty("--bt-en",f.en);if(f.size)r.setProperty("--bt-size",f.size+"px");if(f.lh)r.setProperty("--bt-lh",f.lh);}catch(e){}})();</script>
 </head>
@@ -21,7 +21,7 @@
     <div class="gate-logo" aria-hidden="true">
       <svg viewBox="0 0 32 32" width="34" height="34"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14"/><path d="M18 5 9 18h5l-2 9 10-13h-5l1-9z" fill="currentColor"/></svg>
     </div>
-    <h1>كيسات الدعم</h1>
+    <h1>مكتبة الردود</h1>
     <p class="gate-sub">أدخل كلمة المرور للدخول</p>
     <label class="field"><span>كلمة المرور</span><input id="gate-pass" type="password" autocomplete="current-password" required></label>
     <button class="btn btn-primary btn-block" type="submit" id="gate-btn">دخول</button>
@@ -33,7 +33,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="20" height="20"><path d="M18 5 9 18h5l-2 9 10-13h-5l1-9z" fill="currentColor"/></svg></div>
-      <strong>كيسات الدعم</strong>
+      <strong>مكتبة الردود</strong>
       <span class="brand-count" id="brand-count">—</span>
       <span class="prov-count" id="prov-count" title="من ملفك / من عندنا / معدّل / محتاج مراجعتك"></span>
     </div>
@@ -59,7 +59,7 @@
     <div class="wrap searchbar-in">
       <div class="search">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <input id="global-search" type="search" placeholder="ابحث في كل الكيسات — كلمة، أو حتى بغلطة إملائية" autocomplete="off">
+        <input id="global-search" type="search" placeholder="ابحث باسم الحالة أو بجملة من الرسالة بالعربي أو الإنجليزي" autocomplete="off">
         <button class="search-clear" id="global-search-clear" hidden title="مسح البحث">×</button>
       </div>
     </div>
@@ -68,10 +68,15 @@
   <main class="wrap">
     <section class="view" id="view-home">
       <div class="home-head">
-        <h1>الرئيسية</h1>
-        <p>اختار المدخل، وبعدها السيكشن، وبعدها الكيس. جوه الكيس تلاقي رد العميل ورد الكابتن والتنبيه.</p>
+        <h1>اختار نوع الحالة</h1>
+        <p>ابدأ بالقسم أو ابحث مباشرة. راجع المستلم ولغة الرد قبل النسخ.</p>
       </div>
       <div class="cards" id="cards"></div>
+      <section class="desk" aria-label="مراجعة المكتبة">
+        <div class="desk-top"><h2>مراجعة الردود</h2><small id="desk-total"></small></div>
+        <div id="checks"></div>
+        <div id="check-list"></div>
+      </section>
       <div class="home-foot">
         <button class="link-btn" id="export-btn">تصدير تعديلاتي</button>
         <span class="dot">·</span>
@@ -334,6 +339,6 @@
 <script src="data/cases.js"></script>
 <script src="data/templates.js"></script>
 <script src="data/safety.js"></script>
-<script src="app.js?v=20261216D"></script>
+<script src="app.js?v=screen1"></script>
 </body>
 </html>

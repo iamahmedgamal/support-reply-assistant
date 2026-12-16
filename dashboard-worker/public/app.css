@@ -776,3 +776,27 @@ input, textarea { font: inherit; color: inherit; }
 .disc-empty { font-size: 12px; opacity: .65; padding: 4px 2px; }
 .disc-preview { font-size: 13px; line-height: 1.7; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,.04); margin-top: 6px; }
 .disc-preview.muted { opacity: .6; }
+
+:root{--r:8px;--r-sm:5px}
+[data-theme=dark]{--bg:#101918;--bg-2:#111e1b;--panel:#172523;--panel-2:#1e302c;--panel-3:#263f38;--ink:#eef8f4;--muted:#afc6be;--line:#304740;--line-2:#54786c}
+[data-theme=light]{--bg:#f4f6f2;--panel:#fff;--ink:#112922;--muted:#465f56;--line:#d5e1dc}
+.home-head h1{font-size:28px;letter-spacing:0}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:0;border-block:1px solid var(--line)}
+#cards .card{display:flex;flex-direction:column;align-items:start;justify-content:start;gap:11px;border:0;border-inline-end:1px solid var(--line);border-radius:0;box-shadow:none;padding:20px;text-align:start;background:transparent}
+#cards .card:hover,#cards .card:focus-visible{background:var(--panel);transform:none}
+#cards .card-name{font-size:19px}
+#cards .card-desc{line-height:1.65;font-size:13px}
+#cards .card-icon{background:none;padding:0;width:28px;height:28px;color:#259c74}
+.desk{margin:26px 0 12px}
+.desk-top,#checks{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.desk-top h2{font-size:18px;margin:0 0 8px}
+.desk-top small,.reply-ref{color:var(--muted);font-size:13px}
+#checks button,#check-list button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:5px;cursor:pointer}
+#checks button[aria-pressed=true],#check-list button:hover{background:var(--panel-3);border-color:#299e77}
+#check-list{max-height:36vh;overflow:auto;margin-top:12px}
+#check-list button{display:block;text-align:start;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+.reply-block{border-inline-start:3px solid #299e77}
+.reply-block:not([data-locked=""]){border-inline-start-color:#c88c34}
+.copy:disabled{background:var(--panel-2);color:var(--ink);white-space:normal;cursor:not-allowed}
+button:focus-visible{outline:2px solid #299e77;outline-offset:2px}
+@media(max-width:560px){#cards .card{padding:12px;gap:6px;border-bottom:1px solid var(--line)}}

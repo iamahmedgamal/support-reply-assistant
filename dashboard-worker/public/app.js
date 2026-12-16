@@ -362,14 +362,23 @@
       if (s) c.sectionName = s.name;
     }
     state.sections = secs.sort((a, b) => a.order - b.order);
+    const priority = ["hub-customers","hub-safety","hub-lost","hub-captains"];
+    const labels = ["الركاب","السلامة","المفقودات","الكباتن"];
+    const rank = h => priority.includes(h.id) ? priority.indexOf(h.id) : 4;
+    state.hubs = (data.hubs || []).map(h => ({...h, name:labels[rank(h)] || h.name})).sort((a,b) => rank(a)-rank(b));
+    for (const c of cases) {
+      const en = c.replies.map(r => [r.en,r.enf,overrideFor(c,r)?.body].filter(Boolean).join(" ")).join(" ");
+      c._hay += " " + arNorm(en);
+      c._bt = tok(c.replies.map(r=>[r.title,r.body,r.stage].join(" ")).join(" ")+" "+en);
+    }
     const catSel = $("#ed-cat");
     if (catSel) {
       catSel.innerHTML = state.hubs.map((h) => `<optgroup label="${esc(h.name)}">` +
         state.sections.filter((x) => x.hub === h.id).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("") +
         "</optgroup>").join("");
     }
-    state.hubs = (data.hubs || []).slice().sort((a, b) => a.order - b.order);
-    $("#brand-count").textContent = fmtNum(cases.length) + " كيس";
+
+    $("#brand-count").textContent = fmtNum(cases.length) + " حالة";
     renderProvCount();
   }
 
@@ -423,7 +432,47 @@
     default: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   };
 
+  function reviewDesk() {
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","من غير قسم"].map(k=>[k,[]]));
+    const sections = new Set(state.sections.map(s=>s.id));
+    let count=0;
+    for (const c of state.cases) {
+      if (!sections.has(c.section)) groups.get("من غير قسم").push({c});
+      for (const r of c.replies) {
+        count++;
+        const ov=overrideFor(c,r);
+        if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
+        if (r.review || r.enNew || r.prov==="edit" || ov) groups.get("محتاج مراجعة").push({c,r});
+        if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
+      }
+    }
+    $("#desk-total").textContent = fmtNum(count)+" رد · الفئات ممكن تتداخل";
+    const checks=$("#checks"), list=$("#check-list");
+    checks.replaceChildren(); list.replaceChildren();
+    for (const [label, rows] of groups) {
+      const b=document.createElement("button");
+      b.type="button"; b.disabled=!rows.length;
+      b.textContent=label+"  ·  "+fmtNum(rows.length);
+      b.setAttribute("aria-pressed","false");
+      b.onclick=()=>{
+        const show=b.getAttribute("aria-pressed")!=="true";
+        for(const item of checks.children) item.setAttribute("aria-pressed","false");
+        b.setAttribute("aria-pressed",String(show));
+        list.replaceChildren();
+        if(!show) return;
+        for(const {c,r} of rows) {
+          const row=document.createElement("button");
+          row.textContent=[c.sectionName,c.title,r?.title!==c.title?r?.title:"",r?.id].filter(Boolean).join("  /  ");
+          row.onclick=()=>{ if(r) state.kind=r.kind; openCase(c.id); };
+          list.append(row);
+        }
+      };
+      checks.append(b);
+    }
+  }
+
   function renderCards() {
+    reviewDesk();
     const wrap = $("#cards");
     wrap.innerHTML = "";
     for (const h of state.hubs) {
@@ -594,6 +643,10 @@
     const c = state.cases.find((x) => x.id === id);
     if (!c) return;
     state.returnTo = state.view === "search" ? "search" : state.view === "home" ? "home" : "section";
+    if (state.kase?.id !== c.id) {
+      $("#client-name").value="";
+      state.comp=null;
+    }
     state.kase = c;
     state.editing = false;
     state.fieldVals = {};
@@ -613,7 +666,7 @@
     $("#proc-btn").classList.toggle("has", !!(proc && proc.steps && proc.steps.length));
     $("#proc-btn").textContent = proc && proc.steps && proc.steps.length ? "الإجراء" : "الإجراء —";
     $("#del-btn").hidden = !c.custom;
-    state.disc = ((state.store.discs || {})[c.id]) || null;
+    state.disc = null;
     closeEditor();
     renderKindTabs();
     renderStages();
@@ -669,7 +722,7 @@
 
   function renderChips() {
     for (const b of $$(".chip[data-gender]")) b.setAttribute("aria-pressed", String(state.gender === b.dataset.gender));
-    for (const b of $$(".seg-btn")) b.setAttribute("aria-pressed", String(state.mode === b.dataset.mode));
+    for (const b of $$(".seg-btn[data-mode]")) b.setAttribute("aria-pressed", String(state.mode === b.dataset.mode));
     const legacy = state.kase && state.kase.legacy;
     $("#team-group").hidden = !legacy;
     for (const b of $$(".chip[data-team]")) b.setAttribute("aria-pressed", String(state.team === b.dataset.team));
@@ -734,15 +787,15 @@
     const r = state.reply;
     const comp = r && r.comp;
     const isNew = comp && typeof comp === "object";
-    group.hidden = !isNew;
-    if (!isNew) { state.comp = comp === true ? (state.comp || "wallet") : null; return; }
-    const keys = Object.keys(comp);
-    if (!keys.includes(state.comp)) state.comp = keys[0];
+    const keys = isNew ? Object.keys(comp) : [];
+    group.hidden = !keys.length;
+    if (!keys.includes(state.comp)) state.comp = null;
+    if (keys.length) keys.unshift(null);
     for (const k of keys) {
       const b = document.createElement("button");
       b.className = "chip";
       b.type = "button";
-      b.textContent = k;
+      b.textContent = k || "بدون اختيار";
       b.setAttribute("aria-pressed", String(state.comp === k));
       b.onclick = () => { state.comp = k; renderComp(); renderReply(); };
       chips.appendChild(b);
@@ -776,6 +829,7 @@
     if (!c || !r) return "";
     if (r.missing && !overrideFor(c, r)) return "";
     let out;
+    if (state.mode === "orig" && !r.orig) return "";
     if (state.mode === "orig" && r.orig) {
       out = fillName(r.orig, name);
     } else {
@@ -797,6 +851,7 @@
     if (!r) return "";
     const ov = state.kase ? overrideFor(state.kase, r) : null;
     const edited = ov && typeof ov.en === "string" && ov.en.trim() ? ov.en : "";
+    if (state.mode === "orig") return "";
     const raw = edited || (state.gender === "f" ? (r.enf || r.en) : r.en);
     if (!raw) return "";
     let out = String(raw);
@@ -814,7 +869,25 @@
       .sort((a, b) => (rank(a.r) - rank(b.r)) || (a.i - b.i)).map((x) => x.r);
   }
 
+  function copyIssue(c,r) {
+    const ov=overrideFor(c,r);
+    if (state.mode==="orig" && (state.lang==="en" || !r.orig)) return "الأصل غير متاح باللغة دي";
+    if (r.prov==="ours" || (r.missing && !ov?.body)) return "محتاج مصدر";
+    if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
+    const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
+      state.mode==="orig" ? r.orig : bodyFor(c,r,"");
+    if(!String(raw || "").trim()) return state.lang==="en" ? "مفيش نسخة إنجليزية" : "محتاج مصدر";
+    const required=new Set([...Array.from(raw.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim())]);
+    const missing=[...required].filter(k=>!/^(اسم العميل|name|customer_?name)$/i.test(k) && !String(state.fieldVals[k] || "").trim());
+    if(missing.length) return "كمّل الحقول · "+missing.join("، ");
+    return "";
+  }
   function fillBlock(block, c, r, name) {
+    const issue=copyIssue(c,r);
+    const copy=block.querySelector(".copy");
+    copy.disabled=!!issue;
+    copy.textContent=issue || (state.lang==="en" ? "نسخ الإنجليزي" : "نسخ العربي");
+    block.dataset.locked=issue;
     const ar = textFor(r, name), en = enFor(r, name);
     const arEl = block.querySelector(".reply");
     const enEl = block.querySelector(".reply-en");
@@ -840,15 +913,25 @@
       '<span class="prov-badge" hidden></span></div>' +
       '<div class="reply-fields"></div>' +
       '<div class="reply-pair"><pre class="reply" dir="rtl"></pre><pre class="reply reply-en" dir="ltr"></pre></div>' +
-      '<p class="reply-missing" hidden>المرحلة دي مالهاش نص في المكتبة — محتاجة تتكتب.</p>' +
+      '<p class="reply-missing" hidden>محتاج مصدر قبل استخدام الرد.</p>' +
       '<p class="reply-missing en-missing" hidden>مفيش إنجليزي للرد ده لسه.</p>' +
       '<p class="reply-missing en-new" hidden>الإنجليزي ده مكتوب جديد ومحتاج مراجعة.</p>' +
       '<div class="block-actions"><button class="btn btn-primary btn-sm copy">نسخ الرد</button>' +
       '<button class="btn btn-quiet btn-sm edit">تعديل</button>' +
       '<span class="spacer"></span><span class="edit-meta" hidden></span><span class="edited-badge" hidden>معدّل</span></div>';
 
+    const ref=document.createElement("small");
+    ref.className="reply-ref";
+    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":"نسخة المكتبة",r.id].join(" · ");
+    el.prepend(ref);
     const fw = el.querySelector(".reply-fields");
-    for (const f of r.fields || []) {
+    const fields = new Set(r.fields || []);
+    const templates = [r.body,r.f,r.en,r.enf,r.orig,overrideFor(c,r)?.body,overrideFor(c,r)?.en];
+    for (const value of templates) for (const hit of String(value || "").matchAll(/\{\{([^}]+)\}\}/g)) {
+      const token = hit[1].trim();
+      if (!/^(اسم العميل|name|customer_?name)$/i.test(token)) fields.add(token);
+    }
+    for (const f of fields) {
       const lab = document.createElement("label");
       lab.className = "field field-in";
       lab.innerHTML = "<span>" + esc(f) + "</span>";
@@ -859,14 +942,14 @@
       lab.appendChild(inp);
       fw.appendChild(lab);
     }
-    fw.hidden = !(r.fields || []).length;
+    fw.hidden = !fields.size;
 
     const pb = el.querySelector(".prov-badge");
     const pv = r.prov;
     if (state.mode !== "orig" && pv && pv !== "src") {
       pb.hidden = false;
       pb.className = "prov-badge " + (pv === "ours" ? "ours" : "edit");
-      pb.textContent = pv === "ours" ? "رد Instinct — مش من ملفك، راجعه" : "صياغة معدّلة عن ملفك — راجعها";
+      pb.textContent = pv === "ours" ? "محتاج مصدر" : "صياغة معدّلة · قارن بالأصل";
     }
     const ov = overrideFor(c, r);
     const meta = el.querySelector(".edit-meta");
@@ -1122,6 +1205,7 @@
 
   async function copyBlock(c, r, btn) {
     const name = $("#client-name").value.trim();
+    const issue=copyIssue(c,r); if(issue){toast(issue);return;}
     const src = state.lang === "en" ? enFor(r, name) : textFor(r, name);
     const text = cleanCopy(src);
     if (!text) { toast(state.lang === "en" ? "مفيش إنجليزي للرد ده" : "مفيش نص في المرحلة دي"); return; }
@@ -1245,13 +1329,7 @@
       }
       return Object.keys(o).length ? o : null;
     }
-    const o = {};
-    for (const [label, key] of [["محفظة بولت", "wallet"], ["طريقة الدفع الأصلية", "original"], ["العميل يختار", "choose"]]) {
-      const m = composeReady(r, "m", compText(key));
-      if (!m) continue;
-      o[label] = { m, f: applyGender(m, "f") };
-    }
-    return Object.keys(o).length ? o : null;
+    return null; // Only explicit source variants can be exported.
   }
 
   /* الخصم المختار لكيس بيتحوّل لنسخة إضافية في compensation عشان التطبيق يشوفها */
@@ -1298,7 +1376,7 @@
           kind: r.kind || "rider",
           stage: r.stage || "",
           title: r.title || "",
-          review: !!r.review,
+          review: !!r.review || r.prov === "ours", prov:r.prov || "",
           fields: (r.fields || []).slice(),
           ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
@@ -1456,6 +1534,8 @@
     for (const b of $$(".seg-btn[data-mode]")) b.onclick = () => { state.mode = b.dataset.mode; if (state.editing) closeEditor(); renderChips(); renderReply(); };
   for (const b of $$(".seg-btn[data-lang]")) b.onclick = () => {
     state.lang = b.dataset.lang;
+    if (state.lang==="en") state.mode="ready";
+    renderChips();
     for (const x of $$(".seg-btn[data-lang]")) x.setAttribute("aria-pressed", String(x === b));
     renderReply();
   };
@@ -1587,11 +1667,14 @@
     });
 
     document.addEventListener("copy", (e) => {
-      const el = $("#reply");
+      const el = $("#reply-list");
       const sel = window.getSelection();
       if (!el || !e.clipboardData || !sel || sel.isCollapsed) return;
       const node = sel.anchorNode;
       if (!node || !el.contains(node)) return;
+      for (const block of el.querySelectorAll(".reply-block")) {
+        if (block.dataset.locked && sel.containsNode(block,true)) { e.preventDefault();toast(block.dataset.locked);return; }
+      }
       e.clipboardData.setData("text/plain", cleanCopy(sel.toString()));
       e.preventDefault();
     });

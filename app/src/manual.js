@@ -20,8 +20,8 @@ function englishOf(reply) {
   const ready = reply.ready || {};
   const original = reply.original || {};
   return {
-    m: String((reply.english && reply.english.m) || ready.en || original.m || ''),
-    f: String((reply.english && reply.english.f) || ready.en_f || ready.en || original.f || '')
+    m: String((reply.english && reply.english.m) || ready.en || ''),
+    f: String((reply.english && reply.english.f) || ready.en_f || ready.en || '')
   };
 }
 
@@ -67,7 +67,7 @@ function makeCard(caseItem, reply, options) {
     langFallback: false,
     fields: reply.fields || [],
     kindLabel: opts.kindLabel || '',
-    variants: (caseItem.replies || []).map((r) => ({ id: r.id, label: r.compensationLabel || '', m: (r.ready && r.ready.m) || '', f: (r.ready && r.ready.f) || '' })),
+    variants: language === 'en' ? [] : (caseItem.replies || []).filter(r => !r.review && r.id.startsWith(reply.id + '-comp-')).map((r) => ({ id: r.id, label: r.compensationLabel || '', m: (r.ready && r.ready.m) || '', f: (r.ready && r.ready.f) || '' })),
     approximated: !source[wanted] && Boolean(source[other]),
     method: 'text',
     reason: ''

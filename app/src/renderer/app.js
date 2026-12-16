@@ -24,6 +24,25 @@ function setView(view) {
   بناء النص النهائي: صيغة الجنس + الاسم + أي فراغات معروفة.
   نفس القاعدة اللي في البرنامج، بس محلية عشان التعديل يبقى فوري.
 */
+// Only vary courtesy phrases. All operational text stays verbatim.
+const courtesy = [
+  [/شكرًا لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
+  [/شكراً لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
+  [/نشكرك على تواصلك معنا/u,'شكرًا لتواصلك معنا'],
+  [/حياك الله/u,'أهلًا وسهلًا'],
+  [/من فضلك/u,'لو سمحت'],
+  [/Thank you for contacting us/i,'Thanks for getting in touch with us'],
+  [/Thank you for reaching out/i,'Thanks for reaching out'],
+  [/We appreciate your patience/i,'Thank you for your patience']
+];
+let rewriteKey = '';
+function reword(raw) {
+  const rule = courtesy.find(([pattern]) => pattern.test(raw));
+  return rule ? raw.replace(...rule) : raw;
+}
+function keyFor(card,body) {
+  return JSON.stringify([state.manual,state.customerText,state.gender,card.id,card.replyId,body]);
+}
 function compose(card) {
   const gender = state.gender;
   let body = '';
@@ -41,7 +60,12 @@ function compose(card) {
     body = stripPlaceholder(body, token);
   }
   const missing = (body.match(/\{\{[^}]+\}\}/g) || []).map((t) => t.replace(/[{}]/g, '').trim());
-  return { body, missing };
+  const original = body;
+  const alternate = reword(body);
+  const key = keyFor(card,body);
+  const changed = rewriteKey === key && alternate !== body;
+  return {body: changed ? alternate : body, original, key, changed, alternate, missing};
+
 }
 
 /*
@@ -71,10 +95,11 @@ function renderCards() {
     const head = document.createElement('div');
     head.className = 'head';
     const left = document.createElement('span');
-    left.textContent = card.sectionName;
+    left.textContent = [card.sectionName,card.caseTitle || card.title].filter(Boolean).join(' / ');
+    head.title = 'درجة ترتيب البحث حسب تشابه النص وسجل الاستخدام. راجع الحالة قبل النسخ.';
     const right = document.createElement('span');
     right.className = 'pct';
-    right.textContent = (card.percent === null || card.percent === undefined) ? '' : card.percent + '%';
+    right.textContent = (card.percent === null || card.percent === undefined) ? '' : 'تطابق ' + card.percent + '%';
     head.appendChild(left);
     head.appendChild(right);
 
@@ -89,7 +114,10 @@ function renderCards() {
         b.type = 'button';
         b.className = 'var-chip' + ((card.selVariant || null) === v ? ' on' : '');
         b.textContent = label;
-        b.onclick = () => {
+        b.onclick = (event) => {
+          event.stopPropagation();
+          state.selected=index;
+          rewriteKey='';
           card.selVariant = v;
           if (v) { card.rawM = v.m; card.rawF = v.f; }
           else { card.rawM = card._origM; card.rawF = card._origF; }
@@ -112,7 +140,7 @@ function renderCards() {
     const kind = document.createElement('span');
     kind.textContent = card.kindLabel || '';
     const method = document.createElement('span');
-    method.textContent = card.method === 'ai' ? 'مقترح' : 'مطابقة';
+    method.textContent = (composed.changed ? 'إعادة صياغة من ' : 'من المكتبة · ') + (card.replyTitle || card.replyId || card.id);
     foot.appendChild(kind);
     foot.appendChild(method);
     if (card.enReview) {
@@ -123,7 +151,7 @@ function renderCards() {
       foot.appendChild(rev);
     }
     /* في البحث اليدوي بس: نوسم المسودات والردود اللي مالهاش إنجليزي — وسم نص، مش قفل */
-    if (state.manual && card.review) {
+    if (card.review) {
       const draft = document.createElement('span');
       draft.className = 'rev';
       draft.textContent = 'مسودة';
@@ -141,8 +169,15 @@ function renderCards() {
     el.appendChild(head);
     el.appendChild(body);
     el.appendChild(foot);
+    if (composed.changed) {
+      const original = document.createElement('div');
+      original.className = 'compare';
+      original.dir = 'auto';
+      original.textContent = 'الأصل · ' + (card.replyId || card.id) + '\n' + composed.original;
+      el.appendChild(original);
+    }
 
-    if (card.method === 'ai' && card.reason) {
+    if (card.reason) {
       const reason = document.createElement('div');
       reason.className = 'reason';
       reason.textContent = card.reason;
@@ -157,15 +192,18 @@ function renderCards() {
 
     el.onclick = () => {
       state.selected = index;
-      window.app.select(index);
+      if (!state.manual) window.app.select(index);
       renderCards();
     };
     wrap.appendChild(el);
   });
-  $('copy').disabled = !list.length || (!state.manual && state.canCopy === false);
+  const active = list[state.selected];
+  const preview = active && compose(active);
+  $('copy').disabled = !active || active.review || (active.enReview && (state.manual ? state.manualLang : state.language)==='en') || !preview.body.trim() || preview.missing.length > 0 || (!state.manual && state.canCopy === false);
   const reBtn = $('rephrase');
-  reBtn.disabled = state.manual || !list.length;
-  reBtn.textContent = 'صياغة أخرى';
+  reBtn.disabled = !preview || preview.original === preview.alternate || !!active.review;
+  reBtn.textContent = preview?.changed ? 'رجوع للأصل' : 'إعادة صياغة';
+  reBtn.title = reBtn.disabled ? 'مفيش بديل لغوي آمن للنص ده' : 'تغيير التحية أو الشكر محليًا مع عرض الأصل';
 }
 
 function renderUpdate() {
@@ -211,7 +249,7 @@ function renderSituation() {
   const english = state.language === 'en';
   const label = scenario ? scenario.label : '';
   const stage = scenario ? scenario.stage : '';
-  const next = scenario ? scenario.nextStep : '';
+  const next = '';
   const show = Boolean(stage || label || next);
   box.classList.toggle('hidden', !show);
   if (!show) return;
@@ -219,7 +257,7 @@ function renderSituation() {
   const turns = Number(scenario && scenario.turns) || 0;
   $('sit-turns').textContent = turns ? (turnsLabel(turns) + ' في المحادثة') : '';
   $('sit-stage').textContent = stage || '';
-  $('sit-next-label').textContent = 'الخطوة التالية:';
+  $('sit-next-label').textContent = '';
   box.setAttribute('dir', 'rtl');
   $('sit-next').textContent = next || '';
 }
@@ -254,7 +292,14 @@ function renderNameChoices() {
 }
 
 function render(next) {
+  if (next && (next.customerText !== state.customerText || next.stopped)) rewriteKey = '';
+  if(next?.audience && next.audience !== state.audience) {
+    manualSequence++; state.manualCards=[];
+    state.manualNote='ابحث تاني للمستلم الجديد';
+  }
+  if(next?.languageChoice) $('reply-language').value=next.languageChoice;
   const previousName = state.name;
+  if(next && state.manual) next={...next,selected:state.selected};
   state = Object.assign(state, next || {});
   if (edited && next && next.name !== undefined && next.name === previousName) state.name = $('name').value;
 
@@ -292,7 +337,7 @@ function render(next) {
   if (statusText) {
     let label = 'شغال';
     if (state.stopped) label = 'واقف';
-    else if (state.reading) label = 'يقرأ الصفحة…';
+    else if (state.reading) label = 'بيقرأ الصورة…';
     else if (state.setup) label = 'مستني المتصفح';
     else if (state.libraryStatus && state.libraryStatus.state === 'empty') label = 'المكتبة مش محمّلة';
     statusText.textContent = label;
@@ -432,13 +477,8 @@ for (const btn of document.querySelectorAll('.seg-btn')) {
 }
 
 /* الاختصار Ctrl+Shift+C بينده الدالة دي من البرنامج نفسه */
-window.__copySelected = () => {
-  const card = visibleCards()[state.selected];
-  if (!card) return '';
-  const text = compose(card).body;
-  window.app.copy(text);
-  return text;
-};
+window.__copySelected = () => $('copy').click();
+
 
 $('setup-check').onclick = async () => {
   const btn = $('setup-check');
@@ -461,32 +501,19 @@ $('side-right').onclick = () => window.app.setSide('right');
 $('side-left').onclick = () => window.app.setSide('left');
 $('reside').onclick = () => window.app.setSide('');
 
-$('rephrase').onclick = async () => {
-  if (state.manual || !state.cards.length) return;
-  const btn = $('rephrase');
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'جارٍ الكتابة…';
-  try {
-    const res = await window.app.rephrase(state.selected || 0);
-    if (!res || res.ok !== true) {
-      btn.textContent = (res && res.error) ? String(res.error).slice(0, 28) : 'تعذّرت الصياغة';
-      setTimeout(() => { btn.textContent = label; btn.disabled = !state.cards.length; }, 2200);
-      return;
-    }
-  } catch (err) {
-    btn.textContent = 'تعذّرت الصياغة';
-    setTimeout(() => { btn.textContent = label; btn.disabled = !state.cards.length; }, 2200);
-    return;
-  }
-  btn.textContent = label;
-  btn.disabled = !state.cards.length;
+$('rephrase').onclick = () => {
+  const card = visibleCards()[state.selected];
+  if (!card) return;
+  const preview = compose(card);
+  rewriteKey = preview.changed ? '' : preview.key;
+  renderCards();
 };
 
 $('copy').onclick = async () => {
   const card = visibleCards()[state.selected];
   if (!card) return;
   const composed = compose(card);
+  if ($('copy').disabled || composed.missing.length || !composed.body.trim()) return;
   await window.app.copy(composed.body);
   const btn = $('copy');
   const original = btn.textContent;
@@ -539,7 +566,9 @@ document.addEventListener('keydown', (e) => {
   تصفّح، وتبديل لغة. مفيش أي قواعد أو قفل على المستخدم — وسم نص بس.
 */
 let manualTimer = null;
+let manualSequence=0;
 function runManualSearch() {
+  const request = ++manualSequence;
   const query = String($('manual-q').value || '').trim();
   state.manualQuery = query;
   if (!query) {
@@ -553,6 +582,7 @@ function runManualSearch() {
   state.manualNote = 'بيدوّر…';
   window.app.manualSearch({ text: query, audience: state.audience, language: state.manualLang, gender: state.gender })
     .then((res) => {
+      if(request!==manualSequence)return;
       state.manualBusy = false;
       if (!res || res.ok !== true) { state.manualNote = 'تعذّر البحث'; render(); return; }
       state.manualCards = res.cards || [];
@@ -571,10 +601,12 @@ function runManualSearch() {
 }
 
 function runManualBrowse() {
+  const request=++manualSequence;
   state.manualBusy = true;
   state.manualNote = 'بيفتح المكتبة…';
   window.app.manualBrowse({ audience: state.audience, language: state.manualLang, gender: state.gender })
     .then((res) => {
+      if(request!==manualSequence)return;
       state.manualBusy = false;
       if (!res || res.ok !== true) { state.manualNote = 'تعذّر فتح المكتبة'; render(); return; }
       state.manualCards = res.cards || [];
@@ -602,11 +634,13 @@ $('manual-toggle').onclick = () => {
 $('manual-close').onclick = () => { $('manual-toggle').click(); };
 
 $('manual-q').addEventListener('input', () => {
+  manualSequence++; state.manualCards=[]; renderCards();
   clearTimeout(manualTimer);
   manualTimer = setTimeout(runManualSearch, 250);
 });
 
 $('manual-lang').onclick = () => {
+  manualSequence++; state.manualCards=[]; state.selected=0; renderCards();
   state.manualLang = state.manualLang === 'en' ? 'ar' : 'en';
   if (String($('manual-q').value || '').trim()) runManualSearch();
   else render();
@@ -615,7 +649,7 @@ $('manual-lang').onclick = () => {
 $('manual-browse').onclick = () => runManualBrowse();
 
 $('manual-clear').onclick = () => {
-  $('manual-q').value = '';
+  manualSequence++; $('manual-q').value = '';
   state.manualCards = [];
   state.manualQuery = '';
   state.selected = 0;
@@ -625,4 +659,5 @@ $('manual-clear').onclick = () => {
   $('manual-q').focus();
 };
 
+$('reply-language').onchange=e=>window.app.replyLanguage(e.target.value);
 window.app.boot();

@@ -39,3 +39,8 @@ publish:
   owner: iamahmedgamal
   repo: support-reply-assistant-releases
   releaseType: release
+
+extraResources:
+  - from: src/ps
+    to: ps
+    filter: ['ocr.ps1', 'list-windows.ps1']

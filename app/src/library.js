@@ -116,9 +116,9 @@ function normalizeReplies(rawCase, caseId) {
     const original = normalizeVariant(rawReply.original);
     // الإنجليزي في المكتبة الحية جوّه ready: en / en_f / en_review
     const rawReady = (rawReply.ready && typeof rawReply.ready === 'object') ? rawReply.ready : {};
-    const enText = firstText(rawReady.en, rawReady.en_m, rawReply.en);
-    const enFemText = firstText(rawReady.en_f, rawReady.en_female, rawReply.en_f);
-    const enReview = Boolean(rawReady.en_review || rawReply.en_review);
+    const enText = firstText(rawReady.en, rawReady.en_m, rawReply.en, rawReply.english?.m);
+    const enFemText = firstText(rawReady.en_f, rawReady.en_female, rawReply.en_f, rawReply.english?.f);
+    const enReview = Boolean(rawReady.en_review || rawReply.en_review || rawReply.english?.review);
     const fields = Array.isArray(rawReply.fields) ? rawReply.fields.map(text).filter(Boolean) : [];
     const compensation = rawReply.compensation;
     const replyId = firstText(rawReply.id, rawReply.replyId) || `${caseId}-r${index + 1}`;
@@ -131,9 +131,9 @@ function normalizeReplies(rawCase, caseId) {
       ready,
       original,
       english: (enText || enFemText) ? { m: enText || enFemText, f: enFemText || enText, review: enReview } : null,
-      review: Boolean(rawReply.review),
+      review: Boolean(rawReply.review || rawReply.missing || rawReply.prov === 'ours'),
       hasCompensation: Boolean(compensation && typeof compensation === 'object' && Object.keys(compensation).length),
-      compensationLabel: '',
+      compensationLabel: text(rawReply.compensationLabel),
       fields
     };
     replies.push(base);
@@ -440,7 +440,7 @@ class LibraryStore {
     try {
       const headers = { accept: 'application/json', 'user-agent': 'SupportReplyAssistant/1.0' };
       if (this.password) headers['x-bolt-password'] = this.password;
-      const response = await fetch(this.url, { headers, signal: controller.signal, redirect: 'follow' });
+      const response = await fetch(this.url, { headers, signal: controller.signal, redirect: 'error' });
       if (response.status === 401 || response.status === 403) {
         throw new Error('كلمة السر غير صحيحة أو ناقصة');
       }
@@ -513,8 +513,12 @@ module.exports = {
 function casesForAudience(cases, audience) {
   const list = Array.isArray(cases) ? cases : [];
   const wanted = audience === 'driver' ? 'driver' : 'customer';
-  const filtered = list.filter((c) => (c.audience || 'customer') === wanted);
-  return filtered.length ? filtered : list;
+  const kind = wanted === 'driver' ? 'captain' : 'rider';
+  return list.flatMap(c => {
+    const replies = (c.replies || []).filter(r => r.kind === kind ||
+      (!r.kind && (c.audience || 'customer') === wanted));
+    return replies.length ? [{...c, audience:wanted, replies}] : [];
+  });
 }
 
 module.exports.casesForAudience = casesForAudience;

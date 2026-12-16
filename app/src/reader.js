@@ -26,7 +26,7 @@ function psScript(name) {
 function runPS(script, args, timeoutMs) {
   return new Promise((resolve) => {
     const outFile = path.join(os.tmpdir(), 'beehive-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.json');
-    const argv = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    const argv = ['-NoProfile', '-NonInteractive', 
       '-File', psScript(script), '-OutFile', outFile].concat(args || []);
     let settled = false;
     let child = null;

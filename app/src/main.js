@@ -1,7 +1,7 @@
 'use strict';
 
 /*
-  مساعد الردود — البانل اللي بيقرا المحادثة من شجرة الوصول وبيقترح ٣ ردود.
+  مساعد الردود — البانل اللي بيقرا المحادثة من صورة النافذة وبيقترح ٣ ردود.
 
   قواعد ثابتة:
   - مفيش أي حاجة بتتحط جوه كروم، ومفيش أي حاجة بتطلع من الجهاز غير طلب المكتبة.
@@ -13,25 +13,22 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, desktopCapturer, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, globalShortcut } = require('electron');
 
 const settings = require('./settings');
 const { LibraryStore, pickReply, casesForAudience } = require('./library');
 const { createMatcher } = require('./matcher');
 const { detectGender } = require('./gender');
-const { listBrowserWindows, pickWindow, isBeehiveWindow, readConversation, readOcr, analysisFromOcr, pickCustomerMessage, classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
-const { suggestWithAi, rephraseReply, applyFields, aiEndpoint, detectLanguage } = require('./ai');
+const { listBrowserWindows, pickWindow, isBeehiveWindow, readOcr, analysisFromOcr, pickCustomerMessage, classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
+const { detectLanguage } = require('./ai');
 const { buildTranscript, panelMeta } = require('./context');
-const { analyzeUia } = require('./analyze');
-const cdp = require('./cdp');
+
 const updater = require('./updater');
 const manual = require('./manual');
 const { autoUpdater } = require('electron-updater');
-const { spawn } = require('child_process');
 const { matchScenario } = require('./scenarios');
 
 const LIBRARY_URL = 'https://bolt-support-templates.ahmedgamalhq.workers.dev/api/library.json';
-const AI_URL = 'https://bolt-ai.ahmedgamalhq.workers.dev/api/suggest';
 const POLL_MS = 3000;
 
 app.setName('BeehiveReply');
@@ -47,7 +44,6 @@ let busy = false;
 let stopped = false;
 let setupNeeded = false;      // خطوة أول مرة: تأكيد إن المتصفح موجود
 let shortcutStatus = { read: false, copy: false };          // زر الإيقاف: مفيش قراءة ومفيش نداء لحد ما يترجع
-let inflightAbort = null;     // النداء الجاري عشان الإيقاف يقطعه في نفس اللحظة
 let firstRead = true;
 let lastCustomerText = '';
 let cards = [];
@@ -63,7 +59,6 @@ let genderSource = '';
 let lastAnalysis = null;
 let lastScenario = null;
 // كل صياغة اتقالت في الحالة دي، عشان «صياغة أخرى» ما تكررهاش
-const saidBodies = new Map();
 // رسالة الشرح اللي بتظهر مكان الكروت لما مفيش قالب مناسب
 let noticeOverride = '';
 let updateState = { available: false, version: '', status: 'idle', error: '' };
@@ -107,9 +102,12 @@ function send(channel, payload) {
 function pushState(extra) {
   const s = Object.assign({
     view: hasPassword() ? 'panel' : 'gate',
-    reading: busy,
+    reading: false,
+    update: updateState,
+    languageChoice,
     stopped,
     pending: true,
+    needsSide: false,
     answerTarget: null,
     botWarning: false,
     readFromScreenOnly: true,
@@ -177,36 +175,6 @@ function createPanel() {
 }
 
 // مستطيل البانل بالنسبة لنافذة كروم، بالبكسل اللي الصورة بتترسم بيه
-function panelRectInWindow(win) {
-  try {
-    if (!panel || panel.isDestroyed() || !win) return null;
-    const wb = panel.getBounds();
-    const dipWin = screen.screenToDipRect(null, { x: win.left, y: win.top, width: win.width, height: win.height });
-    if (!dipWin || !dipWin.width || !dipWin.height) return null;
-    const sx = win.width / dipWin.width;
-    const sy = win.height / dipWin.height;
-    return {
-      x: Math.round((wb.x - dipWin.x) * sx),
-      y: Math.round((wb.y - dipWin.y) * sy),
-      width: Math.round(wb.width * sx),
-      height: Math.round(wb.height * sy)
-    };
-  } catch (err) {
-    return null;
-  }
-}
-
-// لازم الاتجاهين مع بعض: سطر واحد على ناحية واحدة مش محادثة
-// بصمة السكريبت اللي اشتغل فعلًا: عشان لو الخطأ رجع نعرف أنهي ملف بالظبط
-// بياخد نص عربي بس؛ أي نص إنجليزي بيترجع بديل عربي
-function arabicOr(value, fallback) {
-  const v = String(value || '').trim();
-  if (!v) return fallback;
-  const arabic = (v.match(/[\u0600-\u06FF]/g) || []).length;
-  const letters = v.replace(/[^\p{L}]/gu, '').length;
-  return letters && arabic / letters >= 0.5 ? v : fallback;
-}
-
 function langLabel(code) {
   const c = String(code || '').toLowerCase();
   if (c.startsWith('ar')) return 'العربية';
@@ -214,169 +182,53 @@ function langLabel(code) {
   return c || 'غير معروفة';
 }
 
-function scriptFingerprint(name) {
-  try {
-    const file = path.join(__dirname, 'ps', name);
-    const hash = require('crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
-    const name = String(name || '');
-    return { file, name, hash };
-  } catch (err) {
-    return { file: '', hash: '' };
-  }
+let screenKey = '';
+let readEpoch = 0;
+function screenWindow(windows) {
+  const matches = windows.filter(w => isBeehiveWindow(w) && /^chrome$/i.test(w.process));
+  return matches.find(w => w.foreground) || (matches.length === 1 ? matches[0] : null);
 }
-
-// التصوير من جوّه Electron: مفيش PowerShell ولا GetWindowRect في الخطوة دي
-async function captureChromeWindow(win) {
-  try {
-    const sources = await desktopCapturer.getSources({
-      types: ['window'],
-      thumbnailSize: { width: Math.max(320, Number(win.width) || 1280), height: Math.max(240, Number(win.height) || 800) },
-      fetchWindowIcons: false
-    });
-    const title = String(win.title || '').trim();
-    let source = title ? sources.find((s) => s.name === title) : null;
-    if (!source && title) source = sources.find((s) => s.name && (title.includes(s.name) || s.name.includes(title)));
-    if (!source) return { ok: false, error: 'لم يُعثر على نافذة كروم في مصادر التصوير', count: sources.length };
-    const img = source.thumbnail;
-    if (!img || img.isEmpty()) return { ok: false, error: 'الصورة جاءت فارغة' };
-    const size = img.getSize();
-    const file = path.join(app.getPath('temp'), 'beehive-capture-' + Date.now() + '.png');
-    fs.writeFileSync(file, img.toPNG());
-    return { ok: true, path: file, width: size.width, height: size.height, source: String(source.name || '') };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
+function resetScreen() {
+  cards = []; lastAnalysis = null; lastCustomerText = ''; screenKey = '';
+  customerName = ''; nameChoices = []; gender = ''; genderReason = ''; selected = 0;
 }
-
-function treeUsable(analysis) {
-  return Boolean(analysis && analysis.ok && Number(analysis.messageLike) >= 2 && analysis.lastLeft && analysis.lastRight);
-}
-
-/*
-  القراءة من الـDOM عبر CDP: الطريق الأساسي. بيفتح كروم ببروفايل منفصل
-  وبورت تصحيح محلي، وبيقرا الصفحة من جوه المتصفح نفسه.
-*/
-const BEEHIVE_URL = 'https://beehive.bolt.eu/customer_support/case';
-let cdpInfo = { ok: false, error: 'لسه ما اتجرّبش', version: '', url: '', count: 0 };
-
-async function readViaCdp() {
-  const port = Number(config.cdpPort) || 9333;
-  const dir = path.join(app.getPath('userData'), 'chrome-profile');
-  const L = await cdp.launch({ port, userDataDir: dir, url: BEEHIVE_URL });
-  if (!L.ok) {
-    cdpInfo = { ok: false, error: L.error, version: '', url: '', count: 0 };
-    return { ok: false, error: L.error };
-  }
-  const R = await cdp.readPage(port, { urlHint: 'beehive' });
-  if (!R.ok) {
-    cdpInfo = { ok: false, error: R.error, version: L.version, url: (R.target && R.target.url) || '', count: 0 };
-    return { ok: false, error: R.error };
-  }
-  const analysis = analyzeUia(R.raw, {});
-  cdpInfo = { ok: true, error: '', version: L.version, url: (R.target && R.target.url) || '', count: R.raw.count || 0 };
-  return {
-    ok: true,
-    analysis,
-    detail: 'CDP: ' + (R.raw.count || 0) + ' عنصرًا · كروم ' + L.version + ' · ' + String((R.target && R.target.url) || '').slice(0, 80),
-  };
-}
-
 async function readOnce() {
   if (!hasPassword()) return;
   if (stopped) return;
   if (busy) return;
   busy = true;
   try {
-    let analysis = null;
-    let source = '';
-    let detail = '';
-    const cdpTry = await readViaCdp();
-    if (cdpTry.ok && treeUsable(cdpTry.analysis)) {
-      analysis = cdpTry.analysis;
-      source = 'cdp';
-      detail = cdpTry.detail;
-    } else {
-      let listingError = '';
-      if (!targetWindow) {
-        const listing = await listBrowserWindows();
-        if (listing.ok === false) listingError = String(listing.error || '').slice(0, 120);
-        targetWindow = pickWindow(listing.windows || []);
-      if (targetWindow && setupNeeded) setupNeeded = false;
-      }
-      if (!targetWindow) {
-        const reason = listingError ? (' — ' + listingError) : '';
-        pushState({ message: 'تعذّرت قراءة الشاشة: لا توجد نافذة متصفح مفتوحة' + reason, cards: [], customerText: '', detail: '' });
-        return;
-      }
-      const winIsBeehive = isBeehiveWindow(targetWindow);
-      const winTitle = String(targetWindow.title || '').slice(0, 60);
-      const winNote = winIsBeehive
-        ? 'النافذة: «' + winTitle + '»'
-        : 'النافذة: «' + winTitle + '» (عنوانها مفيش فيه «beehive» — لو دي مش نافذة بيهايف، فعّل تبويب بيهايف فيها أو افتح نافذة جديدة ودوس «يقرأ الصفحة»)';
-
-      const tree = await readConversation(targetWindow.hwnd, { warmupMs: 1800 });
-      analysis = tree.analysis;
-      source = 'tree';
-      detail = 'قراءة الصفحة: ' + (tree.raw.count || 0) + ' عنصرًا';
-      detail += ' · ' + winNote;
-      if (tree.raw.rendererWindows === 1) detail += '، نافذة محتوى واحدة';
-      else if (tree.raw.rendererWindows) detail += '، ' + tree.raw.rendererWindows + ' نوافذ محتوى';
-      detail += analysis.docFound ? '، الصفحة تحمل مستندًا' : '، لا تحمل الصفحة مستندًا';
-      detail += tree.raw.narratorFlagSet ? '، أُضيف علم قارئ الشاشة ثم أُعيد' : '، علم قارئ الشاشة كان مفعّلًا';
-      if (tree.raw.narratorError) detail += ' (تعذّر ضبط علم قارئ الشاشة)';
-
-      if (!treeUsable(analysis)) {
-        const shot = await captureChromeWindow(targetWindow);
-        let exclude = panelRectInWindow(targetWindow);
-        if (shot.ok && shot.width && targetWindow.width && Math.abs(shot.width - targetWindow.width) > 2) {
-          // الصورة ممكن تكون بمقاس مختلف عن مقاس النافذة: نكبّر مستطيل البانل بنفس النسبة
-          const k = shot.width / targetWindow.width;
-          if (exclude) exclude = { x: Math.round(exclude.x * k), y: Math.round(exclude.y * k), width: Math.round(exclude.width * k), height: Math.round(exclude.height * k) };
-        }
-        const ocr = await readOcr(targetWindow.hwnd, { scale: 2, imagePath: shot.ok ? shot.path : '' });
-        // الصورة فيها نص كيس حقيقي: تتمسح بعد القراية على طول
-        if (shot.ok && shot.path) { try { fs.unlinkSync(shot.path); } catch (err) { /* اتمسحت */ } }
-        const fromImage = analysisFromOcr(ocr, targetWindow, { excludeRect: exclude });
-        detail += ' | التصوير: ' + (shot.ok ? (shot.width + '×' + shot.height + ' من نافذة «' + shot.source.slice(0, 40) + '»') : ('فشل التصوير: ' + shot.error));
-        const imgLines = ocr && ocr.ok ? (ocr.lines || []).length : 0;
-        const imgMsgs = Number(fromImage.messageLike) || 0;
-        detail += ' | الصورة: ' + (ocr && ocr.ok
-          ? (imgLines + ' سطرًا' + (imgMsgs ? '، ' + imgMsgs + ' رسالة' : '، لا توجد رسائل') + '، اللغة: ' + langLabel(ocr.lang))
-          : ((ocr && ocr.error) || 'فشلت'));
-        if (fromImage.ocrSkipped) detail += ' (استُثني ' + fromImage.ocrSkipped + ' أسطرًا خاصة باللوحة)';
-        const fp = scriptFingerprint('ocr.ps1');
-        detail += ' | الإصدار ' + appVersion() + ' · ملف القراءة: ' + (fp.name || 'غير معروف') + ' · بصمة الملف: ' + (fp.hash || 'غير معروف');
-        if (treeUsable(fromImage)) {
-          analysis = fromImage;
-          source = 'image';
-        } else {
-          cards = [];
-          lastCustomerText = '';
-          pushState({
-            message: (winIsBeehive
-              ? 'تعذّرت قراءة المحادثة من الشاشة. تأكد من أن نافذة بيهايف مفتوحة وفي المقدمة.'
-              : 'مفيش نافذة عنوانها فيها «beehive». بقرأ من نافذة «' + winTitle + '». فعّل تبويب بيهايف في النافذة اللي عايزها أو افتح نافذة جديدة، وبعدين دوس «يقرأ الصفحة».'),
-            cards: [], customerText: '', detail
-          });
-          return;
-        }
-      }
-    }
-    firstRead = false;
-
-    if (config.taughtSide !== 'left' && config.taughtSide !== 'right') config.taughtSide = 'left';
-    if (false) {
-      cards = [];
-      pushState({
-        message: 'لم تُحدَّد جهة العميل. حدّدها مرة واحدة.',
-        needsSide: true,
-        lastRight: analysis.lastRight || '',
-        lastLeft: analysis.lastLeft || '',
-        source, detail
-      });
+    const epoch = readEpoch;
+    const listing = await listBrowserWindows();
+    if (epoch !== readEpoch || stopped) return;
+    const win = screenWindow(listing.windows || []);
+    targetWindow = win;
+    if (!win) {
+      resetScreen();
+      pushState({message: listing.error || 'افتح نافذة Beehive واحدة في Chrome أو استخدم البحث.', canCopy:false});
       return;
     }
+    setupNeeded = false;
+    const ocr = await readOcr(win.hwnd, {scale:2});
+    if (epoch !== readEpoch || stopped) return;
+    const analysis = analysisFromOcr(ocr, win, {});
+    const source = 'image';
+    const detail = 'قراءة محلية · ' + langLabel(ocr.lang || '');
+    if (!analysis.ok || !analysis.messageLike) {
+      resetScreen();
+      pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});
+      return;
+    }
+    const key = JSON.stringify([win.hwnd,win.title,ocr.lines.map(l=>l.text)]);
+    if (screenKey !== key) resetScreen();
+    screenKey = key;
+    firstRead = false;
 
+    if (!['left','right'].includes(config.taughtSide)) {
+      resetScreen();
+      pushState({needsSide:true, lastLeft:analysis.lastLeft || '', lastRight:analysis.lastRight || '',source,detail,canCopy:false});
+      return;
+    }
     // تصنيف صريح: عميل / فريقنا / بوت / غير معروف — والبوت مش رد
     const lines = classifyLines(analysis, config.taughtSide, config.botLabels);
     analysis.lines = lines;
@@ -416,9 +268,10 @@ async function readOnce() {
     nameChoices = nameCandidates(analysis, picked.text);
     let method = 'text';
     let aiNote = '';
-    if (picked.text !== lastCustomerText) {
+    if (!cards.length || picked.text !== lastCustomerText) {
       lastCustomerText = picked.text;
       const built = await buildCards(picked.text);
+      if (epoch !== readEpoch || stopped) return;
       cards = built.cards;
       method = built.method;
       aiNote = built.note || '';
@@ -464,6 +317,9 @@ async function readOnce() {
       truncatedTop,
       canCopy: cards.length > 0
     });
+  } catch (err) {
+    resetScreen();
+    pushState({message:'القراءة اتوقفت. جرّب البحث اليدوي.',canCopy:false});
   } finally {
     busy = false;
   }
@@ -473,18 +329,6 @@ function startUpdateWatch() {
   if (updateTimer) return;
   setTimeout(() => { checkUpdates().catch(() => {}); }, 1200);
   updateTimer = setInterval(() => { checkUpdates().catch(() => {}); }, 6 * 60 * 60 * 1000);
-}
-
-function readUpdateStatus() {
-  try {
-    const file = path.join(app.getPath('temp'), 'beehivereply-update-status.json');
-    if (!fs.existsSync(file)) return null;
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!data || data.state !== 'failed') return null;
-    return data;
-  } catch (err) {
-    return null;
-  }
 }
 
 function appVersion() {
@@ -571,32 +415,11 @@ async function checkUpdates() {
   return updateState;
 }
 
-async function checkUpdatesLegacy() {
-  const res = await updater.checkForUpdate({ currentVersion: appVersion() });
-  if (!res.ok) {
-    updateState = Object.assign({}, updateState, { status: 'error', error: res.error });
-  } else if (res.hasUpdate) {
-    updateState = {
-      available: true,
-      version: res.version,
-      assetUrl: res.assetUrl,
-      assetSize: res.assetSize,
-      notes: res.notes,
-      pageUrl: 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/tag/' + res.tag,
-      failures: Number(config.updateFailures || 0),
-      status: 'idle',
-      error: ''
-    };
-  } else if (updateState.status !== 'error') {
-    // «مفيش تحديث» مايمسحش رسالة فشل سابقة؛ الفشل بيفضل ظاهر لحد ما محاولة تنجح
-    updateState = { available: false, version: '', status: 'idle', error: '' };
-  }
-  pushState({});
-  return updateState;
-}
-
 async function applyUpdate() {
-  if (!canAutoUpdate()) return applyUpdateLegacy();
+  if (!canAutoUpdate()) {
+    await shell.openExternal('https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest');
+    return { ok:false,error:'النسخة دي محتاجة تثبيت يدوي من صفحة الإصدار' };
+  }
   if (!app.isPackaged) return { ok: false, error: 'التحديث يعمل في النسخة المثبتة فقط' };
   if (updateState.available) {
     try {
@@ -613,47 +436,19 @@ async function applyUpdate() {
       return { ok: false, error: message };
     }
   }
-  return applyUpdateLegacy();
+  return {ok:false, error:'مفيش تحديث جاهز'};
 }
 
-async function applyUpdateLegacy() {
-  if (!app.isPackaged) return { ok: false, error: 'التحديث يعمل في النسخة المثبتة فقط' };
-  if (!updateState.assetUrl) return { ok: false, error: 'لا يوجد تحديث متاح' };
-  const zipPath = path.join(os.tmpdir(), 'beehivereply-' + updateState.version + '.zip');
-  updateState = Object.assign({}, updateState, { status: 'downloading', error: '' });
+let languageChoice = 'auto';
+ipcMain.handle('reply-language', async (_,value) => {
+  languageChoice = ['ar','en'].includes(value) ? value : 'auto';
+  readEpoch++;
+  resetScreen();
   pushState({});
-  try {
-    await updater.download(updateState.assetUrl, zipPath);
-  } catch (err) {
-    updateState = Object.assign({}, updateState, { status: 'error', error: String((err && err.message) || err) });
-    pushState({});
-    return { ok: false, error: updateState.error };
-  }
-  const script = path.join(__dirname, 'ps', 'update.ps1');
-  const target = path.dirname(process.execPath);
-  updateState = Object.assign({}, updateState, { status: 'installing' });
-  pushState({});
-  try {
-    const child = spawn('powershell.exe', [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-      '-File', script,
-      '-AppPid', String(process.pid),
-      '-ZipPath', zipPath,
-      '-TargetDir', target,
-      '-ExeName', path.basename(process.execPath),
-      '-StatusPath', path.join(app.getPath('temp'), 'beehivereply-update-status.json')
-    ], { detached: true, stdio: 'ignore' });
-    child.unref();
-  } catch (err) {
-    updateState = Object.assign({}, updateState, { status: 'error', error: String((err && err.message) || err) });
-    pushState({});
-    return { ok: false, error: updateState.error };
-  }
-  setTimeout(() => { app.quit(); }, 900);
-  return { ok: true };
-}
-
+  await readOnce();
+});
 function currentLanguage(text) {
+  if (languageChoice !== 'auto') return languageChoice;
   const detected = detectLanguage(text);
   if (detected) return detected;
   return config.uiLanguage === 'en' ? 'en' : 'ar';
@@ -661,27 +456,32 @@ function currentLanguage(text) {
 
 function candidateList(text, language) {
   const active = currentMatcher();
-  if (!active) return [];
+  if (!active) return {list:[], englishMissing:0};
   const genderGuess = detectGender(text);
+  const eligible = casesForAudience(store.library.cases,audience);
   const results = active.match(text, 8);
   const out = [];
   let englishMissing = 0;
   for (const r of results) {
-    const caseItem = (store.library.cases || []).find((c) => c.id === r.id);
+    const caseItem = eligible.find((c) => c.id === r.id);
     if (!caseItem) continue;
-    const picked = pickReply(caseItem, { gender: genderGuess });
+    if (language === 'en' && !caseItem.replies.some(r=>r.english && !r.english.review)) englishMissing++;
+    const replies = caseItem.replies.filter(r => !r.review && !r.compensationLabel &&
+      (language !== 'en' || (r.english && !r.english.review)));
+    const picked = pickReply({...caseItem,replies}, { gender: genderGuess });
     if (!picked) continue;
     const reply = picked.reply;
     const wantEnglish = language === 'en';
     const ready = reply.ready || {};
     // المكتبة الحية بتحط الإنجليزي في ready.en و ready.en_f، والنسخة القديمة في original
     const enBody = {
-      m: String((reply.english && reply.english.m) || ready.en || (reply.original && reply.original.m) || ''),
-      f: String((reply.english && reply.english.f) || ready.en_f || ready.en || (reply.original && reply.original.f) || '')
+      m: String((reply.english && reply.english.m) || ready.en || ''),
+      f: String((reply.english && reply.english.f) || ready.en_f || ready.en || '')
     };
     const hasEnglish = Boolean(enBody.m || enBody.f);
     if (wantEnglish && !hasEnglish) { englishMissing += 1; continue; }
-    const source = wantEnglish && hasEnglish ? enBody : reply.ready;
+    const source = wantEnglish ? enBody : ready;
+    if (reply.missing || reply.review || reply.prov === 'ours' || !(source.m || source.f)) continue;
     out.push({
       id: r.id,
       replyId: reply.id,
@@ -700,7 +500,7 @@ function candidateList(text, language) {
       langFallback: false,
       fields: reply.fields || [],
       kindLabel: picked.label,
-      variants: (caseItem.replies || []).map((r) => ({ id: r.id, label: r.compensationLabel || '', m: (r.ready && r.ready.m) || '', f: (r.ready && r.ready.f) || '' })),
+      variants: wantEnglish ? [] : (caseItem.replies || []).filter(r => !r.review && r.id.startsWith(reply.id + '-comp-')).map((r) => ({ id: r.id, label: r.compensationLabel || '', m: (r.ready && r.ready.m) || '', f: (r.ready && r.ready.f) || '' })),
       approximated: Boolean(picked.approximated),
       method: 'text',
       reason: ''
@@ -709,11 +509,6 @@ function candidateList(text, language) {
   return { list: out, englishMissing };
 }
 
-/*
-  بيحاول الفهم السحابي الأول: الموديل بيختار من المرشحين بس. لو نجح، الكارت
-  الأول هو اختياره، والتاني والتالت من المطابقة النصية. لو فشل أو اتأخر،
-  بترجع المطابقة النصية زي ما هي.
-*/
 function contextFor(text, language) {
   const analysis = lastAnalysis || { lines: [] };
   const lines = analysis.lines || [];
@@ -742,7 +537,15 @@ function contextFor(text, language) {
 
 async function buildCards(text) {
   const language = currentLanguage(text);
-  const built = candidateList(text, language);
+  // Use the preceding customer line only when the final line is too short to match.
+  let built = candidateList(text, language);
+  if (!built.list.length && text.trim().split(/\s+/).length <= 4) {
+    const previous = (lastAnalysis?.lines || []).filter(l => l.role === 'customer' && l.text !== text).at(-1);
+    if (previous && previous.text) {
+      built = candidateList(previous.text + ' ' + text, language);
+      for (const card of built.list) card.reason = 'المطابقة تشمل رسالة العميل السابقة';
+    }
+  }
   const candidates = built.list;
   const ctx = contextFor(text, language);
   const personaEarly = personaGender(lastAnalysis || { lines: [] });
@@ -752,7 +555,7 @@ async function buildCards(text) {
     gender: personaEarly.gender || '',
     genderReason: personaEarly.gender ? ('من الصفحة: ' + personaEarly.evidence) : '',
     stage: ctx.scenario.stage, stageEn: ctx.scenario.stageEn,
-    nextStep: ctx.scenario.nextStep, nextStepEn: ctx.scenario.nextStepEn,
+    nextStep: '', nextStepEn: '',
     scenarioLabel: ctx.scenario.label, scenarioLabelEn: ctx.scenario.labelEn,
     turns: ctx.transcript.turns, truncated: ctx.transcript.truncated
   };
@@ -764,65 +567,7 @@ async function buildCards(text) {
     return empty;
   }
 
-  const persona = personaGender(lastAnalysis || { lines: [] });
-  const endpoint = process.env.BEEHIVE_AI_URL || config.aiUrl || AI_URL;
-  const abort = new AbortController();
-  inflightAbort = abort;
-  let ai;
-  try {
-    ai = await suggestWithAi({
-      endpoint,
-      password: password(),
-      conversation: ctx.transcript.text,
-      meta: ctx.meta,
-      scenario: { id: ctx.scenario.id, label: ctx.scenario.label, stage: ctx.scenario.stage, next_step: ctx.scenario.nextStep },
-      audience,
-      language,
-      // الاسم مايطلعش للسيرفر: بنبعت أشكاله عشان تتشال من النص، والبرنامج بيملا خانته محليًا
-      names: nameChoices.map((c) => c.text),
-      candidates,
-      signal: abort.signal,
-      timeoutMs: 6000
-    });
-  } finally {
-    inflightAbort = null;
-  }
-
-  const top = candidates[0];
-  if (!ai.ok) {
-    return {
-      cards: candidates.slice(0, 3).map((c) => Object.assign({}, c, { method: 'text', reason: '' })),
-      method: 'text',
-      note: ai.error || '',
-      name: nameChoices.length ? nameChoices[0].text : '',
-      gender: persona.gender || '',
-      genderReason: persona.gender ? ('من الصفحة: ' + persona.evidence) : '',
-      stage: ctx.scenario.stage, stageEn: ctx.scenario.stageEn,
-      nextStep: ctx.scenario.nextStep, nextStepEn: ctx.scenario.nextStepEn,
-      scenarioLabel: ctx.scenario.label, scenarioLabelEn: ctx.scenario.labelEn,
-      turns: ctx.transcript.turns, truncated: ctx.transcript.truncated
-    };
-  }
-
-  const chosen = candidates.find((c) => c.id === ai.templateId) || top;
-  const rest = candidates.filter((c) => c.id !== chosen.id).slice(0, 2);
-  return {
-    cards: [Object.assign({}, chosen, { method: 'ai', reason: ai.reason, percent: chosen.percent })].concat(rest),
-    method: 'ai',
-    note: ai.model || '',
-    name: nameChoices.length ? nameChoices[0].text : '',
-    gender: ai.gender || persona.gender || '',
-    genderReason: ai.gender ? (ai.genderReason || 'من كلام العميل') : (persona.gender ? ('من الصفحة: ' + persona.evidence) : ''),
-    // البانل عربي دايمًا: نص الموديل الإنجليزي مايتعرضش، بنرجع لجدول السيناريو
-    stage: arabicOr(ai.stage, ctx.scenario.stage),
-    stageEn: ctx.scenario.stageEn,
-    nextStep: arabicOr(ai.nextStep, ctx.scenario.nextStep),
-    nextStepEn: ctx.scenario.nextStepEn,
-    scenarioLabel: ctx.scenario.label,
-    scenarioLabelEn: ctx.scenario.labelEn,
-    turns: ctx.transcript.turns,
-    truncated: ctx.transcript.truncated
-  };
+  return { ...empty, cards: candidates.slice(0,3), nextStep:'', nextStepEn:'' };
 }
 
 function startPolling() {
@@ -856,8 +601,8 @@ function registerShortcuts() {
 
 async function checkBrowserNow() {
   const listing = await listBrowserWindows();
-  targetWindow = pickWindow(listing.windows || []);
-  setupNeeded = !targetWindow;
+  targetWindow = screenWindow(listing.windows || []);
+  setupNeeded = false;
   if (targetWindow) { firstRead = true; startPolling(); }
   pushState({});
   return { ok: Boolean(targetWindow), title: targetWindow ? targetWindow.title : '', error: listing.ok === false ? String(listing.error || '') : '' };
@@ -878,6 +623,7 @@ ipcMain.handle('set-bot-label', async (event, value) => {
 });
 
 app.whenReady().then(() => {
+  if (canAutoUpdate()) setupUpdater();
   configDir = dataDir();
   config = settings.load(configDir);
   audience = config.audience === 'driver' ? 'driver' : 'customer';
@@ -903,7 +649,7 @@ ipcMain.handle('login', async (event, plain) => {
   if (!candidate) return { ok: false, error: 'أدخل كلمة السر.' };
   const probe = new LibraryStore({ dir: dataDir(), url: LIBRARY_URL, password: candidate });
   const result = await probe.sync();
-  if (!result.ok && !probe.hasLibrary()) {
+  if (!result.ok || probe.status.source !== "remote") {
     return { ok: false, error: result.error || 'كلمة السر غير صحيحة.' };
   }
   settings.setPassword(configDir, config, candidate, safeStorage);
@@ -945,8 +691,8 @@ ipcMain.handle('stop', async () => {
   stopped = !stopped;
   if (stopped) {
     stopPolling();
-    if (inflightAbort) { try { inflightAbort.abort(); } catch (err) { /* النداء اتقطع */ } }
-    busy = false;
+
+    readEpoch++; resetScreen();
   } else {
     startPolling();
   }
@@ -955,52 +701,15 @@ ipcMain.handle('stop', async () => {
 });
 
 ipcMain.handle('diagnose', async () => {
-  const lines = [];
-  try {
-    const c = await readViaCdp();
-    if (c.ok) {
-      lines.push('CDP: شغال - ' + c.detail);
-    } else {
-      lines.push('CDP: فشل - ' + String(c.error || ''));
-      lines.push('السبب المحتمل: سياستك قافلة التصحيح البعيد (Group Policy - RemoteDebuggingAllowed).');
-    }
-  } catch (e) {
-    lines.push('CDP: فشل - ' + String((e && e.message) || e));
+  const listing = await listBrowserWindows();
+  const w = screenWindow(listing.windows || []);
+  const lines = ['قراءة محلية من الصورة فقط · ' + appVersion()];
+  if (!w) lines.push(listing.error || 'افتح نافذة Beehive واحدة في Chrome.');
+  else if (stopped) lines.push('القراءة متوقفة');
+  else {
+    const ocr = await readOcr(w.hwnd, {scale:2});
+    lines.push(ocr.ok ? 'عدد السطور المقروءة ' + ocr.lines.length : ocr.error);
   }
-  try {
-    const listing = await listBrowserWindows();
-    if (listing.ok === false) {
-      lines.push('شجرة الوصول: فشل - ' + String(listing.error || ''));
-    } else {
-      const w = pickWindow(listing.windows || []);
-      if (!w) {
-        lines.push('شجرة الوصول: فشل - مفيش نافذة متصفح مفتوحة');
-      } else {
-        const tree = await readConversation(w.hwnd, { warmupMs: 1800 });
-        const a = tree.analysis || {};
-        const ok = treeUsable(a);
-        lines.push('شجرة الوصول: ' + (ok ? 'شغال' : 'فشل') + ' - ' + (tree.raw.count || 0) + ' عنصرا'
-          + ' · نافذة «' + String(w.title || '').slice(0, 40) + '»'
-          + ' · ' + String(a.reason || (a.signals || []).join(' / ') || ''));
-      }
-    }
-  } catch (e) {
-    lines.push('شجرة الوصول: فشل - ' + String((e && e.message) || e));
-  }
-  try {
-    const listing = await listBrowserWindows();
-    const w = pickWindow(listing.windows || []);
-    if (!w) {
-      lines.push('صورة + OCR: فشل - مفيش نافذة متصفح');
-    } else {
-      const ocr = await readOcr(w.hwnd, { scale: 2 });
-      if (ocr && ocr.ok) lines.push('صورة + OCR: شغال - ' + ((ocr.lines || []).length) + ' سطرا · اللغة ' + String(ocr.lang || ''));
-      else lines.push('صورة + OCR: فشل - ' + String((ocr && ocr.error) || ''));
-    }
-  } catch (e) {
-    lines.push('صورة + OCR: فشل - ' + String((e && e.message) || e));
-  }
-  lines.push('كروم: ' + (cdpInfo.version || 'مش معروف') + ' · البورت ' + (Number(config.cdpPort) || 9333) + ' · الإصدار ' + appVersion());
   return { lines };
 });
 
@@ -1025,6 +734,7 @@ ipcMain.handle('set-gender', async (event, value) => {
 ipcMain.handle('set-audience', async (event, value) => {
   const next = value === 'driver' ? 'driver' : 'customer';
   if (next === audience) return audience;
+  readEpoch++; resetScreen();
   audience = next;
   config.audience = next;
   settings.save(configDir, config);
@@ -1037,7 +747,8 @@ ipcMain.handle('set-audience', async (event, value) => {
 });
 
 ipcMain.handle('copy-reply', async (event, text) => {
-  clipboard.writeText(String(text || ''));
+  if (!String(text || '').trim() || /{{[^}]*}}/.test(text)) return false;
+  clipboard.writeText(String(text));
   return true;
 });
 
@@ -1070,40 +781,6 @@ ipcMain.handle('manual-browse', async (event, payload) => {
     limit: 40
   });
   return { ok: true, cards: result.cards, englishMissing: result.englishMissing, total: result.total };
-});
-
-ipcMain.handle('rephrase', async (event, index) => {
-  const i = Number.isInteger(Number(index)) ? Number(index) : selected;
-  const card = cards[i];
-  if (!card) return { ok: false, error: 'لا يوجد رد لإعادة صياغته' };
-  const language = currentLanguage(lastCustomerText || '');
-  const ctx = contextFor(lastCustomerText || '', language);
-  const used = saidBodies.get(card.id) || [];
-  const avoid = [card.rawM, card.rawF].filter(Boolean).concat(used);
-  if (ctx.transcript.agentText) avoid.push(ctx.transcript.agentText);
-  const endpoint = process.env.BEEHIVE_AI_URL || config.aiUrl || AI_URL;
-  const res = await rephraseReply({
-    endpoint,
-    password: password(),
-    conversation: ctx.transcript.text,
-    reply: String(card.rawM || card.rawF || ''),
-    avoid,
-    // نفس قاعدة النداء الأول: الاسم مايطلعش، بنبعت أشكاله عشان تتشال
-    names: nameChoices.map((c) => c.text),
-    language,
-    audience,
-    timeoutMs: 8000
-  });
-  if (!res.ok) return { ok: false, error: res.error };
-  const filled = applyFields(res.text, {}, customerName);
-  const body = String((filled && filled.body) || res.text || '').trim();
-  if (!body) return { ok: false, error: 'لم تُرجع إعادة الصياغة أي نص' };
-  const next = saidBodies.get(card.id) || [];
-  next.push(body);
-  saidBodies.set(card.id, next);
-  cards[i] = Object.assign({}, card, { rawM: body, rawF: body, rephrased: true, method: card.method, percent: card.percent });
-  pushState({});
-  return { ok: true, index: i };
 });
 
 ipcMain.handle('select', async (event, index) => {

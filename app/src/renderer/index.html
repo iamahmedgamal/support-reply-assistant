@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
-  <title>مساعد الردود</title>
+  <title>ردود Beehive</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
   <section id="gate" class="gate hidden">
-    <h1>مساعد الردود</h1>
+    <h1>ردود Beehive</h1>
     <p class="hint">كلمة سر المكتبة. تُحفظ مشفّرة على جهازك، ولا تُرسل إلا لطلب المكتبة.</p>
     <input id="password" type="password" placeholder="كلمة السر" autocomplete="off" spellcheck="false">
     <button id="login" class="primary wide">فتح</button>
@@ -18,17 +18,17 @@
 
   <section id="setup" class="gate hidden">
     <h1>الخطوة 2 من 2</h1>
-    <p class="hint">افتح بيهايف في كروم، وبعدها دوس تحقق.</p>
+    <p class="hint">افتح تبويب Beehive في Chrome. قراءة الصورة والمطابقة على جهازك.</p>
     <button id="setup-check" class="primary wide">تحقق</button>
     <p id="setup-error" class="error"></p>
   </section>
 
   <section id="panel" class="panel hidden">
     <header class="bar">
-      <div class="title"><span class="dot" id="dot"></span><span>مساعد الردود</span><span id="status-text" class="status-text"></span></div>
+      <div class="title"><span class="dot" id="dot"></span><span>ردود Beehive</span><span id="status-text" class="status-text"></span></div>
       <div class="tools">
         <button id="manual-toggle" class="chip" title="ابحث في المكتبة بنص ملزوق، من غير قراءة الشاشة">بحث</button>
-        <button id="stop" class="chip stop" title="إيقاف القراءة والنداء فورًا">إيقاف</button>
+        <button id="stop" class="chip stop" title="إيقاف قراءة الشاشة">إيقاف</button>
         <button id="pin" class="chip">تثبيت</button>
         <button id="min" class="icon" title="تصغير">—</button>
         <button id="quit" class="icon" title="قفل البرنامج">✕</button>
@@ -59,8 +59,9 @@
     </section>
 
     <div class="seg" id="audience">
+      <select id="reply-language" aria-label="لغة الاقتراح"><option value="auto">لغة الرسالة</option><option value="ar">عربي</option><option value="en">English</option></select>
       <button class="seg-btn" data-audience="customer">رد على عميل</button>
-      <button class="seg-btn" data-audience="driver">رسالة لسائق</button>
+      <button class="seg-btn" data-audience="driver">رد على كابتن</button>
     </div>
 
     <div class="fields">
