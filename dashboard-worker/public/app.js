@@ -11,6 +11,20 @@ const relatedCases = [
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
   ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
 ];
+// Families are explicit, source-verified links; never infer disciplinary stages.
+function familyKey(c) { return relatedCases.find(g => g.includes(c.id))?.[0] || c.id; }
+function familyMembers(c, list = state.cases) {
+  const ids=relatedCases.find(g=>g.includes(c.id)) || [c.id];
+  return ids.map(id=>list.find(x=>x.id===id)).filter(x=>x && !!x.internal===!!c.internal);
+}
+function groupedCases(items) {
+  const seen=new Set();
+  return items.filter(c=>{const key=familyKey(c);if(seen.has(key))return false;seen.add(key);return true;});
+}
+function displayCaseTitle(c) {
+  const members=familyMembers(c);
+  return members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title;
+}
 function refineCourtesy(value,kind) {
   const text=String(value||'');
   const pieces=text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g);
@@ -486,7 +500,7 @@ if (typeof document !== 'undefined' && document.body) {
     for (const cs of (lay.sections || [])) {
       secs.push({ id: cs.id, name: names[cs.id] || cs.name, hub: cs.hub, desc: "", order: 90, customSection: true });
     }
-    for (const s of secs) s.count = cases.filter((c) => c.section === s.id).length;
+    for (const s of secs) s.count = groupedCases(cases.filter((c) => c.section === s.id)).length;
     for (const c of cases) {
       const s = secs.find((x) => x.id === c.section);
       if (s) c.sectionName = s.name;
@@ -542,7 +556,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function hubCount(h) {
-    return state.sections.filter((s) => s.hub === h.id).reduce((n, s) => n + s.count, 0);
+    return groupedCases(state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
   }
 
   function cardEl(name, desc, count, onClick, icon) {
@@ -764,7 +778,7 @@ if (typeof document !== 'undefined' && document.body) {
     $("#sec-title").textContent = s.name;
     $("#sec-sub").textContent = s.desc || "";
     const items = visibleCases();
-    $("#sec-count").textContent = fmtNum(items.length);
+    $("#sec-count").textContent = fmtNum(groupedCases(items).length);
     renderList(items);
   }
 
@@ -834,15 +848,14 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function rowEl(c, withSection) {
-    const ids=relatedCases.find(g=>g.includes(c.id));
-    const linked=ids?state.cases.filter(x=>ids.includes(x.id)).flatMap(x=>x.replies):c.replies;
+    const linked=familyMembers(c).flatMap(x=>x.replies);
     const kinds = [...new Set(linked.map((r) => r.kind))];
     const stages = [...new Set(linked.filter(r=>r.kind==="captain").map(r=>r.stage||r.title).filter(Boolean))];
-    const review = c.replies.some((r) => r.review);
+    const review = linked.some((r) => r.review);
     const b = document.createElement("button");
     b.type = "button";
     b.className = "row";
-    b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(c.title)}${c.caseLabel ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
+    b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(displayCaseTitle(c))}${c.caseLabel ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
       <span class="r-badges">${kinds.map((k) => `<span class="kbadge k-${k}">${esc((KINDS.find((x) => x.id === k) || {}).label || k)}</span>`).join("")}
       ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} مراحل</span>` : ""}
       ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">مكتوب جديد</span>` : ""}</span>
@@ -856,7 +869,7 @@ if (typeof document !== 'undefined' && document.body) {
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = `<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>`; return; }
     const frag = document.createDocumentFragment();
-    for (const c of items) frag.appendChild(rowEl(c, false));
+    for (const c of groupedCases(items)) frag.appendChild(rowEl(c, false));
     list.appendChild(frag);
   }
 
@@ -875,7 +888,7 @@ if (typeof document !== 'undefined' && document.body) {
     const matches=searchMatches();
     const items=matches.filter(c=>
       (!hub || state.sections.some(s=>s.id===c.section&&s.hub===hub)) &&
-      (!kind && !english || c.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en || "").trim()))));
+      (!kind && !english || familyMembers(c).some(x=>x.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en || "").trim())))));
     for(const input of $("#search-filters").querySelectorAll("select,input")) input.onchange=renderSearch;
     $("#search-count").textContent = items.length
       ? fmtNum(items.length) + " من " + fmtNum(matches.length) + " نتيجة"
@@ -884,19 +897,17 @@ if (typeof document !== 'undefined' && document.body) {
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
     const frag = document.createDocumentFragment();
-    const displayedGroups=new Set();
-    for(const c of items) {
-      const group=relatedCases.find(g=>g.includes(c.id));
-      if(group && displayedGroups.has(group))continue;
-      if(group)displayedGroups.add(group);
+    for(const c of groupedCases(items)) {
+      const selected=(kind || english) ? familyMembers(c).find(x=>x.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en||"").trim()))) || c : c;
       const row=rowEl(c,true);
-      const open=row.onclick;
-      if(group) {
-        const title=row.querySelector(".r-title");
-        const primary=state.cases.find(x=>x.id===group[0]);
-        if(primary)title.textContent=primary.title.replace(/\s*[-–]\s*عميل$/,"");
-      }
-      row.onclick=()=>{if(kind) state.kind=kind; open();};
+      row.onclick=()=>{
+        state.kind=kind || (english ? selected.replies.find(r=>String(r.en||"").trim())?.kind : "rider");
+        openCase(selected.id);
+        if(english){
+          const r=selected.replies.find(r=>(!kind || r.kind===kind) && String(r.en||"").trim());
+          if(r){state.lang="en";state.kind=r.kind;state.stage=r.stage||"";state.reply=r;renderKindTabs();renderStages();renderChips();renderFields();renderComp();renderReply();}
+        }
+      };
       frag.appendChild(row);
     }
     list.appendChild(frag);
@@ -1308,19 +1319,25 @@ if (typeof document !== 'undefined' && document.body) {
   function renderRoute(){
     const current=state.kase, host=$("#case-route");
     host.replaceChildren();
-    const ids=relatedCases.find(g=>g.includes(current.id))||[current.id];
-    const family=ids.map(id=>state.cases.find(c=>c.id===id)).filter(Boolean);
-    if(family.length>1)$("#t-title").textContent=family[0].title.replace(/\s*[-–]\s*عميل$/,"");
+    const family=familyMembers(current);
+    $("#t-title").textContent=displayCaseTitle(current);
     const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
-    host.hidden=routes.length<2;
-    if(host.hidden)return;
+    host.hidden=false;
     $("#kind-tabs").hidden=true;$("#stage-row").hidden=true;
+    const heading=document.createElement("h3");
+    heading.textContent=current.internal?"الرسائل الداخلية":"اختار الطرف والرسالة";
+    host.append(heading);
     for(const kind of KINDS){
       const items=routes.filter(x=>x.r.kind===kind.id);
-      if(!items.length)continue;
+      if(!items.length && (current.internal || !["rider","captain"].includes(kind.id)))continue;
       const line=document.createElement("div"),label=document.createElement("strong");
-      label.textContent=kind.id==="captain"?"التواصل مع الكابتن":kind.label;
+      label.textContent=kind.id==="captain"?"التواصل مع الكابتن":kind.id==="staff"?"إجراء داخلي":kind.label;
       line.append(label);
+      if(!items.length){
+        const empty=document.createElement("span");empty.className="route-empty";
+        empty.textContent="لا يوجد رد لهذا الطرف في المصدر";
+        line.append(empty);
+      }
       for(const {c,r} of items){
         const b=document.createElement("button");
         b.className="chip";b.type="button";
@@ -1328,6 +1345,9 @@ if (typeof document !== 'undefined' && document.body) {
         b.textContent=items.length>1 ? (r.stage && !title.includes(r.stage)?r.stage+" · ":"")+title : (r.stage||title);
         if(items.length>1 && items.filter(x=>x.r.title===r.title && x.r.stage===r.stage).length>1)b.textContent+=" · "+(items.findIndex(x=>x.r===r)+1);
         if(r.alternative)b.textContent=r.stage;
+        if(r.missing || r.prov==="ours" || r.gap)b.textContent+=" · يحتاج مصدر أو مراجعة";
+        else if(r.review)b.textContent+=" · يحتاج مراجعة";
+        b.dataset.caseId=c.id;b.dataset.replyId=r.id;
         b.title=r.title||c.title;
         b.setAttribute("aria-pressed",String(c===current && r.kind===state.kind && (r.stage||"")===(state.stage||"") && state.reply===r));
         b.onclick=()=>{
@@ -1346,7 +1366,7 @@ if (typeof document !== 'undefined' && document.body) {
       host.append(line);
     }
     const help=document.createElement("small");
-    help.textContent="اختار الرسالة حسب الحالة الفعلية. ترتيبها من المكتبة، وعدد الشكاوى مش بيتحدّد تلقائيًا.";
+    help.textContent=current.internal?"هذه النصوص للرجوع الداخلي فقط. النسخ والإرسال غير متاحين.":"اختار الرسالة حسب الحالة الفعلية. المراحل من المصدر، مش توصية بتنفيذ إجراء.";
     host.append(help);
   }
 
