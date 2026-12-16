@@ -753,8 +753,18 @@
     }
   }
 
+  /* لغة الرد: الشيب اللي جنب مذكر/مؤنث والزرار اللي فوق بيمشّوا على نفس الحالة،
+     فالمتغيّر هو نسخة الرد (عربي/إنجليزي) — مش صفحة العرض. الافتراضي عربي. */
+  function setLang(lang) {
+    state.lang = lang === "en" ? "en" : "ar";
+    if (state.lang === "en") state.mode = "ready";
+    renderChips();
+    renderReply();
+  }
+
   function renderChips() {
     for (const b of $$(".chip[data-gender]")) b.setAttribute("aria-pressed", String(state.gender === b.dataset.gender));
+    for (const b of $$("[data-lang]")) b.setAttribute("aria-pressed", String(state.lang === b.dataset.lang));
     for (const b of $$(".seg-btn[data-mode]")) b.setAttribute("aria-pressed", String(state.mode === b.dataset.mode));
     const legacy = state.kase && state.kase.legacy;
     $("#team-group").hidden = !legacy;
@@ -1562,13 +1572,7 @@
     for (const b of $$(".chip[data-gender]")) b.onclick = () => { state.gender = b.dataset.gender; if (state.editing) openEditor(false); renderChips(); renderReply(); };
     for (const b of $$(".chip[data-team]")) b.onclick = () => { state.team = b.dataset.team; if (state.editing) openEditor(false); renderChips(); renderReply(); };
     for (const b of $$(".seg-btn[data-mode]")) b.onclick = () => { state.mode = b.dataset.mode; if (state.editing) closeEditor(); renderChips(); renderReply(); };
-  for (const b of $$(".seg-btn[data-lang]")) b.onclick = () => {
-    state.lang = b.dataset.lang;
-    if (state.lang==="en") state.mode="ready";
-    renderChips();
-    for (const x of $$(".seg-btn[data-lang]")) x.setAttribute("aria-pressed", String(x === b));
-    renderReply();
-  };
+    for (const b of $$("[data-lang]")) b.onclick = () => setLang(b.dataset.lang);
 
     $("#new-btn").onclick = () => { showView("tpl"); openEditor(true); };
     $("#del-btn").onclick = deleteCustom;
