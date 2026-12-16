@@ -1,0 +1,1610 @@
+/* Support templates — case-first.
+   The client name lives in this page only: it is never sent, stored or logged.
+   Server-side data is limited to his edits, settings and his own templates. */
+(() => {
+  "use strict";
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  const KINDS = [
+    { id: "rider", label: "رد العميل" },
+    { id: "captain", label: "رد الكابتن" },
+    { id: "notice", label: "التنبيه" },
+    { id: "staff", label: "للموظفين" },
+  ];
+  const LEGACY_SECTIONS = [
+    { id: "L-rider", name: "رسائل الويكي — للعملاء", desc: "الرسائل القديمة من الويكي", order: 20, hub: "hub-customers", legacy: true },
+    { id: "L-captain", name: "رسائل الويكي — للسواقين", desc: "تنبيهات ومخالفات الكباتن", order: 21, hub: "hub-captains", legacy: true },
+    { id: "L-both", name: "رسائل الويكي — مشتركة", desc: "نفس الحالة للعميل والكابتن", order: 22, hub: "hub-customers", legacy: true },
+  ];
+  const GREET = { m: { rider: "حياك الله عزيزي", captain: "حياك الله شريكنا" },
+                  f: { rider: "حياك الله عزيزتي", captain: "حياك الله شريكتنا" } };
+  const INTRO = { bolt: "من فريق بولت.", safety: "من فريق السلامة." };
+  const SIGNOFF = { bolt: "فريق بولت", safety: "فريق بولت للسلامة" };
+  const THANKS = "شكرًا لتواصلك معنا.";
+  const CLOSING = "تشرفنا بخدمتك،";
+  const DEFAULT_COMP = {
+    wallet: "سيتم استرداد المبلغ إلى محفظتك في تطبيق بولت لاستخدامه في رحلاتك القادمة.",
+    choose: "هل ترغب باسترداد المبلغ على محفظة بولت أو على طريقة الدفع الأصلية؟",
+    original: "سيتم إرجاع المبلغ إلى طريقة الدفع الأصلية.",
+  };
+
+  /* جمل الخصم: نفس جمل المكتبة (كيس «اعتذار للعميل مع تعويض») والأرقام متغيّرة */
+  const DISC_SENTENCE = {
+    wallet: "تم إرجاع رسوم الإلغاء البالغة {{مبلغ}} {{ريال}} إلى محفظة بولت الخاصة بك. نحن هنا دائمًا لخدمتك.",
+    original: "تم إرجاع المبلغ المحتسب إلى وسيلة الدفع الأصلية، وقد يصل خلال مدة تصل إلى {{مدة}} {{يوم}} بحسب مدة معالجة البنك. نحن هنا دائمًا لخدمتك.",
+    choose: "هل تفضل استرجاع رسوم الإلغاء البالغة {{مبلغ}} {{ريال}} إلى محفظة بولت أو إلى حسابك البنكي، مع العلم أن التحويل البنكي يستغرق {{مدة}} {{يوم}}؟",
+  };
+  const DISC_METHODS = [["wallet", "محفظة بولت"], ["original", "طريقة الدفع الأصلية"], ["choose", "العميل يختار"]];
+  const arCurrency = (n) => {
+    const v = Number(n);
+    if (!isFinite(v)) return "ريال";
+    if (v >= 3 && v <= 10) return "ريالات";
+    if (v >= 11 && v <= 99) return "ريالًا";
+    return "ريال";
+  };
+  const arDays = (n) => { const v = Number(n); return (v >= 3 && v <= 10) ? "أيام عمل" : "يوم عمل"; };
+  function discSentence(d) {
+    const tpl = DISC_SENTENCE[d && d.method] || DISC_SENTENCE.wallet;
+    const amt = String(d && d.amount != null ? d.amount : "").trim();
+    const eta = String(d && d.eta != null ? d.eta : "").trim();
+    return tpl.replace("{{مبلغ}}", amt).replace("{{ريال}}", arCurrency(amt))
+              .replace("{{مدة}}", eta).replace("{{يوم}}", arDays(eta));
+  }
+  const discReady = (d) => Boolean(d && String(d.amount || "").trim() && String(d.eta || "").trim());
+
+  const FEM = {
+    "عزيزي": "عزيزتي", "شريكنا": "شريكتنا", "شريكك": "شريكتك",
+    "تريد": "تريدين", "تقدر": "تقدرين", "تحتاج": "تحتاجين", "تعرف": "تعرفين",
+    "تلاحظ": "تلاحظين", "تفضل": "تفضلين", "تحب": "تحبين", "تشوف": "تشوفين",
+    "تود": "تودين", "تقوم": "تقومين", "تستطيع": "تستطيعين", "تتواصل": "تتواصلين",
+    "تستخدم": "تستخدمين", "تستلم": "تستلمين", "تسدد": "تسددين", "تجد": "تجدين",
+    "تسجل": "تسجلين", "تختار": "تختارين", "تذكر": "تذكرين", "تعمل": "تعملين",
+    "ترغب": "ترغبين", "تملك": "تملكين", "تحصل": "تحصلين",
+    "تأكد": "تأكدي", "تواصل": "تواصلي", "أرسل": "أرسلي", "ارسل": "أرسلي",
+    "راجع": "راجعي", "اضغط": "اضغطي", "اختر": "اختاري", "أدخل": "أدخلي",
+    "ادخل": "أدخلي", "سجل": "سجلي", "جرب": "جربي", "انتظر": "انتظري",
+    "اتبع": "اتبعي", "احجز": "احجزي", "قم": "قومي", "أعد": "أعيدي",
+    "تأكدي": "تأكد", "تواصلي": "تواصل", "أرسلي": "أرسل", "راجعي": "راجع",
+    "اضغطي": "اضغط", "اختاري": "اختر", "أدخلي": "أدخل", "سجلي": "سجل",
+    "جربي": "جرب", "انتظري": "انتظر", "اتبعي": "اتبع", "احجزي": "احجز",
+    "قومي": "قم", "أعيدي": "أعد", "عزيزتي": "عزيزي", "شريكتنا": "شريكنا",
+    "شريكتك": "شريكك", "تريدين": "تريد", "تقدرين": "تقدر", "تحتاجين": "تحتاج",
+    "تعرفين": "تعرف", "تلاحظين": "تلاحظ", "تفضلين": "تفضل", "تحبين": "تحب",
+    "تشوفين": "تشوف", "تودين": "تود", "تقومين": "تقوم", "تستطيعين": "تستطيع",
+    "تتواصلين": "تتواصل", "تستخدمين": "تستخدم", "تستلمين": "تستلم",
+    "تسددين": "تسدد", "تجدين": "تجد", "تسجلين": "تسجل", "تختارين": "تختار",
+    "ترغبين": "ترغب", "تحصلين": "تحصل", "تملكين": "تملك", "تعملين": "تعمل",
+  };
+  const FEM_RE = new RegExp("(^|[\\s،.,!؟:؛()\"'])(" + Object.keys(FEM).sort((a, b) => b.length - a.length).join("|") + ")(?=$|[\\s،,.!؟:؛()\"'])", "g");
+  const applyGender = (text, g) => (g !== "f" ? text : text.replace(FEM_RE, (m, pre, w) => pre + (FEM[w] || w)));
+
+  const state = {
+    lang: "ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
+    kind: null, stage: null, q: "", hq: "", returnTo: "section", view: "home",
+    gender: "m", team: "bolt", mode: "ready", editing: false, newMode: false,
+    fieldVals: {}, comp: null, disc: null, role: "owner",
+    store: { v: 1, overrides: {}, settings: {}, custom: [],
+      layout: { sections: [], hidden: [], names: {}, moves: {} }, updated: null },
+  };
+
+  const SYN = {
+    "سرقه": "سرق", "سرقات": "سرق", "اتسرق": "سرق", "مسروق": "سرق", "مسروقه": "سرق", "سرق": "سرق",
+    "stolen": "سرق", "steal": "سرق", "theft": "سرق",
+    "احتجاز": "حجز", "احتجازه": "حجز", "محجوز": "حجز", "محتجز": "حجز", "حجز": "حجز", "حاجز": "حجز",
+    "تحرش": "تحرش", "تحرشي": "تحرش", "تحرشات": "تحرش", "harass": "تحرش", "harassment": "تحرش",
+    "مفقود": "مفقود", "مفقودات": "مفقود", "مفقوده": "مفقود", "ضايع": "مفقود", "ضاع": "مفقود",
+    "فقد": "مفقود", "فقدان": "مفقود", "نسيت": "مفقود", "lost": "مفقود",
+    "حادث": "حادث", "حادثه": "حادث", "تصادم": "حادث", "accident": "حادث", "crash": "حادث",
+    "ايذاء": "ايذا", "اذي": "ايذا", "اذى": "ايذا", "اصابه": "اصاب", "اصابات": "اصاب", "injury": "اصاب",
+    "كابتن": "كابتن", "كابتنه": "كابتن", "سواق": "كابتن", "سائق": "كابتن", "driver": "كابتن", "captain": "كابتن",
+    "عميل": "عميل", "راكب": "عميل", "زبون": "عميل", "customer": "عميل", "rider": "عميل",
+    "فلوس": "مبلغ", "مبلغ": "مبلغ", "مبالغ": "مبلغ", "مبلغا": "مبلغ", "زياده": "زياد", "زيادة": "زياد",
+    "استرجاع": "استرداد", "استرداد": "استرداد", "ريفاند": "استرداد", "refund": "استرداد",
+    "ايقاف": "ايقاف", "موقوف": "ايقاف", "ايقافه": "ايقاف", "حظر": "حظر", "محظور": "حظر",
+    "بان": "حظر", "ban": "حظر", "banned": "حظر", "suspend": "ايقاف", "suspended": "ايقاف",
+    "انذار": "انذار", "انذارات": "انذار", "تحذير": "انذار", "warning": "انذار",
+    "تعويض": "عوض", "تعويضات": "عوض", "compensation": "عوض", "compensate": "عوض",
+    "تاكسي": "رحله", "رحله": "رحله", "رحلات": "رحله", "trip": "رحله", "ride": "رحله",
+    "سلاح": "سلاح", "مسدس": "سلاح", "سكينه": "سلاح", "weapon": "سلاح", "gun": "سلاح", "knife": "سلاح",
+    "مخدرات": "مخدر", "مخدر": "مخدر", "حشيش": "مخدر", "drugs": "مخدر", "drug": "مخدر",
+    "تهديد": "تهديد", "يهدد": "تهديد", "هدد": "تهديد", "threat": "تهديد", "threaten": "تهديد",
+    "مركبه": "مركب", "سياره": "مركب", "عربيه": "مركب", "vehicle": "مركب", "car": "مركب",
+    "اعتداء": "اعتد", "اعتدى": "اعتد", "ضرب": "اعتد", "ضربني": "اعتد", "assault": "اعتد",
+    "تحقيق": "تحقيق", "investigation": "تحقيق", "شكوى": "شكو", "شكوي": "شكو", "شكاوي": "شكو",
+    "اعتذار": "اعتذر", "اعتذر": "اعتذر", "اسف": "اعتذر", "sorry": "اعتذر",
+    "تعويضه": "عوض", "مبلغا": "مبلغ", "بيانات": "بيان", "معلومات": "بيان", "data": "بيان",
+  };
+
+  const arNorm = (s) => (s || "")
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[^0-9a-z\u0621-\u064A\s]/g, " ")
+    .replace(/\s+/g, " ").trim().toLowerCase();
+
+  const wordTok = (w) => {
+    if (w.length > 3 && w.startsWith("ال")) w = w.slice(2);
+    return SYN[w] || w;
+  };
+  /* كلمات وظيفية مش بتفرق في البحث — بنشيلها قبل المطابقة */
+  const STOP = new Set(("كان كانت كانوا كنا فيه فيها في من على عن مع انا انا مش ما لا اللي ده دي دا هو هي هم احنا انتم انت ايه ايه ليه ازاي عند عندي عندك عندنا بعد قبل بين حتى لو بس كده برضو كمان جدا قوي اوي نفس كل بعض اي اي حاجه حاجة شيء شي the a an is are was were to and for of in on at my me i you we they it this that with please dear hi hello".split(" ")));
+  const tok = (s) => arNorm(s).split(" ").filter(Boolean).map(wordTok).filter((w) => w && !STOP.has(w));
+
+  /* كلمات بحث مساعدة لكل رد: لهجات وكلمات إنجليزي بتوصل لنفس الحالة (بحث بس، مش نص) */
+  const SEEDS = {
+    "s5-04-rider": "يسرع مسرع سرعه سرعة بسرعة بيسوق يسوق سواقه سواقة متهورة جنونية speeding too fast reckless driving",
+    "s2-01-rider": "حادث بسيط صدمة خفيفة خبطة collision minor accident",
+    "s2-02-rider": "حادث خطير اصابة اصابات مصاب اسعاف serious accident injured injury",
+    "s3-01-rider": "تحرش اتحرش اتحرشت متحرش لفظي كلام جنسي عبارات خادشة قلة ادب harassment verbal harassed",
+    "s6-01-rider": "سيارة مختلفة لوحة غير اللوحة مختلف عربية تانية wrong car plate vehicle",
+    "s6-04-rider": "شخص ثاني السواق غير صورته الكابتن مختلف سواق تاني wrong driver different person",
+    "lost-general-rider": "نسيت جوالي موبايلي تليفوني شنطتي محفظتي ضاع ضاعت مفقود اغراضي في العربية lost left forgot phone bag wallet keys",
+    "lost-general-captain": "الراكب نسي جواله لقيت غرض في العربية found item passenger left",
+    "lost-found-rider": "لقيت غرض في العربية جوال محفظة شنطة found item",
+    "lost-notfound-rider": "ضاع جوالي مش لاقيه الغرض مش موجود lost not found",
+    "p35-captain": "الراكب مش دافع ما دفعش العميل ما دفعش مشوار كاش unpaid rider did not pay cash",
+    "p306-rider": "دفعت كاش وانخصم اتخصم من بطاقتي مرتين نقدا فيزا خصم مزدوج charged twice cash card",
+    "p307-rider": "انخصم اتخصم مني رسوم الغاء بالغلط الغيت الرحلة الغاء غلط اتلغت cancellation fee wrong",
+    "p296-rider": "تقييمي نزل التقييم قل نجوم rating stars dropped"
+  };
+
+  function lev(a, b) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++)
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  const cleanCopy = (t) => String(t || "")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtNum = (n) => new Intl.NumberFormat("ar-EG").format(n);
+
+  let toastTimer = 0;
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { credentials: "same-origin",
+      headers: opts.body ? { "content-type": "application/json" } : undefined, ...opts });
+    if (res.status === 401) { showGate(); throw new Error("unauthorized"); }
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || res.statusText);
+    const ct = res.headers.get("content-type") || "";
+    return ct.includes("json") ? res.json() : res.text();
+  }
+
+  const settings = () => (state.store.settings ||= {});
+  const layout = () => (state.store.layout ||= { sections: [], hidden: [], names: {}, moves: {} });
+  const agentName = () => (settings().agentName || "أحمد").trim() || "أحمد";
+  const compText = (k) => ((settings().comp || {})[k] || DEFAULT_COMP[k]);
+
+  const FONT_DEF = { ar: "IBM Plex Sans Arabic", en: "Inter", size: 17, lh: 1.9 };
+  const FONT_AR = ["IBM Plex Sans Arabic", "Noto Naskh Arabic", "Cairo"];
+  const FONT_EN = ["Inter", "IBM Plex Sans"];
+  const SAMPLE = { "اسم العميل": "محمد", "اسم الغرض": "الجوال", "تاريخ الرحلة": "12 ديسمبر", "المبلغ": "15", "اسم الكابتن": "سعد" };
+  const fontCfg = () => Object.assign({}, FONT_DEF, (settings().fonts || {}));
+  function applyFonts() {
+    const f = fontCfg(), r = document.documentElement.style;
+    r.setProperty("--bt-ar", '"' + f.ar + '"');
+    r.setProperty("--bt-en", '"' + f.en + '"');
+    r.setProperty("--bt-size", f.size + "px");
+    r.setProperty("--bt-lh", String(f.lh));
+    try { localStorage.setItem("bt-fonts", JSON.stringify(f)); } catch (e) {}
+  }
+  function withSample(text) {
+    return String(text || "").replace(/\{\{\s*([^}]+?)\s*\}\}/g, (m, k) => SAMPLE[k.trim()] || "");
+  }
+  function fontPreviewText() {
+    const cs = (state.cases || []).filter((x) => x.replies && x.replies.length);
+    for (const c of cs) {
+      const r = c.replies.find((x) => !x.missing && ((x.body || "").trim() || (x.full === false)));
+      if (!r) continue;
+      let t = "";
+      try { t = composeReady(r, "m"); } catch (e) { t = r.body || ""; }
+      if ((t || "").trim()) return withSample(t).slice(0, 420);
+    }
+    return "";
+  }
+  function buildFontPanel() {
+    applyFonts();
+    const selAr = $("#fp-ar");
+    if (!selAr) return;
+    if (!selAr.dataset.ready) {
+      selAr.dataset.ready = "1";
+      const f = fontCfg();
+      selAr.innerHTML = FONT_AR.map((v) => '<option' + (v === f.ar ? " selected" : "") + ">" + v + "</option>").join("");
+      $("#fp-en").innerHTML = FONT_EN.map((v) => '<option' + (v === f.en ? " selected" : "") + ">" + v + "</option>").join("");
+      const draw = () => {
+        applyFonts();
+        $("#fp-size-v").textContent = $("#fp-size").value;
+        $("#fp-lh-v").textContent = $("#fp-lh").value;
+        $("#font-preview").textContent = fontPreviewText();
+      };
+      const commit = () => { settings().fonts = fontCfg(); draw(); persist(); };
+      const set = (k, v) => { const c = fontCfg(); c[k] = v; settings().fonts = c; };
+      selAr.onchange = (e) => { set("ar", e.target.value); commit(); };
+      $("#fp-en").onchange = (e) => { set("en", e.target.value); commit(); };
+      $("#fp-size").oninput = (e) => { set("size", Number(e.target.value)); draw(); };
+      $("#fp-size").onchange = commit;
+      $("#fp-lh").oninput = (e) => { set("lh", Number(e.target.value)); draw(); };
+      $("#fp-lh").onchange = commit;
+      $("#fp-reset").onclick = () => { settings().fonts = Object.assign({}, FONT_DEF); commit(); syncFontPanel(); };
+    }
+    syncFontPanel();
+  }
+  function syncFontPanel() {
+    const f = fontCfg();
+    if (!$("#fp-ar")) return;
+    $("#fp-ar").value = f.ar; $("#fp-en").value = f.en;
+    $("#fp-size").value = f.size; $("#fp-lh").value = f.lh;
+    $("#fp-size-v").textContent = f.size; $("#fp-lh-v").textContent = f.lh;
+    $("#font-preview").textContent = fontPreviewText();
+  }
+
+  /* ---------- data ---------- */
+  function buildIndex() {
+    const data = window.CASES_DATA || { sections: [], cases: [] };
+    const legacy = (window.TEMPLATE_DATA && window.TEMPLATE_DATA.templates) || [];
+    const cases = data.cases.map((c) => ({ ...c, _hay: arNorm([c.title, c.sectionName,
+      ...c.replies.map((r) => r.title + " " + r.body)].join(" ")),
+      _tt: tok([c.title, c.sectionName, c.caseLabel || ""].join(" ")),
+      _bt: tok(c.replies.map((r) => r.title + " " + r.body + " " + (r.stage || "")).join(" ")) }));
+    // legacy wiki templates become one-reply cases
+    for (const t of legacy) {
+      const secId = t.sec || (t.audience === "captain" ? "w-uncat" : "c-uncat");
+      const replies = Object.entries(t.variants || {}).map(([aud, v]) => ({
+        id: `${t.id}-${aud}`, kind: t.variants[aud].kind || (aud === "captain" ? "captain" : "rider"), stage: "",
+        title: t.title, body: v.body, f: v.f || "", orig: v.orig, fields: v.fields || [], comp: t.comp ? true : null, missing: !!v.missing, prov: v.prov || "src",
+        full: true, review: !!v.review, en: v.en || "", enf: v.enf || "",
+      }));
+      cases.push({ id: t.id, legacy: true, auto: !!t.auto, section: secId, sectionName: "", order: 30, title: t.title,
+        caseLabel: t.case || "", replies,
+        _hay: arNorm([t.title, t.case, t.section, ...replies.map((r) => r.body)].join(" ")),
+        _tt: tok([t.title, t.case, t.section].join(" ")),
+        _bt: tok(replies.map((r) => r.body).join(" ")) });
+    }
+    for (const c of (state.store.custom || [])) {
+      cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
+        _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
+    }
+    const lay = state.store.layout || {};
+    const moves = lay.moves || {};
+    for (const c of cases) if (moves[c.id]) c.section = moves[c.id];
+
+    /* ---- كارت واحد لكل حالة: دمج الكيسات اللي اسمها متطابق بعد شيل اللاحقة الوظيفية ---- */
+    const SUFFIX = /\s*[-–]\s*(عميل|كابتن|سواق|سائق|إجراء|اجراء|تنبيه)\s*$/;
+    const baseTitle = (t) => {
+      let x = String(t || "").trim();
+      for (let i = 0; i < 3; i++) { const y = x.replace(SUFFIX, "").trim(); if (y === x) break; x = y; }
+      return x;
+    };
+    const KIND_RANK = { rider: 0, captain: 1, notice: 2, staff: 3 };
+    const groups = new Map();
+    for (const c of cases) {
+      const k = baseTitle(c.title);
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(c);
+    }
+    const merged = [];
+    const drop = new Set();
+    for (const [k, list] of groups) {
+      if (list.length < 2) continue;
+      const target = list.find((c) => (c.replies || []).some((r) => r.kind === "rider")) || list[0];
+      const others = list.filter((c) => c !== target);
+      target.replies = (target.replies || []).slice();
+      for (const c of others) {
+        for (const r of c.replies || []) target.replies.push(r);
+        drop.add(c.id);
+      }
+      target.replies.sort((a, b) => (KIND_RANK[a.kind] ?? 1) - (KIND_RANK[b.kind] ?? 1));
+      merged.push({ title: k, target: target.id, from: others.map((c) => ({ id: c.id, section: c.section })) });
+    }
+    if (merged.length) {
+      for (let i = cases.length - 1; i >= 0; i--) if (drop.has(cases[i].id)) cases.splice(i, 1);
+    }
+    const seenReply = new Set();
+    for (const c of cases) {
+      c.replies = (c.replies || []).filter((r) => {
+        if (seenReply.has(r.id)) return false;
+        seenReply.add(r.id);
+        return true;
+      });
+    }
+    window.__mergeStats = { groups: merged.length, cardsRemoved: drop.size, merged,
+      movedSection: merged.reduce((n, m) => n + m.from.filter((f) => f.section !== (cases.find((c) => c.id === m.target) || {}).section).length, 0) };
+    for (const c of cases) {
+      const extra = [];
+      if (SEEDS[c.id]) extra.push(SEEDS[c.id]);
+      for (const r of c.replies || []) if (SEEDS[r.id]) extra.push(SEEDS[r.id]);
+      if (extra.length) c._tt = c._tt.concat(tok(extra.join(" ")));
+    }
+    buildDocFreq(cases);
+    for (const c of cases) for (const r of c.replies || []) {
+      const ov = state.store.overrides[`${c.id}|${r.id}`];
+      if (ov && typeof ov.en === "string" && ov.en.trim()) r.en = ov.en;
+    }
+    state.cases = cases;
+    let secs = data.sections.map((s) => ({ ...s }));
+    for (const s of LEGACY_SECTIONS) {
+      const n = cases.filter((c) => c.section === s.id).length;
+      if (n) secs.push({ ...s, count: n });
+    }
+    const customN = cases.filter((c) => c.custom).length;
+    if (customN) secs.push({ id: "custom", name: "تمبلتاتي", desc: "التمبلتات اللي أضفتها بنفسك", order: 40, hub: "hub-customers", count: customN });
+    const hidden = lay.hidden || [], names = lay.names || {};
+    secs = secs.filter((s) => !hidden.includes(s.id)).map((s) => ({ ...s, name: names[s.id] || s.name }));
+    for (const cs of (lay.sections || [])) {
+      secs.push({ id: cs.id, name: names[cs.id] || cs.name, hub: cs.hub, desc: "", order: 90, customSection: true });
+    }
+    for (const s of secs) s.count = cases.filter((c) => c.section === s.id).length;
+    for (const c of cases) {
+      const s = secs.find((x) => x.id === c.section);
+      if (s) c.sectionName = s.name;
+    }
+    state.sections = secs.sort((a, b) => a.order - b.order);
+    const catSel = $("#ed-cat");
+    if (catSel) {
+      catSel.innerHTML = state.hubs.map((h) => `<optgroup label="${esc(h.name)}">` +
+        state.sections.filter((x) => x.hub === h.id).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("") +
+        "</optgroup>").join("");
+    }
+    state.hubs = (data.hubs || []).slice().sort((a, b) => a.order - b.order);
+    $("#brand-count").textContent = fmtNum(cases.length) + " كيس";
+    renderProvCount();
+  }
+
+
+  function renderProvCount() {
+    const el = $("#prov-count");
+    if (!el) return;
+    let src = 0, ours = 0, edit = 0, rev = 0, miss = 0;
+    for (const c of state.cases || []) {
+      for (const r of c.replies || []) {
+        if (r.prov === "ours") ours++; else if (r.prov === "edit") edit++; else src++;
+        const hasText = !!String(r.body || r.f || "").trim();
+        if (r.missing && !hasText) { miss++; continue; }
+        /* «محتاج مراجعتك» = رد فيه نص فعلاً ومحتاج عين أحمد: مكتوب جديد أو إنجليزي جديد */
+        if (hasText && (r.review || r.enNew)) rev++;
+      }
+    }
+    el.textContent = `من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
+      + ` · محتاج مراجعتك ${fmtNum(rev)}` + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
+  }
+  /* ---------- views ---------- */
+  function showView(name) {
+    state.view = name;
+    for (const id of ["home", "hub", "section", "tpl", "search"]) {
+      const el = $("#view-" + id);
+      if (el) el.hidden = id !== name;
+    }
+    window.scrollTo({ top: 0 });
+  }
+
+  function hubCount(h) {
+    return state.sections.filter((s) => s.hub === h.id).reduce((n, s) => n + s.count, 0);
+  }
+
+  function cardEl(name, desc, count, onClick, icon) {
+    const b = document.createElement("button");
+    b.className = "card";
+    b.type = "button";
+    b.innerHTML = `<span class="card-icon">${icon}</span>
+      <span class="card-body"><span class="card-name">${esc(name)}</span><span class="card-desc">${esc(desc || "")}</span></span>
+      <span class="card-count">${fmtNum(count)}</span><span class="card-arrow">←</span>`;
+    b.onclick = onClick;
+    return b;
+  }
+
+  const ICONS = {
+    "hub-safety": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z"/><path d="M12 8v5M12 16h.01"/></svg>',
+    "hub-customers": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4S18.1 16.4 19.5 20"/></svg>',
+    "hub-lost": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+    "hub-captains": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 17h14l-1.6-6.4A3 3 0 0 0 14.5 8h-5a3 3 0 0 0-2.9 2.6L5 17z"/><circle cx="8" cy="19" r="1.4"/><circle cx="16" cy="19" r="1.4"/></svg>',
+    default: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  };
+
+  function renderCards() {
+    const wrap = $("#cards");
+    wrap.innerHTML = "";
+    for (const h of state.hubs) {
+      wrap.appendChild(cardEl(h.name, h.desc, hubCount(h), () => openHub(h.id), ICONS[h.id] || ICONS.default));
+    }
+  }
+
+  function openHub(id) {
+    state.hub = id;
+    state.q = "";
+    $("#search").value = "";
+    $("#search-clear").hidden = true;
+    renderHub();
+    showView("hub");
+  }
+
+  function renderHub() {
+    const h = state.hubs.find((x) => x.id === state.hub) || { name: "—", desc: "" };
+    $("#hub-title").textContent = h.name;
+    $("#hub-sub").textContent = h.desc || "";
+    const wrap = $("#hub-cards");
+    wrap.innerHTML = "";
+    const secs = state.sections.filter((s) => s.hub === h.id);
+    for (const sc of secs) {
+      wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default));
+    }
+    if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات هنا لسه.</div>';
+  }
+
+  function openSection(id) {
+    state.section = id;
+    const sec = state.sections.find((x) => x.id === id);
+    if (sec && sec.hub) state.hub = sec.hub;
+    const hub = state.hubs.find((h) => h.id === state.hub);
+    $("#back-hub-name").textContent = hub ? hub.name : "رجوع";
+    state.q = "";
+    $("#search").value = "";
+    $("#search-clear").hidden = true;
+    renderSection();
+    showView("section");
+  }
+
+  function renderSection() {
+    const s = state.section === "all" ? { name: "كل الكيسات", desc: "كل الأقسام" }
+      : state.sections.find((x) => x.id === state.section) || { name: "—" };
+    $("#sec-title").textContent = s.name;
+    $("#sec-sub").textContent = s.desc || "";
+    const items = visibleCases();
+    $("#sec-count").textContent = fmtNum(items.length);
+    renderList(items);
+  }
+
+  let DOCFREQ = new Map(), DOCN = 0;
+  function buildDocFreq(cases) {
+    DOCFREQ = new Map(); DOCN = cases.length || 1;
+    for (const c of cases) {
+      const uniq = new Set([...(c._tt || []), ...(c._bt || [])]);
+      for (const w of uniq) DOCFREQ.set(w, (DOCFREQ.get(w) || 0) + 1);
+    }
+  }
+  /* الكلمة النادرة تفرق أكتر من الكلمة المنتشرة */
+  function idfW(w) {
+    const df = DOCFREQ.get(w) || 0;
+    if (!df) return 1;
+    const r = Math.log((DOCN + 1) / (1 + df)) / Math.log(DOCN + 1);
+    return 1 + 1.4 * Math.max(0, Math.min(1, r));
+  }
+
+  function scoreCase(c, qtoks) {
+    let total = 0, matched = 0;
+    for (const q of qtoks) {
+      let best = 0;
+      for (const [words, weight] of [[c._tt, 2.4], [c._bt, 1]]) {
+        for (const w of words) {
+          let sc = 0;
+          const short = Math.min(w.length, q.length);
+          if (w === q) sc = 3;
+          else if (short >= 3 && (w.startsWith(q) || q.startsWith(w))) sc = 2.2;
+          else if (short >= 3 && (w.includes(q) || q.includes(w))) sc = 1.7;
+          else if (q.length >= 4 && w.length >= 3 && lev(q, w) <= 1) sc = 1.3;
+          if (sc * weight > best) best = sc * weight;
+        }
+      }
+      if (!best) { if (q.length < 3) return 0; continue; }
+      matched++;
+      total += best * idfW(q);
+    }
+    /* لو نص الرسالة طويل، مش لازم كل كلمة تتطابق — الأغلبية تكفي */
+    const need = qtoks.length <= 2 ? qtoks.length : Math.max(2, Math.ceil(qtoks.length * 0.4));
+    return matched >= need ? total : 0;
+  }
+
+  /* بنسيب أقرب نتائج بس: اللي سكوره أقل من 35% من أحسن نتيجة ضوضاء */
+  function trimScored(list) {
+    if (!list.length) return list;
+    const best = list[0].s;
+    return list.filter((x) => x.s >= best * 0.35);
+  }
+
+  function visibleCases() {
+    let items = state.section === "all" ? state.cases : state.cases.filter((c) => c.section === state.section);
+    if (state.q) {
+      const q = tok(state.q);
+      if (q.length) {
+        items = trimScored(items.map((c) => ({ c, s: scoreCase(c, q) }))
+          .filter((x) => x.s > 0)
+          .sort((a, b) => b.s - a.s))
+          .map((x) => x.c);
+      }
+    }
+    return items;
+  }
+
+  function sectionNameOf(c) {
+    return c.sectionName || ((state.sections.find((s) => s.id === c.section) || {}).name || "");
+  }
+
+  function rowEl(c, withSection) {
+    const kinds = [...new Set(c.replies.map((r) => r.kind))];
+    const stages = [...new Set(c.replies.map((r) => r.stage).filter(Boolean))];
+    const review = c.replies.some((r) => r.review);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "row";
+    b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(c.title)}${c.caseLabel ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
+      <span class="r-badges">${kinds.map((k) => `<span class="kbadge k-${k}">${esc((KINDS.find((x) => x.id === k) || {}).label || k)}</span>`).join("")}
+      ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} مراحل</span>` : ""}
+      ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">مكتوب جديد</span>` : ""}</span>
+      <span class="r-arrow">←</span>`;
+    b.onclick = () => openCase(c.id);
+    return b;
+  }
+
+  function renderList(items) {
+    const list = $("#list");
+    list.innerHTML = "";
+    if (!items.length) { list.innerHTML = `<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>`; return; }
+    const frag = document.createDocumentFragment();
+    for (const c of items) frag.appendChild(rowEl(c, false));
+    list.appendChild(frag);
+  }
+
+  /* ---------- global search: every case, every view ---------- */
+  function searchMatches() {
+    const q = tok(state.hq);
+    if (!q.length) return [];
+    return trimScored(state.cases.map((c) => ({ c, s: scoreCase(c, q) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s))
+      .map((x) => x.c);
+  }
+
+  function renderSearch() {
+    const items = searchMatches();
+    $("#search-count").textContent = items.length
+      ? fmtNum(items.length) + " نتيجة في كل الكيسات"
+      : "مفيش نتائج";
+    const list = $("#search-list");
+    list.innerHTML = "";
+    if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
+    const frag = document.createDocumentFragment();
+    for (const c of items.slice(0, 100)) frag.appendChild(rowEl(c, true));
+    list.appendChild(frag);
+  }
+
+  /* ---------- case ---------- */
+  function openCase(id) {
+    const c = state.cases.find((x) => x.id === id);
+    if (!c) return;
+    state.returnTo = state.view === "search" ? "search" : state.view === "home" ? "home" : "section";
+    state.kase = c;
+    state.editing = false;
+    state.fieldVals = {};
+    const kinds = KINDS.map((k) => k.id).filter((k) => c.replies.some((r) => r.kind === k));
+    state.kind = kinds.includes(state.kind) && c.replies.some((r) => r.kind === state.kind) ? state.kind : kinds[0];
+    pickReply();
+    $("#back-sec-name").textContent = state.returnTo === "search" ? "نتائج البحث"
+      : state.returnTo === "home" ? "الرئيسية"
+      : ((state.sections.find((s) => s.id === c.section) || {}).name || "القسم");
+    $("#t-title").textContent = c.title;
+    $("#t-cat").textContent = (state.sections.find((s) => s.id === c.section) || {}).name || "";
+    $("#t-case").hidden = !c.caseLabel;
+    if (c.caseLabel) $("#t-case").textContent = "· " + c.caseLabel;
+    $("#new-badge").hidden = !c.replies.some((r) => r.review);
+    $("#internal-badge").hidden = !c.internal;
+    const proc = caseProcedure(c);
+    $("#proc-btn").classList.toggle("has", !!(proc && proc.steps && proc.steps.length));
+    $("#proc-btn").textContent = proc && proc.steps && proc.steps.length ? "الإجراء" : "الإجراء —";
+    $("#del-btn").hidden = !c.custom;
+    state.disc = ((state.store.discs || {})[c.id]) || null;
+    closeEditor();
+    renderKindTabs();
+    renderStages();
+    renderChips();
+    renderFields();
+    renderComp();
+    renderDiscounts();
+    renderReply();
+    showView("tpl");
+  }
+
+  function pickReply() {
+    const c = state.kase;
+    const same = c.replies.filter((r) => r.kind === state.kind);
+    const stages = [...new Set(same.map((r) => r.stage))];
+    if (!stages.includes(state.stage)) state.stage = stages[0] || "";
+    state.reply = same.find((r) => (r.stage || "") === (state.stage || "")) || same[0];
+  }
+
+  function renderKindTabs() {
+    const wrap = $("#kind-tabs");
+    wrap.innerHTML = "";
+    const kinds = KINDS.filter((k) => state.kase.replies.some((r) => r.kind === k.id));
+    wrap.hidden = kinds.length < 2;
+    for (const k of kinds) {
+      const b = document.createElement("button");
+      b.className = "tab";
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(state.kind === k.id));
+      const st = [...new Set(state.kase.replies.filter((r) => r.kind === k.id).map((r) => r.stage).filter(Boolean))];
+      b.textContent = st.length === 1 ? `${k.label} · ${st[0]}` : k.label;
+      b.onclick = () => { state.kind = k.id; state.stage = null; pickReply(); renderKindTabs(); renderStages(); renderChips(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
+      wrap.appendChild(b);
+    }
+  }
+
+  function renderStages() {
+    const wrap = $("#stage-row");
+    const same = state.kase.replies.filter((r) => r.kind === state.kind);
+    const stages = [...new Set(same.map((r) => r.stage).filter(Boolean))];
+    wrap.innerHTML = "";
+    wrap.hidden = stages.length < 2;
+    for (const s of stages) {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(state.stage === s));
+      b.textContent = s;
+      b.onclick = () => { state.stage = s; pickReply(); renderStages(); renderFields(); renderComp(); renderDiscounts(); renderReply(); };
+      wrap.appendChild(b);
+    }
+  }
+
+  function renderChips() {
+    for (const b of $$(".chip[data-gender]")) b.setAttribute("aria-pressed", String(state.gender === b.dataset.gender));
+    for (const b of $$(".seg-btn")) b.setAttribute("aria-pressed", String(state.mode === b.dataset.mode));
+    const legacy = state.kase && state.kase.legacy;
+    $("#team-group").hidden = !legacy;
+    for (const b of $$(".chip[data-team]")) b.setAttribute("aria-pressed", String(state.team === b.dataset.team));
+  }
+
+  function renderFields() {
+    const wrap = $("#fields-row");
+    wrap.innerHTML = "";
+    const fields = (state.reply && state.reply.fields) || [];
+    wrap.hidden = !fields.length;
+    for (const f of fields) {
+      const lab = document.createElement("label");
+      lab.className = "field mini-field";
+      lab.innerHTML = `<span>${esc(f)}</span><input type="text" placeholder="اختياري" maxlength="40">`;
+      const inp = lab.querySelector("input");
+      inp.value = state.fieldVals[f] || "";
+      inp.addEventListener("input", () => { state.fieldVals[f] = inp.value; renderReply(); });
+      wrap.appendChild(lab);
+    }
+  }
+
+  let discSaveTimer = null;
+  function saveDiscChoice() {
+    const c = state.kase;
+    if (!c) return;
+    state.store.discs = { ...(state.store.discs || {}) };
+    if (state.disc) state.store.discs[c.id] = state.disc;
+    else delete state.store.discs[c.id];
+    clearTimeout(discSaveTimer);
+    discSaveTimer = setTimeout(() => { persist().catch(() => {}); }, 250);
+  }
+
+  function renderDiscounts() {
+    const row = $("#disc-row"), chips = $("#disc-chips"), prev = $("#disc-preview-live");
+    if (!row || !chips) return;
+    const list = state.store.discounts || [];
+    chips.innerHTML = "";
+    row.hidden = !list.length;
+    if (!list.length) { state.disc = null; if (prev) prev.hidden = true; return; }
+    if (!list.some((d) => d.id === state.disc)) state.disc = null;
+    const mk = (label, id) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.textContent = label;
+      b.setAttribute("aria-pressed", String(state.disc === id));
+      b.onclick = () => { state.disc = id; renderDiscounts(); renderReply(); saveDiscChoice(); };
+      chips.appendChild(b);
+    };
+    mk("بدون", null);
+    for (const d of list) mk(d.name || "خصم", d.id);
+    if (prev) {
+      const d = list.find((x) => x.id === state.disc);
+      prev.hidden = !discReady(d);
+      prev.textContent = discReady(d) ? discSentence(d) : "";
+    }
+  }
+
+  function renderComp() {
+    const group = $("#comp-group"), chips = $("#comp-chips");
+    chips.innerHTML = "";
+    const r = state.reply;
+    const comp = r && r.comp;
+    const isNew = comp && typeof comp === "object";
+    group.hidden = !isNew;
+    if (!isNew) { state.comp = comp === true ? (state.comp || "wallet") : null; return; }
+    const keys = Object.keys(comp);
+    if (!keys.includes(state.comp)) state.comp = keys[0];
+    for (const k of keys) {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.textContent = k;
+      b.setAttribute("aria-pressed", String(state.comp === k));
+      b.onclick = () => { state.comp = k; renderComp(); renderReply(); };
+      chips.appendChild(b);
+    }
+  }
+
+  /* ---------- reply ---------- */
+  const overrideFor = (c, r) => state.store.overrides[`${c.id}|${r.id}`] || null;
+
+  function fillName(text, name) {
+    const n = (name || "").trim();
+    let out = String(text || "")
+      .replace(/\{\{name\}\}/g, n)
+      .replace(/\{\{[ \t]*اسم العميل[ \t]*\}\}/g, n);
+    return out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ");
+  }
+
+  function bodyFor(c, r, name) {
+    const ov = overrideFor(c, r);
+    let body;
+    if (ov && typeof ov.body === "string") body = state.gender === "f" ? applyGender(ov.body, "f") : ov.body;
+    else if (r.comp && typeof r.comp === "object" && state.comp && r.comp[state.comp]) {
+      const cc = r.comp[state.comp];
+      body = state.gender === "f" ? (cc.f || cc.m) : cc.m;
+    } else body = state.gender === "f" ? (r.f || r.body) : r.body;
+    return fillName(body || "", name);
+  }
+
+  function textFor(r, name) {
+    const c = state.kase;
+    if (!c || !r) return "";
+    if (r.missing && !overrideFor(c, r)) return "";
+    let out;
+    if (state.mode === "orig" && r.orig) {
+      out = fillName(r.orig, name);
+    } else {
+      const body = bodyFor(c, r, name);
+      const comp = r.comp === true && state.comp ? "\n\n" + compText(state.comp) : "";
+      out = body + comp;
+      const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
+      if (discReady(dd)) out += "\n\n" + discSentence(dd);
+    }
+    out = out.replace(/\{\{([^}]+)\}\}/g, (m, tok) => (state.fieldVals[tok.trim()] || "").trim());
+    out = out.replace(/معك أحمد /g, `معك ${agentName()} `);
+    out = out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ")
+             .replace(/\(\s*\)/g, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
+    out = out.trim();
+    return state.mode === "orig" || r.full ? out : applyGender(out, state.gender);
+  }
+
+  function enFor(r, name) {
+    if (!r) return "";
+    const ov = state.kase ? overrideFor(state.kase, r) : null;
+    const edited = ov && typeof ov.en === "string" && ov.en.trim() ? ov.en : "";
+    const raw = edited || (state.gender === "f" ? (r.enf || r.en) : r.en);
+    if (!raw) return "";
+    let out = String(raw);
+    out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
+    out = out.replace(/\{\{([^}]+)\}\}/g, (m, tok) => (state.fieldVals[tok.trim()] || "").trim());
+    if (!name) out = out.replace(/Dear\s*,/g, "Dear Customer,");
+    return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/[ \t]+([,.!?])/g, "$1").trim();
+  }
+
+  const ROLE_LABEL = { rider: "رد العميل", captain: "رد الكابتن", notice: "تنبيه", staff: "ملاحظة داخلية" };
+
+  function replyOrder(c) {
+    const rank = (r) => (r.kind === "rider" ? 0 : r.kind === "staff" ? 3 : 1);
+    return (c.replies || []).map((r, i) => ({ r, i }))
+      .sort((a, b) => (rank(a.r) - rank(b.r)) || (a.i - b.i)).map((x) => x.r);
+  }
+
+  function fillBlock(block, c, r, name) {
+    const ar = textFor(r, name), en = enFor(r, name);
+    const arEl = block.querySelector(".reply");
+    const enEl = block.querySelector(".reply-en");
+    arEl.textContent = ar;
+    enEl.textContent = en || "";
+    arEl.hidden = state.lang === "en";
+    enEl.hidden = !en || state.lang === "ar";
+    block.querySelector(".reply-pair").classList.toggle("one", state.lang !== "both");
+    block.querySelector(".reply-missing").hidden = !(r.missing && !overrideFor(c, r)) || state.mode === "orig";
+    block.querySelector(".en-missing").hidden = !(state.lang !== "ar" && !en);
+    block.querySelector(".en-new").hidden = !(r.enNew && state.lang !== "ar");
+  }
+
+  function blockEl(c, r, name) {
+    const el = document.createElement("article");
+    el.className = "reply-block";
+    el.dataset.rid = r.id;
+    const role = ROLE_LABEL[r.kind] || "رد";
+    const sub = [r.stage, r.title && r.title !== c.title ? r.title : ""].filter(Boolean).join(" · ");
+    el.innerHTML =
+      '<div class="reply-head"><span class="reply-role">' + esc(role) + "</span>" +
+      (sub ? '<span class="reply-sub">' + esc(sub) + "</span>" : "") +
+      '<span class="prov-badge" hidden></span></div>' +
+      '<div class="reply-fields"></div>' +
+      '<div class="reply-pair"><pre class="reply" dir="rtl"></pre><pre class="reply reply-en" dir="ltr"></pre></div>' +
+      '<p class="reply-missing" hidden>المرحلة دي مالهاش نص في المكتبة — محتاجة تتكتب.</p>' +
+      '<p class="reply-missing en-missing" hidden>مفيش إنجليزي للرد ده لسه.</p>' +
+      '<p class="reply-missing en-new" hidden>الإنجليزي ده مكتوب جديد ومحتاج مراجعة.</p>' +
+      '<div class="block-actions"><button class="btn btn-primary btn-sm copy">نسخ الرد</button>' +
+      '<button class="btn btn-quiet btn-sm edit">تعديل</button>' +
+      '<span class="spacer"></span><span class="edit-meta" hidden></span><span class="edited-badge" hidden>معدّل</span></div>';
+
+    const fw = el.querySelector(".reply-fields");
+    for (const f of r.fields || []) {
+      const lab = document.createElement("label");
+      lab.className = "field field-in";
+      lab.innerHTML = "<span>" + esc(f) + "</span>";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = state.fieldVals[f] || "";
+      inp.oninput = () => { state.fieldVals[f] = inp.value; fillBlock(el, c, r, $("#client-name").value.trim()); };
+      lab.appendChild(inp);
+      fw.appendChild(lab);
+    }
+    fw.hidden = !(r.fields || []).length;
+
+    const pb = el.querySelector(".prov-badge");
+    const pv = r.prov;
+    if (state.mode !== "orig" && pv && pv !== "src") {
+      pb.hidden = false;
+      pb.className = "prov-badge " + (pv === "ours" ? "ours" : "edit");
+      pb.textContent = pv === "ours" ? "رد Instinct — مش من ملفك، راجعه" : "صياغة معدّلة عن ملفك — راجعها";
+    }
+    const ov = overrideFor(c, r);
+    const meta = el.querySelector(".edit-meta");
+    const badge = el.querySelector(".edited-badge");
+    if (ov && state.mode !== "orig") {
+      badge.hidden = false;
+      const d = ov.at ? new Date(ov.at) : null;
+      const when = d && !isNaN(d.getTime())
+        ? d.toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+      meta.textContent = (when ? `آخر تعديل ${when} · ` : "آخر تعديل · ") + (ov.by === "editor" ? "المحرّر" : "المالك");
+      meta.hidden = false;
+    }
+    el.querySelector(".copy").onclick = (e) => copyBlock(c, r, e.currentTarget);
+    el.querySelector(".edit").onclick = () => { state.reply = r; openEditor(false); };
+    fillBlock(el, c, r, name);
+    return el;
+  }
+
+  function renderReply() {
+    const list = $("#reply-list");
+    if (!list || !state.kase) return;
+    const name = $("#client-name").value.trim();
+    list.innerHTML = "";
+    for (const r of replyOrder(state.kase)) list.appendChild(blockEl(state.kase, r, name));
+  }
+
+  /* ---------- procedure ---------- */
+  function caseProcedure(c) {
+    const P = window.PROCEDURES || {};
+    return P[c && c.id] || null;
+  }
+
+  function openProc() {
+    const c = state.kase;
+    if (!c) return;
+    const p = caseProcedure(c);
+    const body = $("#proc-body");
+    const url = p && p.link ? (String(p.link).match(/https?:\/\/[^\s)]+/) || [""])[0] : "";
+    if (!p) {
+      body.innerHTML = '<p class="proc-empty">مفيش إجراء مسجّل للكيس ده في الويكي. مش بنكتب خطوات من عندنا.</p>';
+    } else if (!p.steps || !p.steps.length) {
+      body.innerHTML = '<p class="proc-empty">الصفحة الأصلية فيها لينك للإجراء بس، من غير خطوات مكتوبة.</p>' +
+        (url ? `<a class="proc-link" href="${esc(url)}" target="_blank" rel="noreferrer">افتح مستند الإجراء</a>` : "");
+    } else {
+      body.innerHTML = `<ol class="proc-steps">${p.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` +
+        (url ? `<a class="proc-link" href="${esc(url)}" target="_blank" rel="noreferrer">شرح الإجراء في مستند جوجل</a>` : "");
+    }
+    $("#proc-drawer").hidden = false;
+    $("#proc-backdrop").hidden = false;
+  }
+
+  function closeProc() {
+    $("#proc-drawer").hidden = true;
+    $("#proc-backdrop").hidden = true;
+  }
+
+  /* ---------- editor ---------- */
+  function openEditor(isNew) {
+    state.mode = "ready";
+    state.editing = true;
+    state.newMode = !!isNew;
+    const c = state.kase, r = state.reply;
+    $("#editor-title").textContent = isNew ? "كيس جديد" : "تعديل الرد";
+    $("#ed-title-wrap").hidden = !isNew;
+    $("#ed-cat-wrap").hidden = !isNew;
+    $("#ed-title").value = isNew ? "" : c.title;
+    $("#ed-cat").value = isNew ? "general" : c.section;
+    for (const el of $$(".locked-line")) el.hidden = true;
+    $("#ed-reset").hidden = isNew || !overrideFor(c, r);
+    $("#ed-save").textContent = isNew ? "إضافة الكيس" : "حفظ التعديل";
+    $("#ed-body").value = isNew ? "" : bodyFor(c, r, $("#client-name").value.trim());
+    const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
+    $("#ed-en").value = isNew ? "" : String(ovEn);
+    $("#ed-en-hint").textContent = "";
+    $("#reply-list").hidden = true;
+    $("#editor").hidden = false;
+    $("#controls").style.opacity = ".45";
+    $("#controls").style.pointerEvents = "none";
+    const ed = $("#ed-body");
+    ed.focus({ preventScroll: true });
+    ed.setSelectionRange(0, 0);
+    ed.scrollTop = 0;
+  }
+
+  function closeEditor() {
+    state.editing = false;
+    state.newMode = false;
+    $("#reply-list").hidden = false;
+    $("#editor").hidden = true;
+    $("#controls").style.opacity = "";
+    $("#controls").style.pointerEvents = "";
+  }
+
+  async function translateEditor() {
+    const btn = $("#ed-translate"), hint = $("#ed-en-hint");
+    const text = $("#ed-body").value.trim();
+    if (!text) { toast("متن الرد فاضي"); return; }
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = "…بترجم";
+    hint.textContent = "";
+    try {
+      const res = await api("/api/translate", { method: "POST", body: JSON.stringify({ text }) });
+      const t = String((res && res.text) || "").trim();
+      if (!t) throw new Error("empty");
+      $("#ed-en").value = t;
+      hint.textContent = "ترجمة مقترحة — راجعها وعدّلها قبل الحفظ";
+    } catch (e) {
+      hint.textContent = "تعذّرت الترجمة — اكتب الإنجليزي يدويًا";
+    } finally { btn.disabled = false; btn.textContent = old; }
+  }
+
+  async function saveEdit() {
+    const body = $("#ed-body").value.trim();
+    if (!body) { toast("متن الرد فاضي"); return; }
+    if (!state.newMode && !$("#ed-en").value.trim()) {
+      await translateEditor();
+      if ($("#ed-en").value.trim()) { toast("اتولّدت ترجمة إنجليزية — راجعها وبعدين اضغط حفظ"); return; }
+    }
+    try {
+      if (state.newMode) {
+        const title = $("#ed-title").value.trim() || "كيس جديد";
+        const sec = $("#ed-cat").value;
+        const id = "c" + Date.now().toString(36);
+        const secName = (state.sections.find((s) => s.id === sec) || {}).name || "ردود عامة";
+        state.store.custom = [...(state.store.custom || []), {
+          id, title, caseLabel: "", section: sec, sectionName: secName, order: 40,
+          replies: [{ id: id + "-r1", kind: "rider", stage: "", title, body, f: body, orig: body, en: $("#ed-en").value.trim(), fields: [], comp: null, full: true, review: true }],
+        }];
+        await persist();
+        buildIndex(); renderCards();
+        state.section = sec; renderSection();
+        openCase(id);
+        toast("تمت إضافة الكيس");
+      } else {
+        const c = state.kase, r = state.reply;
+        const en = $("#ed-en").value.trim();
+        state.store.overrides[`${c.id}|${r.id}`] = { body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
+        if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; }
+        await persist();
+        closeEditor();
+        renderReply();
+        toast("تم حفظ التعديل");
+      }
+    } catch (e) { toast("تعذّر الحفظ — تحقق من الاتصال"); }
+  }
+
+  async function resetEdit() {
+    const c = state.kase, r = state.reply;
+    if (!c || !r) return;
+    const id = c.id;
+    delete state.store.overrides[`${c.id}|${r.id}`];
+    try {
+      buildIndex();                 /* يرجّع النص الإنجليزي الأصلي كمان، مش العربي بس */
+      await persist();
+      closeEditor();
+      openCase(id);
+      toast("رجعت للنسخة الأصلية");
+    } catch (e) { toast("تعذّر الحفظ"); }
+  }
+
+  async function deleteCustom() {
+    const c = state.kase;
+    if (!c || !c.custom) return;
+    state.store.custom = (state.store.custom || []).filter((x) => x.id !== c.id);
+    try {
+      await persist(); buildIndex(); renderCards();
+      openSection(c.section);
+      toast("تم حذف الكيس");
+    } catch (e) { toast("تعذّر الحذف"); }
+  }
+
+  async function persist() {
+    const payload = { v: 1, overrides: state.store.overrides, settings: state.store.settings || {},
+      custom: state.store.custom || [], layout: state.store.layout || {},
+      discounts: state.store.discounts || [], discs: state.store.discs || {} };
+    const out = await api("/api/store", { method: "PUT", body: JSON.stringify(payload) });
+    state.store = { ...state.store, ...out };
+    libSent = "";
+    pushLibrary();
+  }
+
+  /* ---------- sections: add / rename / delete ---------- */
+  function openSecDialog(mode) {
+    const dlg = $("#sec-dialog");
+    const sec = mode === "edit" ? state.sections.find((x) => x.id === state.section) : null;
+    $("#sec-msg").textContent = "";
+    $("#sec-move-wrap").hidden = true;
+    $("#sec-dialog-title").textContent = mode === "edit" ? "تعديل القسم" : "قسم جديد";
+    $("#sec-name").value = sec ? sec.name : "";
+    $("#sec-name").dataset.secId = sec ? sec.id : "";
+    $("#sec-del").hidden = mode !== "edit";
+    $("#sec-del").textContent = "حذف القسم";
+    dlg.returnValue = "";
+    dlg.showModal();
+    setTimeout(() => $("#sec-name").focus(), 40);
+  }
+
+  async function deleteSection() {
+    const sec = state.sections.find((x) => x.id === state.section);
+    if (!sec) return;
+    const inside = state.cases.filter((c) => c.section === sec.id);
+    const lay = layout();
+    if (inside.length && $("#sec-move-wrap").hidden) {
+      const targets = state.sections.filter((x) => x.id !== sec.id);
+      if (!targets.length) { $("#sec-msg").textContent = "مفيش سيكشن تاني ينقلوا عليه."; return; }
+      $("#sec-move-wrap").hidden = false;
+      $("#sec-move-note").textContent = `القسم فيه ${fmtNum(inside.length)} كيس. اختار يروحوا فين، وبعدها اضغط «تأكيد الحذف».`;
+      $("#sec-move-to").innerHTML = targets.map((x) => `<option value="${esc(x.id)}">${esc(x.name)} (${fmtNum(x.count)})</option>`).join("");
+      $("#sec-del").textContent = "تأكيد الحذف";
+      return;
+    }
+    if (inside.length) {
+      const to = $("#sec-move-to").value;
+      if (!to) { $("#sec-msg").textContent = "اختار سيكشن ينقلوا عليه."; return; }
+      for (const c of inside) lay.moves[c.id] = to;
+    }
+    if (sec.customSection) lay.sections = (lay.sections || []).filter((x) => x.id !== sec.id);
+    else lay.hidden = [...(lay.hidden || []), sec.id];
+    if (lay.names) delete lay.names[sec.id];
+    const hub = sec.hub;
+    try {
+      await persist();
+      buildIndex(); renderCards();
+      $("#sec-dialog").close();
+      state.hub = hub;
+      renderHub(); showView("hub");
+      toast("تم حذف القسم");
+    } catch (e) { $("#sec-msg").textContent = "تعذّر الحذف — تحقق من الاتصال."; }
+  }
+
+  function openMoveDialog() {
+    const c = state.kase;
+    if (!c) return;
+    $("#move-target").innerHTML = state.hubs.map((h) => `<optgroup label="${esc(h.name)}">` +
+      state.sections.filter((x) => x.hub === h.id).map((x) =>
+        `<option value="${esc(x.id)}"${x.id === c.section ? " selected" : ""}>${esc(x.name)}</option>`).join("") +
+      "</optgroup>").join("");
+    $("#move-dialog").returnValue = "";
+    $("#move-dialog").showModal();
+  }
+
+  /* ---------- copy / export ---------- */
+  function emptyFieldLabel(r) {
+    if (!r) return null;
+    const raw = (r.body || "") + " " + (r.f || "") + " " + (r.orig || "");
+    const toks = [...new Set((raw.match(/\{\{([^}]+)\}\}/g) || []).map((t) => t.replace(/[{}]/g, "").trim()))];
+    for (const t of toks) {
+      if (!t || t === "اسم العميل" || t === "name") continue;
+      if (!(state.fieldVals[t] || "").trim()) return t.replace(/^اسم\s+/, "");
+    }
+    return null;
+  }
+
+  async function copyBlock(c, r, btn) {
+    const name = $("#client-name").value.trim();
+    const src = state.lang === "en" ? enFor(r, name) : textFor(r, name);
+    const text = cleanCopy(src);
+    if (!text) { toast(state.lang === "en" ? "مفيش إنجليزي للرد ده" : "مفيش نص في المرحلة دي"); return; }
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    const label = btn.querySelector("span") || btn, old = label.textContent;
+    label.textContent = "تم النسخ ✓";
+    btn.classList.add("copied");
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => { label.textContent = old; btn.classList.remove("copied"); }, 2000);
+    toast("تم نسخ الرد");
+  }
+
+  function exportJson() {
+    const data = { v: 1, app: "bolt-support-templates", exported_at: new Date().toISOString(),
+      overrides: state.store.overrides, settings: state.store.settings || {}, custom: state.store.custom || [] };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `bolt-cases-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("تم تصدير التعديلات");
+  }
+
+  async function importJson(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const ov = data.overrides || {};
+      const clean = {};
+      for (const [k, v] of Object.entries(ov)) if (v && typeof v.body === "string") clean[k] = { body: v.body, at: v.at || new Date().toISOString() };
+      state.store.overrides = clean;
+      if (data.settings && typeof data.settings === "object") state.store.settings = data.settings;
+      if (Array.isArray(data.custom)) state.store.custom = data.custom;
+      await persist(); buildIndex(); renderCards();
+      if (state.view === "section") renderSection();
+      toast("تم الاستيراد");
+    } catch (e) { toast("الملف غير صالح"); }
+  }
+
+  /* ---------- theme / gate ---------- */
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("bt-theme", t); } catch (e) {}
+  }
+  function initTheme() {
+    let t = "dark";
+    try { t = localStorage.getItem("bt-theme") || "dark"; } catch (e) {}
+    setTheme(t);
+  }
+  function showGate() { $("#app").hidden = true; $("#gate").hidden = false; setTimeout(() => $("#gate-pass").focus(), 50); }
+  function showApp() { $("#gate").hidden = true; $("#app").hidden = false; }
+
+  async function login(password) {
+    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+    if (!res.ok) throw new Error(res.status === 429 ? "429" : "bad");
+  }
+
+  async function boot() {
+    initTheme();
+    buildIndex();
+    renderCards();
+    try {
+      const sess = await api("/api/session");
+      state.role = (sess && sess.role) === "editor" ? "editor" : "owner";
+      showApp();
+      if (state.role !== "owner") {
+        const pb = $("#pass-btn"), ib = $("#import-btn"), inf = $("#import-file");
+        if (pb) pb.hidden = true;
+        if (ib) ib.hidden = true;
+        if (inf) inf.remove();
+      }
+      await loadStore();
+    } catch (e) { showGate(); }
+    showView("home");
+  }
+
+  async function loadStore() {
+    const s = await api("/api/store");
+    state.store = { v: 1, overrides: (s && s.overrides) || {}, settings: (s && s.settings) || {},
+      custom: (s && s.custom) || [],
+      discounts: (s && Array.isArray(s.discounts)) ? s.discounts : [],
+      discs: (s && s.discs && typeof s.discs === "object") ? s.discs : {},
+      layout: (s && s.layout) || { sections: [], hidden: [], names: {}, moves: {} }, updated: s && s.updated };
+    buildIndex(); renderCards();
+    buildFontPanel();
+    /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
+       ممكن تكون أحدث من اللي في الملفات الجوّه، وفتح الصفحة مايصحّ يكتب عليها.
+       الرفع بيحصل بس بعد تعديل فعلي (persist). */
+  }
+
+
+  /* ---------- library export ----------
+     One fixed-shape JSON for the desktop app: hubs, sections, cases, replies
+     (ready + original, masculine + feminine). Nothing internal goes in:
+     no store, no settings beyond the agent name, no staff-only replies. */
+  const NAME_TOKEN = "{{اسم العميل}}";
+  const normName = (t) => String(t || "").replace(/\{\{\s*name\s*\}\}/g, NAME_TOKEN);
+  const withAgent = (t) => String(t || "").replace(/معك أحمد /g, `معك ${agentName()} `);
+
+  /* كل النص بقى جوه المتن: مفيش تحية ولا توقيع بيتضافوا وقت التركيب. */
+  function composeReady(r, gender, extra) {
+    const isF = gender === "f", hasF = !!r.f;
+    let out = isF && hasF ? r.f : r.body;
+    if (isF && !hasF) out = applyGender(out || "", "f");
+    if (extra) out = `${out}\n\n${extra}`;
+    return withAgent(normName(out || "")).trim();
+  }
+
+  function compFor(r) {
+    const c = r.comp;
+    if (!c) return null;
+    if (typeof c === "object") {
+      const o = {};
+      for (const [k, v] of Object.entries(c)) {
+        o[k] = { m: withAgent(normName((v && v.m) || "")), f: withAgent(normName((v && (v.f || v.m)) || "")) };
+      }
+      return Object.keys(o).length ? o : null;
+    }
+    const o = {};
+    for (const [label, key] of [["محفظة بولت", "wallet"], ["طريقة الدفع الأصلية", "original"], ["العميل يختار", "choose"]]) {
+      const m = composeReady(r, "m", compText(key));
+      if (!m) continue;
+      o[label] = { m, f: applyGender(m, "f") };
+    }
+    return Object.keys(o).length ? o : null;
+  }
+
+  /* الخصم المختار لكيس بيتحوّل لنسخة إضافية في compensation عشان التطبيق يشوفها */
+  function compWithDiscount(c, ready) {
+    const base = state.store.discounts || [];
+    const id = (state.store.discs || {})[c.id];
+    const d = id ? base.find((x) => x.id === id) : null;
+    if (!discReady(d)) return undefined;
+    const sentence = discSentence(d);
+    const m = ((ready && ready.m) ? ready.m + "\n\n" : "") + sentence;
+    const f = ((ready && ready.f) ? ready.f + "\n\n" : "") + sentence;
+    return { name: d.name, m, f };
+  }
+
+  function buildLibraryExport() {
+    const procs = window.PROCEDURES || {};
+    const secHub = {};
+    const sections = state.sections.map((s) => {
+      secHub[s.id] = s.hub;
+      return { id: s.id, name: s.name, hub: s.hub, order: s.order };
+    }).sort((a, b) => a.order - b.order);
+    const secOrder = {};
+    sections.forEach((s) => { secOrder[s.id] = s.order; });
+    const cases = [];
+    for (const c of state.cases) {
+      if (c.internal) continue;
+      if (!(c.section in secHub)) continue;
+      const replies = [];
+      for (const r of c.replies || []) {
+        if (r.kind === "staff") continue;
+        if (r.missing && !(r.body || "").trim()) {
+          replies.push({ id: r.id, kind: r.kind || "rider", stage: r.stage || "", title: r.title || "",
+            review: true, missing: true, fields: [],
+            ready: { m: "", f: "", en: null, en_f: null, en_review: false },
+            original: null, compensation: null });
+          continue;
+        }
+        const ovr = state.store.overrides[`${c.id}|${r.id}`];
+        const rEff = ovr && typeof ovr.body === "string" ? { ...r, body: ovr.body, f: "" } : r;
+        const ready = { m: composeReady(rEff, "m"), f: composeReady(rEff, "f") };
+        if (!ready.m) continue;
+        replies.push({
+          id: r.id,
+          kind: r.kind || "rider",
+          stage: r.stage || "",
+          title: r.title || "",
+          review: !!r.review,
+          fields: (r.fields || []).slice(),
+          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
+          edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
+          original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,
+          compensation: (() => {
+            const base = compFor(r);
+            const extra = compWithDiscount(c, ready);
+            if (!extra) return base;
+            return { ...(base || {}), [extra.name]: { m: extra.m, f: extra.f } };
+          })(),
+        });
+      }
+      if (!replies.length) continue;
+      const p = procs[c.id];
+      const steps = p && Array.isArray(p.steps) ? p.steps.slice() : [];
+      const link = p && p.link ? String(p.link) : null;
+      cases.push({
+        id: c.id,
+        title: c.title || "",
+        section: c.section,
+        hub: secHub[c.section],
+        order: Number(c.order) || 0,
+        source: c.custom ? "custom" : (c.legacy ? "wiki" : "word"),
+        review: replies.some((r) => r.review),
+        auto_sorted: !!c.auto,
+        procedure: steps.length || link ? { steps, link } : null,
+        replies,
+      });
+    }
+    cases.sort((a, b) => (secOrder[a.section] - secOrder[b.section]) || (a.order - b.order) ||
+      (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
+    const count = {};
+    for (const c of cases) count[c.section] = (count[c.section] || 0) + 1;
+    for (const s of sections) s.cases = count[s.id] || 0;
+    const hubs = state.hubs.map((h) => ({
+      id: h.id, name: h.name, desc: h.desc || "", order: h.order,
+      cases: sections.filter((s) => s.hub === h.id).reduce((n, s) => n + s.cases, 0),
+    }));
+    return {
+      format: "bolt-support-library",
+      schema: 1,
+      generated_at: new Date().toISOString(),
+      agent_name: agentName(),
+      name_token: NAME_TOKEN,
+      counts: {
+        hubs: hubs.length, sections: sections.length, cases: cases.length,
+        replies: cases.reduce((n, c) => n + c.replies.length, 0),
+      },
+      hubs, sections, cases,
+    };
+  }
+
+  let libSent = "";
+  async function pushLibrary() {
+    try {
+      const stamp = (state.store && state.store.updated) || "none";
+      if (stamp === libSent) return;
+      const text = JSON.stringify(buildLibraryExport(), null, 2);
+      if (text.length > 12 * 1024 * 1024) return;
+      const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" }, body: text });
+      if (res.ok) libSent = stamp;
+    } catch (e) { /* the library push never blocks editing */ }
+  }
+
+  /* ---------- wiring ---------- */
+  document.addEventListener("DOMContentLoaded", () => {
+    $("#gate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("#gate-btn"), err = $("#gate-error");
+      err.textContent = ""; btn.disabled = true; btn.textContent = "…";
+      try { await login($("#gate-pass").value); $("#gate-pass").value = ""; location.reload(); return; }
+      catch (ex) { err.textContent = ex.message === "429" ? "محاولات كثيرة — استنى شوية وجرب تاني." : "كلمة المرور غير صحيحة."; }
+      finally { btn.disabled = false; btn.textContent = "دخول"; }
+    });
+
+    $("#back-home").onclick = () => { renderHub(); showView("hub"); };
+    $("#back-hubs").onclick = () => { renderCards(); showView("home"); };
+    $("#proc-btn").onclick = openProc;
+    $("#new-sec-btn").onclick = () => openSecDialog("new");
+    $("#sec-edit-btn").onclick = () => openSecDialog("edit");
+    $("#sec-del").onclick = deleteSection;
+    $("#move-btn").onclick = openMoveDialog;
+
+    $("#sec-dialog").addEventListener("close", async () => {
+      if ($("#sec-dialog").returnValue !== "save") return;
+      const name = $("#sec-name").value.trim();
+      if (!name) { toast("اسم القسم فاضي"); return; }
+      const lay = layout();
+      const id = $("#sec-name").dataset.secId;
+      if (id) lay.names[id] = name;
+      else lay.sections = [...(lay.sections || []), { id: "sec" + Date.now().toString(36), name, hub: state.hub }];
+      try {
+        await persist();
+        buildIndex(); renderCards();
+        if (state.view === "hub") renderHub();
+        if (state.view === "section") renderSection();
+        toast(id ? "تم تعديل اسم القسم" : "تمت إضافة القسم");
+      } catch (e) { toast("تعذّر الحفظ — تحقق من الاتصال"); }
+    });
+
+    $("#move-dialog").addEventListener("close", async () => {
+      if ($("#move-dialog").returnValue !== "save") return;
+      const c = state.kase, to = $("#move-target").value;
+      if (!c || !to || to === c.section) return;
+      layout().moves[c.id] = to;
+      try {
+        await persist();
+        buildIndex(); renderCards();
+        state.section = to;
+        renderSection();
+        openCase(c.id);
+        toast("تم نقل الكيس");
+      } catch (e) { toast("تعذّر النقل — تحقق من الاتصال"); }
+    });
+    $("#proc-close").onclick = closeProc;
+    $("#proc-backdrop").onclick = closeProc;
+    $("#back-sec").onclick = () => {
+      if (state.returnTo === "search") { renderSearch(); showView("search"); return; }
+      if (state.returnTo === "home") { showView("home"); return; }
+      renderSection(); showView("section");
+    };
+
+    const gs = $("#global-search");
+    gs.addEventListener("input", () => {
+      state.hq = gs.value.trim();
+      $("#global-search-clear").hidden = !state.hq;
+      if (!state.hq) {
+        const back = state.prevView || "home";
+        if (back === "section") renderSection();
+        if (back === "hub") renderHub();
+        showView(back);
+        return;
+      }
+      if (state.view !== "search") state.prevView = state.view;
+      renderSearch();
+      showView("search");
+    });
+    $("#global-search-clear").onclick = () => {
+      state.hq = "";
+      gs.value = "";
+      $("#global-search-clear").hidden = true;
+      const back = state.prevView || "home";
+      if (back === "section") renderSection();
+      if (back === "hub") renderHub();
+      showView(back);
+      gs.focus();
+    };
+    $("#search").addEventListener("input", (e) => { state.q = e.target.value.trim(); $("#search-clear").hidden = !state.q; renderSection(); });
+    $("#search-clear").onclick = () => { state.q = ""; $("#search").value = ""; $("#search-clear").hidden = true; renderSection(); };
+
+    $("#client-name").addEventListener("input", () => { renderReply(); if (state.editing) $("#ed-greet").textContent = `${GREET[state.gender][state.reply && state.reply.kind === "captain" ? "captain" : "rider"]}${$("#client-name").value.trim() ? " " + $("#client-name").value.trim() : " {{اسم العميل}}"}،`; });
+    for (const b of $$(".chip[data-gender]")) b.onclick = () => { state.gender = b.dataset.gender; if (state.editing) openEditor(false); renderChips(); renderReply(); };
+    for (const b of $$(".chip[data-team]")) b.onclick = () => { state.team = b.dataset.team; if (state.editing) openEditor(false); renderChips(); renderReply(); };
+    for (const b of $$(".seg-btn[data-mode]")) b.onclick = () => { state.mode = b.dataset.mode; if (state.editing) closeEditor(); renderChips(); renderReply(); };
+  for (const b of $$(".seg-btn[data-lang]")) b.onclick = () => {
+    state.lang = b.dataset.lang;
+    for (const x of $$(".seg-btn[data-lang]")) x.setAttribute("aria-pressed", String(x === b));
+    renderReply();
+  };
+
+    $("#new-btn").onclick = () => { showView("tpl"); openEditor(true); };
+    $("#del-btn").onclick = deleteCustom;
+    $("#ed-save").onclick = saveEdit;
+    $("#ed-translate").onclick = translateEditor;
+    $("#ed-cancel").onclick = closeEditor;
+    $("#ed-reset").onclick = resetEdit;
+    $("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    $("#export-btn").onclick = exportJson;
+    $("#import-btn").onclick = () => $("#import-file").click();
+    $("#import-file").onchange = (e) => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ""; };
+    $("#logout-btn").onclick = async () => { try { await fetch("/api/logout", { method: "POST" }); } catch (e) {} showGate(); };
+
+    $("#set-btn").onclick = () => {
+      $("#set-name").value = agentName();
+      $("#set-wallet").value = compText("wallet");
+      $("#set-choose").value = compText("choose");
+      $("#set-original").value = compText("original");
+      renderDiscList();
+      $("#set-dialog").showModal();
+    };
+    $("#set-dialog").addEventListener("close", async () => {
+      if ($("#set-dialog").returnValue !== "save") return;
+      state.store.settings = { ...(state.store.settings || {}),
+        agentName: $("#set-name").value.trim() || "أحمد",
+        comp: { wallet: $("#set-wallet").value.trim(), choose: $("#set-choose").value.trim(), original: $("#set-original").value.trim() } };
+      try { await persist(); renderReply(); toast("تم حفظ الإعدادات"); } catch (e) { toast("تعذّر الحفظ"); }
+    });
+
+    /* ---------- الخصومات: إضافة / حذف ---------- */
+    function renderDiscList() {
+      const box = $("#disc-list");
+      if (!box) return;
+      box.innerHTML = "";
+      const list = state.store.discounts || [];
+      if (!list.length) {
+        const e = document.createElement("div");
+        e.className = "disc-empty";
+        e.textContent = "مفيش خصومات مضافة";
+        box.appendChild(e);
+        return;
+      }
+      for (const d of list) {
+        const row = document.createElement("div");
+        row.className = "disc-item";
+        const t = document.createElement("span");
+        t.textContent = (d.name || "خصم") + " · " + (d.amount || "?") + " " + arCurrency(d.amount) + " · " + (d.eta || "?") + " " + arDays(d.eta);
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-ghost";
+        del.textContent = "حذف";
+        del.onclick = async () => {
+          state.store.discounts = (state.store.discounts || []).filter((x) => x.id !== d.id);
+          try { await persist(); renderDiscList(); renderDiscounts(); toast("تم حذف الخصم"); }
+          catch (e) { toast("تعذّر الحذف"); }
+        };
+        row.appendChild(t);
+        row.appendChild(del);
+        box.appendChild(row);
+      }
+    }
+
+    let discMethod = "wallet";
+    const discDraft = () => ({
+      name: $("#disc-name").value.trim(),
+      amount: $("#disc-amount").value.trim(),
+      eta: $("#disc-eta").value.trim(),
+      method: discMethod,
+    });
+    function renderDiscPreview() {
+      const el = $("#disc-preview");
+      if (!el) return;
+      const d = discDraft();
+      const ok = discReady(d);
+      el.textContent = ok ? discSentence(d) : "املا المبلغ والمدة تشوف الجملة";
+      el.classList.toggle("muted", !ok);
+    }
+    function renderDiscMethod() {
+      const box = $("#disc-method");
+      if (!box) return;
+      box.innerHTML = "";
+      for (const [k, label] of DISC_METHODS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = label;
+        b.setAttribute("aria-pressed", String(discMethod === k));
+        b.onclick = () => { discMethod = k; renderDiscMethod(); renderDiscPreview(); };
+        box.appendChild(b);
+      }
+    }
+    const discAdd = $("#disc-add");
+    if (discAdd) discAdd.onclick = () => {
+      discMethod = "wallet";
+      $("#disc-name").value = "";
+      $("#disc-amount").value = "";
+      $("#disc-eta").value = "";
+      renderDiscMethod();
+      renderDiscPreview();
+      $("#disc-dialog").showModal();
+    };
+    for (const id of ["#disc-name", "#disc-amount", "#disc-eta"]) {
+      const el = $(id);
+      if (el) el.addEventListener("input", renderDiscPreview);
+    }
+    const discDialog = $("#disc-dialog");
+    async function saveDiscount() {
+      const d = discDraft();
+      if (!discReady(d)) { toast("املا المبلغ والمدة"); return; }
+      if (!d.name) d.name = "خصم " + d.amount + " " + arCurrency(d.amount);
+      state.store.discounts = [...(state.store.discounts || []),
+        { id: "d" + Date.now().toString(36), name: d.name, amount: d.amount, eta: d.eta, method: d.method }];
+      try { await persist(); renderDiscList(); renderDiscounts(); toast("تم حفظ الخصم"); if (discDialog && discDialog.open) discDialog.close(); }
+      catch (e) { toast("تعذّر الحفظ"); }
+    }
+    const discSaveBtn = $("#disc-save");
+    if (discSaveBtn) discSaveBtn.addEventListener("click", (e) => { e.preventDefault(); saveDiscount(); });
+
+    $("#pass-btn").onclick = () => { $("#pass-msg").textContent = ""; $("#pass-form").reset(); $("#pass-dialog").showModal(); };
+    $("#pass-dialog").addEventListener("close", async () => {
+      if ($("#pass-dialog").returnValue !== "save") return;
+      const cur = $("#pass-cur").value, nw = $("#pass-new").value;
+      if (nw.length < 8) { toast("كلمة المرور الجديدة قصيرة"); return; }
+      try { await api("/api/password", { method: "POST", body: JSON.stringify({ current: cur, next: nw }) }); toast("تم تغيير كلمة المرور"); }
+      catch (e) { toast("كلمة المرور الحالية غير صحيحة"); }
+    });
+
+    document.addEventListener("copy", (e) => {
+      const el = $("#reply");
+      const sel = window.getSelection();
+      if (!el || !e.clipboardData || !sel || sel.isCollapsed) return;
+      const node = sel.anchorNode;
+      if (!node || !el.contains(node)) return;
+      e.clipboardData.setData("text/plain", cleanCopy(sel.toString()));
+      e.preventDefault();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("#proc-drawer").hidden) closeProc();
+      if (e.key === "Escape" && state.editing) closeEditor();
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && state.view === "tpl") {
+        const b = document.querySelector("#reply-list .reply-block .copy");
+        if (b) b.click();
+      }
+    });
+
+    boot();
+  });
+})();

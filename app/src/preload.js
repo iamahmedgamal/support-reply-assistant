@@ -1,0 +1,30 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('app', {
+  boot: () => ipcRenderer.invoke('boot'),
+  login: (password) => ipcRenderer.invoke('login', password),
+  setSide: (side) => ipcRenderer.invoke('set-side', side),
+  readNow: () => ipcRenderer.invoke('read-now'),
+  diagnose: () => ipcRenderer.invoke('diagnose'),
+  stop: () => ipcRenderer.invoke('stop'),
+  checkBrowser: () => ipcRenderer.invoke('check-browser'),
+  setBotLabel: (value) => ipcRenderer.invoke('set-bot-label', value),
+  copy: (text) => ipcRenderer.invoke('copy-reply', text),
+  manualSearch: (payload) => ipcRenderer.invoke('manual-search', payload),
+  manualBrowse: (payload) => ipcRenderer.invoke('manual-browse', payload),
+  select: (index) => ipcRenderer.invoke('select', index),
+  rephrase: (index) => ipcRenderer.invoke('rephrase', index),
+  setName: (value) => ipcRenderer.invoke('set-name', value),
+  setGender: (value) => ipcRenderer.invoke('set-gender', value),
+  setAudience: (value) => ipcRenderer.invoke('set-audience', value),
+  pin: (pinned) => ipcRenderer.invoke('pin', pinned),
+  quit: () => ipcRenderer.invoke('quit'),
+  minimize: () => ipcRenderer.invoke('minimize'),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  applyUpdate: () => ipcRenderer.invoke('apply-update'),
+  openLog: () => ipcRenderer.invoke('open-log'),
+  openRelease: () => ipcRenderer.invoke('open-release'),
+  onState: (cb) => { ipcRenderer.on('state', (event, payload) => cb(payload)); }
+});

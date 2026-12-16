@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>كيسات الدعم · بولت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts.css?v=1">
+<link rel="stylesheet" href="app.css?v=20261216D">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d17e'/%3E%3Cpath d='M18 5 9 18h5l-2 9 10-13h-5l1-9z' fill='%23052a18'/%3E%3C/svg%3E">
+<script>(function(){try{var f=JSON.parse(localStorage.getItem("bt-fonts")||"{}");var r=document.documentElement.style;if(f.ar)r.setProperty("--bt-ar",f.ar);if(f.en)r.setProperty("--bt-en",f.en);if(f.size)r.setProperty("--bt-size",f.size+"px");if(f.lh)r.setProperty("--bt-lh",f.lh);}catch(e){}})();</script>
+</head>
+<body>
+
+<section id="gate" class="gate" hidden>
+  <form class="gate-card" id="gate-form" autocomplete="off">
+    <div class="gate-logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="34" height="34"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14"/><path d="M18 5 9 18h5l-2 9 10-13h-5l1-9z" fill="currentColor"/></svg>
+    </div>
+    <h1>كيسات الدعم</h1>
+    <p class="gate-sub">أدخل كلمة المرور للدخول</p>
+    <label class="field"><span>كلمة المرور</span><input id="gate-pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-primary btn-block" type="submit" id="gate-btn">دخول</button>
+    <p class="gate-error" id="gate-error" role="alert"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="20" height="20"><path d="M18 5 9 18h5l-2 9 10-13h-5l1-9z" fill="currentColor"/></svg></div>
+      <strong>كيسات الدعم</strong>
+      <span class="brand-count" id="brand-count">—</span>
+      <span class="prov-count" id="prov-count" title="من ملفك / من عندنا / معدّل / محتاج مراجعتك"></span>
+    </div>
+    <div class="top-tools">
+      <div class="lang-seg" role="group" aria-label="لغة الرد">
+        <button class="seg-btn" type="button" data-lang="ar" aria-pressed="true" title="عرض الرد بالعربي">عربي</button>
+        <button class="seg-btn" type="button" data-lang="en" aria-pressed="false" title="عرض الرد بالإنجليزي">EN</button>
+      </div>
+      <button class="icon-btn" id="set-btn" title="الإعدادات" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M18.2 5.8l-1.6 1.6M7.4 16.6l-1.6 1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="theme-btn" title="تبديل الوضع الليلي" aria-label="تبديل الوضع الليلي">
+        <svg class="i-moon" viewBox="0 0 24 24" width="18" height="18"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="logout-btn" title="خروج" aria-label="خروج">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="searchbar">
+    <div class="wrap searchbar-in">
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="global-search" type="search" placeholder="ابحث في كل الكيسات — كلمة، أو حتى بغلطة إملائية" autocomplete="off">
+        <button class="search-clear" id="global-search-clear" hidden title="مسح البحث">×</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <section class="view" id="view-home">
+      <div class="home-head">
+        <h1>الرئيسية</h1>
+        <p>اختار المدخل، وبعدها السيكشن، وبعدها الكيس. جوه الكيس تلاقي رد العميل ورد الكابتن والتنبيه.</p>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div class="home-foot">
+        <button class="link-btn" id="export-btn">تصدير تعديلاتي</button>
+        <span class="dot">·</span>
+        <button class="link-btn" id="import-btn">استيراد</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+        <span class="dot">·</span>
+        <button class="link-btn" id="pass-btn">كلمة المرور</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-search" hidden>
+      <div class="home-head">
+        <h1>نتائج البحث</h1>
+        <p id="search-count"></p>
+      </div>
+      <div class="list" id="search-list"></div>
+    </section>
+
+    <section class="view" id="view-hub" hidden>
+      <button class="back" id="back-hubs"><span class="arw">→</span> الرئيسية</button>
+      <div class="home-head">
+        <h1 id="hub-title">—</h1>
+        <p id="hub-sub"></p>
+      </div>
+      <div class="hub-tools"><button class="mini-btn" id="new-sec-btn">+ قسم جديد</button></div>
+      <div class="cards" id="hub-cards"></div>
+    </section>
+
+    <section class="view" id="view-section" hidden>
+      <button class="back" id="back-home"><span class="arw">→</span> <span id="back-hub-name">رجوع</span></button>
+      <div class="section-head">
+        <div>
+          <h2 id="sec-title">—</h2>
+          <p id="sec-sub" class="sec-sub"></p>
+        </div>
+        <div class="section-tools">
+          <span class="pill" id="sec-count">0</span>
+          <button class="link-btn" id="sec-edit-btn">تعديل القسم</button>
+          <button class="mini-btn" id="new-btn">+ كيس جديد</button>
+        </div>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="ابحث جوه القسم…" autocomplete="off">
+        <button class="search-clear" id="search-clear" hidden title="مسح البحث">×</button>
+      </div>
+      <div class="list" id="list" role="listbox" aria-label="الكيسات"></div>
+    </section>
+
+    <section class="view" id="view-tpl" hidden>
+      <button class="back" id="back-sec"><span class="arw">→</span> <span id="back-sec-name">القسم</span></button>
+
+      <header class="pane-head">
+        <div class="pane-title">
+          <h1 id="t-title">—</h1>
+          <div class="pane-meta">
+            <span id="t-cat" class="tag">—</span>
+            <span id="t-case" class="case" hidden></span>
+            <span class="kbadge k-new" id="new-badge" hidden>مكتوب جديد</span>
+            <span class="kbadge k-internal" id="internal-badge" hidden>إجراء داخلي</span>
+            <button class="mini-btn proc-btn" id="proc-btn">الإجراء</button>
+            <button class="mini-btn" id="move-btn">نقل الكيس</button>
+          </div>
+        </div>
+        <button class="link-btn danger" id="del-btn" hidden>حذف الكيس</button>
+      </header>
+
+      <div class="tabs" id="kind-tabs" role="tablist" hidden></div>
+      <div class="stage-row" id="stage-row" hidden></div>
+      <div class="note-banner" id="internal-note" hidden>داخلي — للموظفين بس، مش رد يتقال للعميل.</div>
+      <div class="note-banner warn" id="missing-note" hidden>المرحلة دي مالهاش نص في المكتبة — محتاجة تتكتب.</div>
+
+      <section class="controls" id="controls">
+        <label class="field name-field">
+          <span>اسم العميل (اختياري)</span>
+          <input id="client-name" type="text" placeholder="محمد" autocomplete="off" spellcheck="false" maxlength="40">
+        </label>
+        <div class="fields-row" id="fields-row" hidden></div>
+        <div class="chip-group" role="group" aria-label="صيغة المخاطبة">
+          <span class="chip-label">الصيغة</span>
+          <div class="chips">
+            <button class="chip" data-gender="m">مذكر</button>
+            <button class="chip" data-gender="f">مؤنث</button>
+          </div>
+        </div>
+        <div class="chip-group" id="team-group" role="group" aria-label="الفريق" hidden>
+          <span class="chip-label">الفريق</span>
+          <div class="chips">
+            <button class="chip" data-team="bolt">بولت</button>
+            <button class="chip" data-team="safety">السلامة</button>
+          </div>
+        </div>
+        <div class="chip-group" id="comp-group" role="group" aria-label="طريقة التعويض" hidden>
+          <span class="chip-label">التعويض</span>
+          <div class="chips" id="comp-chips"></div>
+        </div>
+        <div class="chip-group" id="disc-row" role="group" aria-label="خصم مضاف" hidden>
+          <span class="chip-label">خصم مضاف</span>
+          <div class="chips" id="disc-chips"></div>
+          <div id="disc-preview-live" class="disc-preview" hidden></div>
+        </div>
+        <div class="seg" role="group" aria-label="نص الرد">
+          <button class="seg-btn" data-mode="ready">الجاهز</button>
+          <button class="seg-btn" data-mode="orig">الأصلي</button>
+        </div>
+      </section>
+
+      <div id="reply-list" class="reply-list"></div>
+
+      <section class="editor" id="editor" hidden>
+        <h2 class="editor-title" id="editor-title">تعديل الرد</h2>
+        <label class="field" id="ed-title-wrap" hidden><span>عنوان الكيس</span><input id="ed-title" type="text" maxlength="120"></label>
+        <label class="field" id="ed-cat-wrap" hidden>
+          <span>القسم</span>
+          <select id="ed-cat">
+            <optgroup label="سيفيتي">
+              <option value="accidents">الحوادث والإصابات</option>
+              <option value="driving">السلامة والقيادة</option>
+              <option value="behavior">سلوك الكابتن والتحرش</option>
+              <option value="threats">التهديد والاعتداء</option>
+            </optgroup>
+            <optgroup label="العملاء">
+              <option value="money">الدفع والمالية</option>
+              <option value="driver">السواق والمركبة</option>
+              <option value="followup">التواصل بعد الرحلة</option>
+              <option value="general">الردود العامة</option>
+            </optgroup>
+            <optgroup label="مفقودات">
+              <option value="lost">المفقودات</option>
+              <option value="theft">السرقة</option>
+            </optgroup>
+            <optgroup label="دعم الكباتن">
+              <option value="investigation">الإيقاف والتحقيق</option>
+              <option value="warnings">الإنذارات</option>
+            </optgroup>
+          </select>
+        </label>
+        <div class="locked-line"><span class="lock">🔒</span><span id="ed-greet"></span></div>
+        <div class="locked-line"><span class="lock">🔒</span><span id="ed-intro"></span></div>
+        <div class="locked-line"><span class="lock">🔒</span><span id="ed-thanks"></span></div>
+        <label class="field body-field">
+          <span>متن الرد — هذا الجزء فقط قابل للتعديل</span>
+          <textarea id="ed-body" rows="9" spellcheck="false"></textarea>
+        </label>
+        <div class="locked-line"><span class="lock">🔒</span><span id="ed-sign"></span></div>
+        <label class="field body-field">
+          <span>النسخة الإنجليزية — راجعها قبل الحفظ</span>
+          <textarea id="ed-en" rows="7" spellcheck="false" dir="ltr"></textarea>
+        </label>
+        <div class="en-actions">
+          <button class="link-btn" type="button" id="ed-translate">ترجم من العربي</button>
+          <span class="en-hint" id="ed-en-hint"></span>
+        </div>
+        <div class="editor-actions">
+          <button class="btn btn-primary" id="ed-save">حفظ التعديل</button>
+          <button class="btn btn-ghost" id="ed-cancel">إلغاء</button>
+          <button class="link-btn danger" id="ed-reset" hidden>استعادة الأصل</button>
+        </div>
+      </section>
+
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="set-dialog" class="dialog">
+    <form method="dialog" id="set-form">
+      <h2>الإعدادات</h2>
+      <label class="field"><span>خط عربي</span><select id="fp-ar"></select></label>
+      <label class="field"><span>English font</span><select id="fp-en"></select></label>
+      <label class="field"><span>الحجم <b id="fp-size-v"></b></span><input id="fp-size" type="range" min="14" max="24" step="1"></label>
+      <label class="field"><span>تباعد الأسطر <b id="fp-lh-v"></b></span><input id="fp-lh" type="range" min="1.4" max="2.4" step="0.1"></label>
+      <div id="fp-preview-wrap"><div class="dialog-note">معاينة على كيس حقيقي:</div><div id="font-preview"></div></div>
+      <button type="button" class="btn btn-ghost" id="fp-reset">ارجع للافتراضي</button>
+      <details id="set-more"><summary>اسم الموظف ونصوص التعويض</summary>
+        <label class="field"><span>اسم الموظف — يظهر في «معك … من فريق بولت»</span><input id="set-name" type="text" maxlength="40" placeholder="أحمد"></label>
+        <p class="dialog-note">نصوص التعويض للرسائل القديمة — عدّلها بكلماتك.</p>
+        <label class="field"><span>محفظة بولت</span><textarea id="set-wallet" rows="2"></textarea></label>
+        <label class="field"><span>العميل يختار</span><textarea id="set-choose" rows="2"></textarea></label>
+        <label class="field"><span>طريقة الدفع الأصلية</span><textarea id="set-original" rows="2"></textarea></label>
+        <div class="field"><span>الخصومات المضافة</span>
+          <div id="disc-list" class="disc-list"></div>
+          <button type="button" class="btn btn-ghost" id="disc-add">+ خصم جديد</button>
+        </div>
+      </details>
+      <div class="editor-actions">
+        <button class="btn btn-primary" value="save" id="set-save">حفظ</button>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="disc-dialog" class="dialog">
+    <form method="dialog" id="disc-form">
+      <h2>خصم جديد</h2>
+      <label class="field"><span>الاسم</span><input id="disc-name" type="text" maxlength="40" placeholder="مثال: استرداد 150 ريال"></label>
+      <label class="field"><span>مبلغ الاسترداد (ريال)</span><input id="disc-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="150"></label>
+      <label class="field"><span>مدة الوصول (يوم عمل)</span><input id="disc-eta" type="number" min="0" step="1" inputmode="numeric" placeholder="14"></label>
+      <div class="field"><span>طريقة الاسترداد</span><div class="chips" id="disc-method"></div></div>
+      <div class="field"><span>المعاينة</span><div id="disc-preview" class="disc-preview"></div></div>
+      <div class="editor-actions">
+        <button class="btn btn-primary" value="save" id="disc-save">حفظ</button>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pass-dialog" class="dialog">
+    <form method="dialog" id="pass-form">
+      <h2>تغيير كلمة المرور</h2>
+      <label class="field"><span>كلمة المرور الحالية</span><input type="password" id="pass-cur" autocomplete="current-password" required></label>
+      <label class="field"><span>كلمة المرور الجديدة</span><input type="password" id="pass-new" autocomplete="new-password" minlength="8" required></label>
+      <p class="dialog-msg" id="pass-msg"></p>
+      <div class="editor-actions">
+        <button class="btn btn-primary" value="save" id="pass-save">حفظ</button>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sec-dialog" class="dialog">
+    <form method="dialog" id="sec-form">
+      <h2 id="sec-dialog-title">قسم جديد</h2>
+      <label class="field"><span>اسم القسم</span><input id="sec-name" type="text" maxlength="60" required autocomplete="off"></label>
+      <div id="sec-move-wrap" hidden>
+        <p class="dialog-msg" id="sec-move-note"></p>
+        <label class="field"><span>الكيسات اللي جواه تروح فين؟</span><select id="sec-move-to"></select></label>
+      </div>
+      <p class="dialog-msg" id="sec-msg"></p>
+      <div class="editor-actions">
+        <button class="btn btn-primary" value="save" id="sec-save">حفظ</button>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>إلغاء</button>
+        <button class="link-btn danger" id="sec-del" type="button" hidden>حذف القسم</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="move-dialog" class="dialog">
+    <form method="dialog" id="move-form">
+      <h2>نقل الكيس</h2>
+      <label class="field"><span>السيكشن الجديد</span><select id="move-target"></select></label>
+      <div class="editor-actions">
+        <button class="btn btn-primary" value="save" id="move-save">نقل</button>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <aside class="drawer" id="proc-drawer" hidden aria-label="الإجراء">
+    <header class="drawer-head">
+      <strong>الإجراء</strong>
+      <button class="icon-btn" id="proc-close" aria-label="إغلاق">✕</button>
+    </header>
+    <div class="drawer-body" id="proc-body"></div>
+  </aside>
+  <div class="drawer-backdrop" id="proc-backdrop" hidden></div>
+</div>
+
+<script src="data/procedures.js"></script>
+<script src="data/cases.js"></script>
+<script src="data/templates.js"></script>
+<script src="data/safety.js"></script>
+<script src="app.js?v=20261216D"></script>
+</body>
+</html>

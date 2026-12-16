@@ -1,0 +1,628 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+let state = {
+  view: 'gate', cards: [], selected: 0, pinned: true, audience: 'customer',
+  name: '', nameChoices: [], gender: '', genderReason: '', method: 'text',
+  manual: false, manualCards: [], manualLang: 'ar', manualNote: '', manualQuery: '', manualBusy: false
+};
+let edited = false;
+
+/* الكروت المعروضة دلوقتي: كروت الشاشة، أو نتايج البحث اليدوي لو البحث مفتوح */
+function visibleCards() {
+  if (state.manual) return state.manualCards || [];
+  return state.cards || [];
+}
+
+function setView(view) {
+  $('gate').classList.toggle('hidden', view !== 'gate');
+  $('setup').classList.toggle('hidden', view !== 'setup');
+  $('panel').classList.toggle('hidden', view !== 'panel');
+}
+
+/*
+  بناء النص النهائي: صيغة الجنس + الاسم + أي فراغات معروفة.
+  نفس القاعدة اللي في البرنامج، بس محلية عشان التعديل يبقى فوري.
+*/
+function compose(card) {
+  const gender = state.gender;
+  let body = '';
+  if (gender === 'f' && card.rawF) body = card.rawF;
+  else if (gender === 'm' && card.rawM) body = card.rawM;
+  else body = card.rawM || card.rawF || '';
+  const name = String(state.name || '').trim();
+  const arabicBody = /[\u0600-\u06FF]/.test(String(body).replace(/\{\{[^}]*\}\}/g, ''));
+  const token = '\\{\\{\\s*اسم العميل\\s*\\}\\}|\\{\\{\\s*customer(_?name)?\\s*\\}\\}';
+  if (name) {
+    body = body.replace(new RegExp(token, 'gi'), name);
+  } else if (arabicBody) {
+    body = body.replace(new RegExp(token, 'g'), 'حضرتك');
+  } else {
+    body = stripPlaceholder(body, token);
+  }
+  const missing = (body.match(/\{\{[^}]+\}\}/g) || []).map((t) => t.replace(/[{}]/g, '').trim());
+  return { body, missing };
+}
+
+/*
+  في الإنجليزي مفيش "حضرتك": لو الاسم مش معروف بنشيل الفراغ بالكامل
+  مع الفاصلة اللي حواليه، عشان الجملة تفضل سليمة.
+*/
+function stripPlaceholder(text, pattern) {
+  let out = String(text || '');
+  out = out.replace(new RegExp('[ \t]*[,،][ \t]*(?:' + pattern + ')', 'g'), '');
+  out = out.replace(new RegExp('(?:' + pattern + ')[ \t]*[,،][ \t]*', 'g'), '');
+  out = out.replace(new RegExp(pattern, 'g'), '');
+  out = out.replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+/, '').replace(/[ \t]+$/, '');
+  if (/^[a-z]/.test(out)) out = out.charAt(0).toUpperCase() + out.slice(1);
+  return out;
+}
+
+function renderCards() {
+  const wrap = $('cards');
+  wrap.innerHTML = '';
+  const list = visibleCards();
+  if (state.selected >= list.length) state.selected = 0;
+  list.forEach((card, index) => {
+    const composed = compose(card);
+    const el = document.createElement('div');
+    el.className = 'card' + (index === state.selected ? ' sel' : '');
+
+    const head = document.createElement('div');
+    head.className = 'head';
+    const left = document.createElement('span');
+    left.textContent = card.sectionName;
+    const right = document.createElement('span');
+    right.className = 'pct';
+    right.textContent = (card.percent === null || card.percent === undefined) ? '' : card.percent + '%';
+    head.appendChild(left);
+    head.appendChild(right);
+
+    /* شرائح نسخ التعويض: الافتراضي هو الرد الأصلي */
+    const varList = (card.variants || []).filter((v) => v && v.label);
+    if (varList.length) {
+      if (card._origM === undefined) { card._origM = card.rawM; card._origF = card.rawF; }
+      const row = document.createElement('div');
+      row.className = 'var-row';
+      const mk = (label, v) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'var-chip' + ((card.selVariant || null) === v ? ' on' : '');
+        b.textContent = label;
+        b.onclick = () => {
+          card.selVariant = v;
+          if (v) { card.rawM = v.m; card.rawF = v.f; }
+          else { card.rawM = card._origM; card.rawF = card._origF; }
+          renderCards();
+        };
+        row.appendChild(b);
+      };
+      mk('الأصلي', null);
+      varList.forEach((v) => mk(v.label, v));
+      el.appendChild(row);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'body' + (card.selVariant ? ' expanded' : '');
+    body.setAttribute('dir', 'auto');
+    body.textContent = composed.body;
+
+    const foot = document.createElement('div');
+    foot.className = 'foot-line';
+    const kind = document.createElement('span');
+    kind.textContent = card.kindLabel || '';
+    const method = document.createElement('span');
+    method.textContent = card.method === 'ai' ? 'مقترح' : 'مطابقة';
+    foot.appendChild(kind);
+    foot.appendChild(method);
+    if (card.enReview) {
+      const rev = document.createElement('span');
+      rev.className = 'rev';
+      rev.textContent = 'يحتاج مراجعة';
+      rev.title = 'النسخة الإنجليزية من الرد ده متعلمة إنها محتاجة مراجعة بشرية';
+      foot.appendChild(rev);
+    }
+    /* في البحث اليدوي بس: نوسم المسودات والردود اللي مالهاش إنجليزي — وسم نص، مش قفل */
+    if (state.manual && card.review) {
+      const draft = document.createElement('span');
+      draft.className = 'rev';
+      draft.textContent = 'مسودة';
+      draft.title = 'النص ده متعلّم كمسودة في المكتبة';
+      foot.appendChild(draft);
+    }
+    if (state.manual && card.hasEnglish === false) {
+      const noEn = document.createElement('span');
+      noEn.className = 'rev';
+      noEn.textContent = 'بلا إنجليزية';
+      noEn.title = 'مفيش نسخة إنجليزية للرد ده في المكتبة';
+      foot.appendChild(noEn);
+    }
+
+    el.appendChild(head);
+    el.appendChild(body);
+    el.appendChild(foot);
+
+    if (card.method === 'ai' && card.reason) {
+      const reason = document.createElement('div');
+      reason.className = 'reason';
+      reason.textContent = card.reason;
+      el.appendChild(reason);
+    }
+    if (composed.missing.length) {
+      const missing = document.createElement('div');
+      missing.className = 'missing';
+      missing.textContent = 'حقول ناقصة: ' + composed.missing.join('، ');
+      el.appendChild(missing);
+    }
+
+    el.onclick = () => {
+      state.selected = index;
+      window.app.select(index);
+      renderCards();
+    };
+    wrap.appendChild(el);
+  });
+  $('copy').disabled = !list.length || (!state.manual && state.canCopy === false);
+  const reBtn = $('rephrase');
+  reBtn.disabled = state.manual || !list.length;
+  reBtn.textContent = 'صياغة أخرى';
+}
+
+function renderUpdate() {
+  const bar = $('update-bar');
+  const info = state.update || {};
+  const show = Boolean(info.available) || info.status === 'error';
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  bar.classList.toggle('error', info.status === 'error');
+  const btn = $('update-btn');
+  if (info.status === 'downloading') {
+    $('update-text').textContent = 'جارٍ تنزيل التحديث…';
+    btn.classList.add('hidden');
+  } else if (info.status === 'installing') {
+    $('update-text').textContent = 'سيُغلق البرنامج لتثبيت التحديث ثم يُفتح تلقائيًا';
+    btn.classList.add('hidden');
+  } else if (info.status === 'error') {
+    $('update-text').textContent = (info.error || 'تعذّر إكمال التحديث') + (info.logPath ? ' — ملف السجل: ' + info.logPath : '');
+    btn.classList.remove('hidden');
+    btn.textContent = 'إعادة المحاولة';
+    $('update-log').classList.toggle('hidden', !info.logPath);
+    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
+  } else {
+    $('update-text').textContent = 'يتوفر تحديث جديد — ' + (info.version || '');
+    btn.classList.remove('hidden');
+    btn.textContent = 'تحديث';
+    $('update-log').classList.add('hidden');
+    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
+  }
+}
+
+/* عدد الرسائل بالعربي: 1 رسالة، 2 رسالتين، 3-10 رسائل، 11+ رسالة. */
+function turnsLabel(n) {
+  if (n === 1) return 'رسالة واحدة';
+  if (n === 2) return 'رسالتين';
+  if (n >= 3 && n <= 10) return n + ' رسائل';
+  return n + ' رسالة';
+}
+
+function renderSituation() {
+  const box = $('situation');
+  const scenario = state.scenario || null;
+  const english = state.language === 'en';
+  const label = scenario ? scenario.label : '';
+  const stage = scenario ? scenario.stage : '';
+  const next = scenario ? scenario.nextStep : '';
+  const show = Boolean(stage || label || next);
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  $('sit-tag').textContent = label || 'الموقف';
+  const turns = Number(scenario && scenario.turns) || 0;
+  $('sit-turns').textContent = turns ? (turnsLabel(turns) + ' في المحادثة') : '';
+  $('sit-stage').textContent = stage || '';
+  $('sit-next-label').textContent = 'الخطوة التالية:';
+  box.setAttribute('dir', 'rtl');
+  $('sit-next').textContent = next || '';
+}
+
+function renderGenderNote() {
+  const note = $('gender-note');
+  const text = state.genderReason ? 'الجنس: مستنتج من نص الصفحة' : (state.gender ? '' : 'الجنس غير واضح من الصفحة');
+  note.textContent = text;
+  note.classList.toggle('hidden', !text);
+}
+
+function renderNameChoices() {
+  const box = $('name-choices');
+  const choices = (state.nameChoices || []).filter((c) => c.text && c.text !== state.name);
+  box.classList.toggle('hidden', !choices.length || !box.dataset.open);
+  box.innerHTML = '';
+  for (const c of choices) {
+    const b = document.createElement('button');
+    b.textContent = c.text;
+    b.onclick = () => {
+      state.name = c.text;
+      edited = true;
+      $('name').value = c.text;
+      box.dataset.open = '';
+      box.classList.add('hidden');
+      window.app.setName(c.text);
+      renderCards();
+    };
+    box.appendChild(b);
+  }
+  $('name-more').classList.toggle('hidden', !choices.length);
+}
+
+function render(next) {
+  const previousName = state.name;
+  state = Object.assign(state, next || {});
+  if (edited && next && next.name !== undefined && next.name === previousName) state.name = $('name').value;
+
+  if (state.view === 'gate') setView('gate');
+  else if (state.setup) setView('setup');
+  else setView('panel');
+  if (state.view === 'gate') {
+    const field = $('password');
+    if (field && document.activeElement !== field) field.focus();
+    return;
+  }
+
+  /* البحث اليدوي: شاشة جوّه البانل، مابتمسّش قراءة الشاشة ولا حالة البرنامج */
+  const manualOn = Boolean(state.manual);
+  $('panel').classList.toggle('manual-mode', manualOn);
+  $('manual').classList.toggle('hidden', !manualOn);
+  $('manual-toggle').classList.toggle('on', manualOn);
+  if (manualOn) {
+    $('manual-lang').textContent = state.manualLang === 'en' ? 'English' : 'عربي';
+    $('manual-note').textContent = state.manualNote || '';
+  }
+
+  const pinned = state.pinned !== false;
+  $('pin').classList.toggle('on', pinned);
+  $('pin').textContent = pinned ? 'مثبت' : 'تثبيت';
+
+  for (const btn of document.querySelectorAll('.seg-btn')) {
+    btn.classList.toggle('on', btn.dataset.audience === state.audience);
+  }
+  for (const btn of document.querySelectorAll('.gender')) {
+    btn.classList.toggle('on', btn.dataset.gender === state.gender);
+  }
+
+  const statusText = $('status-text');
+  if (statusText) {
+    let label = 'شغال';
+    if (state.stopped) label = 'واقف';
+    else if (state.reading) label = 'يقرأ الصفحة…';
+    else if (state.setup) label = 'مستني المتصفح';
+    else if (state.libraryStatus && state.libraryStatus.state === 'empty') label = 'المكتبة مش محمّلة';
+    statusText.textContent = label;
+    statusText.className = 'status-text' + (state.stopped ? ' off' : (state.reading ? ' busy' : ''));
+  }
+
+  const stopBtn = $('stop');
+  if (stopBtn) {
+    stopBtn.textContent = state.stopped ? 'تشغيل' : 'إيقاف';
+    stopBtn.classList.toggle('on', Boolean(state.stopped));
+  }
+
+  const nameField = $('name');
+  if (document.activeElement !== nameField) nameField.value = state.name || '';
+
+  const notice = $('notice');
+  const showNotice = Boolean(state.message) && !state.needsSide;
+  notice.classList.toggle('hidden', !showNotice);
+  if (showNotice) notice.textContent = state.message;
+
+  const teach = $('teach');
+  teach.classList.toggle('hidden', !state.needsSide);
+  if (state.needsSide) {
+    $('side-right').textContent = 'العميل على اليمين — ' + (state.lastRight || 'لا يوجد نص');
+    $('side-left').textContent = 'العميل على اليسار — ' + (state.lastLeft || 'لا يوجد نص');
+  }
+
+  const wrap = $('customer-wrap');
+  renderSituation();
+  renderUpdate();
+
+  const hasCustomer = Boolean(state.customerText);
+  wrap.classList.toggle('hidden', !hasCustomer);
+  if (hasCustomer) $('customer').textContent = state.customerText;
+
+  // وقت الرسالة اللي بترد عليها: من الصورة لو ظاهر، وإلا بنقول إنه مش ظاهر
+  const target = state.answerTarget || null;
+  const timeEl = $('answer-time');
+  if (timeEl) timeEl.textContent = target ? (target.time || 'الوقت غير ظاهر') : '';
+
+  const warn = $('read-warning');
+  if (warn) {
+    const bits = ['قُرئ من الشاشة فقط'];
+    if (state.truncatedTop) bits.push('فيه رسائل فوق مش ظاهرة');
+    if (state.botWarning) bits.push('مش متأكد من رسايل البوت — راجع الرد قبل النسخ');
+    warn.textContent = bits.join(' · ');
+    warn.classList.toggle('hidden', !hasCustomer && !state.botWarning);
+    warn.classList.toggle('warn', Boolean(state.botWarning || state.truncatedTop));
+  }
+
+  const botTeach = $('bot-teach');
+  if (botTeach) botTeach.classList.toggle('hidden', !state.botWarning);
+
+  const badge = $('source');
+  if (state.source === 'image') { badge.textContent = 'من الصورة'; badge.className = 'badge image'; }
+  else if (state.source === 'tree') { badge.textContent = 'من الواجهة'; badge.className = 'badge tree'; }
+  else { badge.textContent = ''; badge.className = 'badge'; }
+
+  const methodBadge = $('method');
+  if (state.cards.length && state.cards[0].method === 'ai') { methodBadge.textContent = 'مقترح'; methodBadge.className = 'badge ai'; }
+  else if (state.cards.length) { methodBadge.textContent = 'مطابقة'; methodBadge.className = 'badge'; }
+  else { methodBadge.textContent = ''; methodBadge.className = 'badge'; }
+
+  const lib = state.libraryStatus || {};
+  $('library').textContent = (lib.message || '') + (lib.count ? ' · ' + lib.count + ' حالة' : '');
+  const sc = state.shortcuts || {};
+  const shortcutsNote = (sc.read === false || sc.copy === false)
+    ? ' · الاختصارات: ' + (sc.read === false ? 'Ctrl+Shift+R ' : '') + (sc.copy === false ? 'Ctrl+Shift+C ' : '') + 'مش متاحة'
+    : '';
+  $('details').textContent = (state.detail || '') + shortcutsNote;
+  // النقطة: خضرا لما شغال، حمرا لما واقف أو مفيش عميل
+  $('dot').className = 'dot ' + (state.stopped ? 'dead' : ((state.reading || hasCustomer) ? 'live' : 'dead'));
+
+  renderGenderNote();
+  renderNameChoices();
+  renderCards();
+}
+
+window.app.onState(render);
+
+$('login').onclick = async () => {
+  const value = $('password').value;
+  $('gate-error').textContent = '';
+  $('login').disabled = true;
+  const res = await window.app.login(value);
+  $('login').disabled = false;
+  if (!res || res.ok !== true) {
+    $('gate-error').textContent = (res && res.error) || 'كلمة السر غير صحيحة.';
+    return;
+  }
+  $('password').value = '';
+};
+$('min').onclick = () => { window.app.minimize(); };
+$('update-log').onclick = () => { window.app.openLog(); };
+$('update-page').onclick = () => { window.app.openRelease(); };
+
+$('update-btn').onclick = async () => {
+  const btn = $('update-btn');
+  btn.disabled = true;
+  const res = await window.app.applyUpdate();
+  btn.disabled = false;
+  if (res && res.ok !== true) {
+    $('update-text').textContent = (res && res.error) || 'تعذّر إكمال التحديث';
+  }
+};
+
+$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login').click(); });
+
+$('name').addEventListener('input', (e) => {
+  state.name = e.target.value;
+  edited = true;
+  window.app.setName(e.target.value);
+  renderCards();
+});
+$('name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('copy').click(); }
+});
+$('name-more').onclick = () => {
+  const box = $('name-choices');
+  box.dataset.open = box.dataset.open ? '' : '1';
+  renderNameChoices();
+};
+
+for (const btn of document.querySelectorAll('.gender')) {
+  btn.onclick = () => {
+    const value = btn.dataset.gender;
+    state.gender = state.gender === value ? '' : value;
+    edited = true;
+    window.app.setGender(state.gender);
+    renderGenderNote();
+    renderCards();
+  };
+}
+
+for (const btn of document.querySelectorAll('.seg-btn')) {
+  btn.onclick = () => window.app.setAudience(btn.dataset.audience);
+}
+
+/* الاختصار Ctrl+Shift+C بينده الدالة دي من البرنامج نفسه */
+window.__copySelected = () => {
+  const card = visibleCards()[state.selected];
+  if (!card) return '';
+  const text = compose(card).body;
+  window.app.copy(text);
+  return text;
+};
+
+$('setup-check').onclick = async () => {
+  const btn = $('setup-check');
+  btn.disabled = true;
+  const res = await window.app.checkBrowser();
+  btn.disabled = false;
+  $('setup-error').textContent = res && res.ok ? '' : 'لسه ملقيتش نافذة كروم فيها بيهايف.';
+};
+
+$('bot-save').onclick = async () => {
+  const value = String($('bot-label').value || '').trim();
+  if (!value) return;
+  await window.app.setBotLabel(value);
+  $('bot-label').value = '';
+};
+
+$('stop').onclick = () => window.app.stop();
+
+$('side-right').onclick = () => window.app.setSide('right');
+$('side-left').onclick = () => window.app.setSide('left');
+$('reside').onclick = () => window.app.setSide('');
+
+$('rephrase').onclick = async () => {
+  if (state.manual || !state.cards.length) return;
+  const btn = $('rephrase');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'جارٍ الكتابة…';
+  try {
+    const res = await window.app.rephrase(state.selected || 0);
+    if (!res || res.ok !== true) {
+      btn.textContent = (res && res.error) ? String(res.error).slice(0, 28) : 'تعذّرت الصياغة';
+      setTimeout(() => { btn.textContent = label; btn.disabled = !state.cards.length; }, 2200);
+      return;
+    }
+  } catch (err) {
+    btn.textContent = 'تعذّرت الصياغة';
+    setTimeout(() => { btn.textContent = label; btn.disabled = !state.cards.length; }, 2200);
+    return;
+  }
+  btn.textContent = label;
+  btn.disabled = !state.cards.length;
+};
+
+$('copy').onclick = async () => {
+  const card = visibleCards()[state.selected];
+  if (!card) return;
+  const composed = compose(card);
+  await window.app.copy(composed.body);
+  const btn = $('copy');
+  const original = btn.textContent;
+  btn.textContent = 'تم النسخ';
+  setTimeout(() => { btn.textContent = original; }, 1200);
+};
+
+$('pin').onclick = async () => {
+  const next = !(state.pinned !== false);
+  await window.app.pin(next);
+  state.pinned = next;
+  $('pin').classList.toggle('on', next);
+  $('pin').textContent = next ? 'مثبت' : 'تثبيت';
+};
+
+$('details-toggle').onclick = () => $('details').classList.toggle('hidden');
+if ($('diag-btn')) $('diag-btn').onclick = async () => {
+  const box = $('details');
+  box.classList.remove('hidden');
+  box.textContent = 'بجرّب الطرق التلاتة…';
+  try {
+    const res = await window.app.diagnose();
+    box.textContent = (res && res.lines ? res.lines : ['مفيش نتيجة']).join('\n');
+  } catch (e) {
+    box.textContent = 'التشخيص فشل: ' + String((e && e.message) || e);
+  }
+};
+$('quit').onclick = () => window.app.quit();
+
+document.addEventListener('keydown', (e) => {
+  if (state.view === 'gate') return;
+  const tag = (e.target && e.target.tagName) || '';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA';
+  if (e.key === 'Enter' && !typing) { e.preventDefault(); $('copy').click(); return; }
+  if (typing) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const list = visibleCards();
+    if (!list.length) return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowDown' ? 1 : -1;
+    const next = (state.selected + delta + list.length) % list.length;
+    state.selected = next;
+    if (!state.manual) window.app.select(next);
+    renderCards();
+  }
+});
+
+/*
+  البحث اليدوي في المكتبة (الفكرة اللي جات من Desk.html): نص ملزوق بدل الشاشة،
+  تصفّح، وتبديل لغة. مفيش أي قواعد أو قفل على المستخدم — وسم نص بس.
+*/
+let manualTimer = null;
+function runManualSearch() {
+  const query = String($('manual-q').value || '').trim();
+  state.manualQuery = query;
+  if (!query) {
+    state.manualCards = [];
+    state.manualNote = 'الصق رسالة العميل، أو دوس «تصفّح المكتبة».';
+    renderCards();
+    render();
+    return;
+  }
+  state.manualBusy = true;
+  state.manualNote = 'بيدوّر…';
+  window.app.manualSearch({ text: query, audience: state.audience, language: state.manualLang, gender: state.gender })
+    .then((res) => {
+      state.manualBusy = false;
+      if (!res || res.ok !== true) { state.manualNote = 'تعذّر البحث'; render(); return; }
+      state.manualCards = res.cards || [];
+      state.selected = 0;
+      if (!state.manualCards.length) {
+        state.manualNote = res.englishMissing
+          ? ('مفيش نسخة إنجليزية بين ' + res.englishMissing + ' رد. جرّب عربي أو تصفّح المكتبة.')
+          : 'مفيش مطابقة واضحة. جرّب كلمات تانية أو تصفّح المكتبة.';
+      } else {
+        state.manualNote = 'نتايج من المكتبة: ' + state.manualCards.length;
+      }
+      renderCards();
+      render();
+    })
+    .catch(() => { state.manualBusy = false; state.manualNote = 'تعذّر البحث'; render(); });
+}
+
+function runManualBrowse() {
+  state.manualBusy = true;
+  state.manualNote = 'بيفتح المكتبة…';
+  window.app.manualBrowse({ audience: state.audience, language: state.manualLang, gender: state.gender })
+    .then((res) => {
+      state.manualBusy = false;
+      if (!res || res.ok !== true) { state.manualNote = 'تعذّر فتح المكتبة'; render(); return; }
+      state.manualCards = res.cards || [];
+      state.selected = 0;
+      state.manualNote = state.manualCards.length
+        ? ('المكتبة: ' + state.manualCards.length + ' من ' + res.total)
+        : (res.englishMissing ? 'مفيش نسخة إنجليزية في المكتبة بالفلتر ده' : 'المكتبة فاضية');
+      renderCards();
+      render();
+    })
+    .catch(() => { state.manualBusy = false; state.manualNote = 'تعذّر فتح المكتبة'; render(); });
+}
+
+$('manual-toggle').onclick = () => {
+  state.manual = !state.manual;
+  state.selected = 0;
+  if (state.manual && !state.manualCards.length) {
+    state.manualNote = 'الصق رسالة العميل، أو دوس «تصفّح المكتبة».';
+  }
+  renderCards();
+  render();
+  if (state.manual) $('manual-q').focus();
+};
+
+$('manual-close').onclick = () => { $('manual-toggle').click(); };
+
+$('manual-q').addEventListener('input', () => {
+  clearTimeout(manualTimer);
+  manualTimer = setTimeout(runManualSearch, 250);
+});
+
+$('manual-lang').onclick = () => {
+  state.manualLang = state.manualLang === 'en' ? 'ar' : 'en';
+  if (String($('manual-q').value || '').trim()) runManualSearch();
+  else render();
+};
+
+$('manual-browse').onclick = () => runManualBrowse();
+
+$('manual-clear').onclick = () => {
+  $('manual-q').value = '';
+  state.manualCards = [];
+  state.manualQuery = '';
+  state.selected = 0;
+  state.manualNote = 'الصق رسالة العميل، أو دوس «تصفّح المكتبة».';
+  renderCards();
+  render();
+  $('manual-q').focus();
+};
+
+window.app.boot();

@@ -1,0 +1,522 @@
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// src/worker.js
+var __defProp2 = Object.defineProperty;
+var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
+var COOKIE = "tpl_sess";
+var SESSION_DAYS = 7;
+var MAX_STORE_BYTES = 512 * 1024;
+var enc = new TextEncoder();
+var b64 = {
+  enc(buf) {
+    let s = "";
+    const b = new Uint8Array(buf);
+    for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s);
+  },
+  dec(str) {
+    const s = atob(str);
+    const b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    return b;
+  }
+};
+async function pbkdf2(password, saltB64, iterations) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: b64.dec(saltB64), iterations, hash: "SHA-256" },
+    key,
+    256
+  );
+  return b64.enc(bits);
+}
+__name(pbkdf2, "pbkdf2");
+__name2(pbkdf2, "pbkdf2");
+async function hmac(secret, msg) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64.enc(await crypto.subtle.sign("HMAC", key, enc.encode(msg)));
+}
+__name(hmac, "hmac");
+__name2(hmac, "hmac");
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let out = 0;
+  for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return out === 0;
+}
+__name(safeEqual, "safeEqual");
+__name2(safeEqual, "safeEqual");
+async function currentHash(env) {
+  const stored = await env.STORE.get("auth:hash");
+  return stored || env.AUTH_HASH || "";
+}
+__name(currentHash, "currentHash");
+__name2(currentHash, "currentHash");
+async function verifyPassword(env, password) {
+  const spec = await currentHash(env);
+  const parts = spec.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const [, iters, salt, hash] = parts;
+  const got = await pbkdf2(password, salt, parseInt(iters, 10));
+  return safeEqual(got, hash);
+}
+__name(verifyPassword, "verifyPassword");
+__name2(verifyPassword, "verifyPassword");
+async function makeSession(env, role = "owner") {
+  const exp = Math.floor(Date.now() / 1e3) + SESSION_DAYS * 86400;
+  const sig = await hmac(env.SESSION_SECRET, `${exp}.${role}`);
+  return `${exp}.${role}.${sig}`;
+}
+__name(makeSession, "makeSession");
+__name2(makeSession, "makeSession");
+async function sessionRole(env, req) {
+  const raw = cookieValue(req, COOKIE);
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length === 2) {
+    const [exp2, sig2] = parts;
+    if (!exp2 || !sig2 || Number(exp2) * 1e3 < Date.now()) return null;
+    return safeEqual(sig2, await hmac(env.SESSION_SECRET, exp2)) ? "owner" : null;
+  }
+  if (parts.length !== 3) return null;
+  const [exp, role, sig] = parts;
+  if (!exp || !role || !sig) return null;
+  if (role !== "owner" && role !== "editor") return null;
+  if (Number(exp) * 1e3 < Date.now()) return null;
+  return safeEqual(sig, await hmac(env.SESSION_SECRET, `${exp}.${role}`)) ? role : null;
+}
+__name(sessionRole, "sessionRole");
+__name2(sessionRole, "sessionRole");
+async function inviteToken(env, role, hours) {
+  const exp = Math.floor(Date.now() / 1e3) + Math.round(hours * 3600);
+  const sig = await hmac(env.SESSION_SECRET, `${exp}.${role}`);
+  return `${exp}.${role}.${sig}`;
+}
+__name(inviteToken, "inviteToken");
+__name2(inviteToken, "inviteToken");
+async function readToken(env, token) {
+  if (typeof token !== "string" || token.length > 300) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [exp, role, sig] = parts;
+  if (role !== "owner" && role !== "editor") return null;
+  if (Number(exp) * 1e3 < Date.now()) return null;
+  return safeEqual(sig, await hmac(env.SESSION_SECRET, `${exp}.${role}`)) ? role : null;
+}
+__name(readToken, "readToken");
+__name2(readToken, "readToken");
+function cookieValue(req, name) {
+  const h = req.headers.get("cookie") || "";
+  for (const part of h.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return v.join("=");
+  }
+  return null;
+}
+__name(cookieValue, "cookieValue");
+__name2(cookieValue, "cookieValue");
+function sessionCookie(token) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`;
+}
+__name(sessionCookie, "sessionCookie");
+__name2(sessionCookie, "sessionCookie");
+var clearCookie = /* @__PURE__ */ __name2(() => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`, "clearCookie");
+var attempts = /* @__PURE__ */ new Map();
+function tooMany(ip) {
+  const rec = attempts.get(ip);
+  if (!rec) return false;
+  if (Date.now() - rec.ts > 10 * 60 * 1e3) {
+    attempts.delete(ip);
+    return false;
+  }
+  return rec.n >= 8;
+}
+__name(tooMany, "tooMany");
+__name2(tooMany, "tooMany");
+function noteFailure(ip) {
+  const rec = attempts.get(ip) || { n: 0, ts: Date.now() };
+  rec.n += 1;
+  rec.ts = Date.now();
+  attempts.set(ip, rec);
+}
+__name(noteFailure, "noteFailure");
+__name2(noteFailure, "noteFailure");
+var EMPTY_STORE = { v: 1, overrides: {}, updated: null };
+async function readStore(env) {
+  const raw = await env.STORE.get("store:v1");
+  if (!raw) return { ...EMPTY_STORE, settings: {}, custom: [], discounts: [], discs: {}, layout: { sections: [], hidden: [], names: {}, moves: {} } };
+  try {
+    const s = JSON.parse(raw);
+    return {
+      v: 1,
+      overrides: s.overrides || {},
+      settings: s.settings || {},
+      custom: s.custom || [],
+      discounts: Array.isArray(s.discounts) ? s.discounts : [],
+      discs: s.discs && typeof s.discs === "object" ? s.discs : {},
+      layout: s.layout || { sections: [], hidden: [], names: {}, moves: {} },
+      updated: s.updated || null
+    };
+  } catch {
+    return { ...EMPTY_STORE };
+  }
+}
+__name(readStore, "readStore");
+__name2(readStore, "readStore");
+function cleanStore(input) {
+  const out = {
+    v: 1,
+    overrides: {},
+    settings: {},
+    custom: [],
+    discounts: [],
+    discs: {},
+    updated: (/* @__PURE__ */ new Date()).toISOString(),
+    layout: { sections: [], hidden: [], names: {}, moves: {} }
+  };
+  const lay = input && input.layout || {};
+  if (Array.isArray(lay.sections)) {
+    out.layout.sections = lay.sections.slice(0, 200).map((x) => ({
+      id: String(x && x.id || "").slice(0, 40),
+      name: String(x && x.name || "").slice(0, 60),
+      hub: String(x && x.hub || "").slice(0, 40)
+    })).filter((x) => x.id && x.name && x.hub);
+  }
+  if (Array.isArray(lay.hidden)) {
+    out.layout.hidden = lay.hidden.slice(0, 300).map((x) => String(x).slice(0, 40)).filter(Boolean);
+  }
+  if (lay.names && typeof lay.names === "object") {
+    for (const [k, v] of Object.entries(lay.names).slice(0, 300)) {
+      if (typeof v === "string" && v.trim()) out.layout.names[String(k).slice(0, 40)] = v.slice(0, 60);
+    }
+  }
+  if (lay.moves && typeof lay.moves === "object") {
+    for (const [k, v] of Object.entries(lay.moves).slice(0, 4e3)) {
+      if (typeof v === "string" && v) out.layout.moves[String(k).slice(0, 80)] = v.slice(0, 40);
+    }
+  }
+  const st = input && input.settings || {};
+  if (typeof st === "object") {
+    if (typeof st.agentName === "string") out.settings.agentName = st.agentName.slice(0, 40);
+    if (st.comp && typeof st.comp === "object") {
+      out.settings.comp = {};
+      for (const k of ["wallet", "choose", "original"]) {
+        if (typeof st.comp[k] === "string") out.settings.comp[k] = st.comp[k].slice(0, 400);
+      }
+    }
+  }
+  const dmap = input && input.discs || {};
+  if (dmap && typeof dmap === "object") {
+    out.discs = {};
+    for (const [k, v] of Object.entries(dmap).slice(0, 5e3)) {
+      if (typeof v === "string" && v) out.discs[String(k).slice(0, 80)] = String(v).slice(0, 40);
+    }
+  }
+  const dsc = input && input.discounts || [];
+  if (Array.isArray(dsc)) {
+    out.discounts = dsc.slice(0, 100).map((d) => ({
+      id: String(d && d.id || "").slice(0, 40),
+      name: String(d && d.name || "").slice(0, 60),
+      amount: String(d && d.amount != null ? d.amount : "").slice(0, 12),
+      eta: String(d && d.eta != null ? d.eta : "").slice(0, 12),
+      method: ["wallet", "choose", "original"].includes(d && d.method) ? d.method : "wallet"
+    })).filter((d) => d.id && d.name);
+  }
+  const cu = input && input.custom || [];
+  if (Array.isArray(cu)) {
+    out.custom = cu.slice(0, 300).map((c) => Array.isArray(c.replies) ? {
+      id: String(c.id || "").slice(0, 40),
+      title: String(c.title || "").slice(0, 120),
+      caseLabel: String(c.caseLabel || "").slice(0, 120),
+      section: String(c.section || "general").slice(0, 40),
+      sectionName: String(c.sectionName || "").slice(0, 60),
+      order: Number(c.order) || 40,
+      replies: c.replies.slice(0, 6).map((r) => ({
+        id: String(r.id || "").slice(0, 60),
+        kind: ["rider", "captain", "notice", "staff"].includes(r.kind) ? r.kind : "rider",
+        stage: String(r.stage || "").slice(0, 40),
+        title: String(r.title || "").slice(0, 120),
+        body: String(r.body || "").slice(0, 8e3),
+        f: String(r.f || r.body || "").slice(0, 8e3),
+        orig: String(r.orig || r.body || "").slice(0, 8e3),
+        fields: [],
+        comp: null,
+        full: true,
+        review: !!r.review
+      }))
+    } : {
+      id: String(c.id || "").slice(0, 40),
+      title: String(c.title || "").slice(0, 120),
+      case: String(c.case || "").slice(0, 120),
+      section: String(c.section || "\u062A\u0645\u0628\u0644\u062A\u0627\u062A\u064A").slice(0, 60),
+      audience: String(c.audience || "captain").slice(0, 30),
+      cat: String(c.cat || "captain").slice(0, 20),
+      safety: false,
+      ati: "",
+      variants: Object.fromEntries(Object.entries(c.variants || {}).slice(0, 2).map(([k, v]) => [k, {
+        body: String(v && v.body || "").slice(0, 8e3),
+        orig: String(v && (v.orig || v.body) || "").slice(0, 8e3)
+      }]))
+    }).filter((c) => c.id && (c.replies ? c.replies.length : Object.keys(c.variants || {}).length));
+  }
+  const ov = input && input.overrides || {};
+  if (typeof ov !== "object") throw new Error("bad store");
+  for (const [k, v] of Object.entries(ov)) {
+    if (typeof k !== "string" || k.length > 80) continue;
+    if (!v || typeof v.body !== "string") continue;
+    if (v.body.length > 8e3) throw new Error("body too long");
+    const by = v.by === "editor" || v.by === "owner" ? v.by : "owner";
+    out.overrides[k] = { body: v.body, at: typeof v.at === "string" ? v.at : out.updated, by };
+    if (typeof v.note === "string" && v.note.trim()) out.overrides[k].note = v.note.trim().slice(0, 200);
+    if (typeof v.en === "string") out.overrides[k].en = v.en.slice(0, 8e3);
+  }
+  return out;
+}
+__name(cleanStore, "cleanStore");
+__name2(cleanStore, "cleanStore");
+var LIB_KEY = "library:v1";
+var LIB_RE = /^\s*\{\s*"format"\s*:\s*"bolt-support-library"/;
+function libReplyCount(text) {
+  const m = /"counts"\s*:\s*\{[^}]*"replies"\s*:\s*(\d+)/.exec(typeof text === "string" ? text : "");
+  return m ? Number(m[1]) : 0;
+}
+__name(libReplyCount, "libReplyCount");
+__name2(libReplyCount, "libReplyCount");
+async function saveLibrary(env, text) {
+  if (typeof text !== "string") return false;
+  if (text.length < 200 || text.length > 12 * 1024 * 1024) return false;
+  if (!LIB_RE.test(text)) return false;
+  await env.STORE.put(LIB_KEY, text);
+  return true;
+}
+__name(saveLibrary, "saveLibrary");
+__name2(saveLibrary, "saveLibrary");
+var json = /* @__PURE__ */ __name2((data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
+}), "json");
+var SEC_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "geolocation=(), microphone=(), camera=()"
+};
+async function handleApi(req, env, url) {
+  const path = url.pathname;
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  if (path === "/api/login" && req.method === "POST") {
+    if (tooMany(ip)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "bad request" }, 400);
+    }
+    const pw = typeof body.password === "string" ? body.password : "";
+    const ok = pw.length > 0 && pw.length < 200 && await verifyPassword(env, pw);
+    if (!ok) {
+      noteFailure(ip);
+      await new Promise((r) => setTimeout(r, 350));
+      return json({ error: "invalid" }, 401);
+    }
+    attempts.delete(ip);
+    const token = await makeSession(env, "owner");
+    return json({ ok: true, role: "owner" }, 200, { "set-cookie": sessionCookie(token) });
+  }
+  if (path === "/api/logout" && req.method === "POST") {
+    return json({ ok: true }, 200, { "set-cookie": clearCookie() });
+  }
+  if (path === "/api/health") return json({ ok: true });
+  if (path === "/api/enter" && req.method === "GET") {
+    const role2 = await readToken(env, url.searchParams.get("t"));
+    if (!role2) return json({ error: "expired" }, 401);
+    const token = await makeSession(env, role2);
+    return new Response(null, {
+      status: 302,
+      headers: { location: "/", "set-cookie": sessionCookie(token), "cache-control": "no-store" }
+    });
+  }
+  let role = await sessionRole(env, req);
+  if (!role) {
+    const hdr = req.headers.get("x-bolt-password") || "";
+    if (hdr) {
+      if (tooMany(ip)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
+      const ok = hdr.length < 200 && await verifyPassword(env, hdr);
+      if (!ok) {
+        noteFailure(ip);
+        await new Promise((r) => setTimeout(r, 350));
+      } else role = "owner";
+    }
+  }
+  if (!role) return json({ error: "unauthorized" }, 401);
+  const isOwner = role === "owner";
+  if (path === "/api/library.json" && req.method === "GET") {
+    const text = await env.STORE.get(LIB_KEY);
+    if (!text) return json({ error: "library not published yet" }, 503);
+    return new Response(text, {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
+  if (path === "/api/library" && req.method === "POST") {
+    const text = await req.text();
+    if (!isOwner) {
+      const cur = libReplyCount(await env.STORE.get(LIB_KEY));
+      const next = libReplyCount(text);
+      if (cur && next < cur) return json({ error: "editor-cannot-shrink", current: cur, next }, 409);
+    }
+    const ok = await saveLibrary(env, text);
+    return ok ? json({ ok: true }) : json({ error: "bad library" }, 400);
+  }
+  if (path === "/api/session" && req.method === "GET") return json({ ok: true, role });
+  if (path === "/api/invite" && req.method === "POST") {
+    if (!isOwner) return json({ error: "owner only" }, 403);
+    let body = {};
+    try {
+      body = await req.json();
+    } catch {
+      body = {};
+    }
+    const hours = Math.min(Math.max(Number(body.hours) || 24, 1), 168);
+    const t = await inviteToken(env, "editor", hours);
+    return json({ url: `${url.origin}/api/enter?t=${encodeURIComponent(t)}`, hours, role: "editor" });
+  }
+  if (path === "/api/store" && req.method === "GET") return json(await readStore(env));
+  if (path === "/api/store" && req.method === "PUT") {
+    const text = await req.text();
+    if (text.length > MAX_STORE_BYTES) return json({ error: "too large" }, 413);
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return json({ error: "bad json" }, 400);
+    }
+    let clean;
+    try {
+      clean = cleanStore(parsed);
+    } catch (e) {
+      return json({ error: String(e.message || e) }, 400);
+    }
+    const prev = await env.STORE.get("store:v1");
+    if (prev) {
+      const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+      await env.STORE.put(`store:prev:${stamp}`, prev, { expirationTtl: 60 * 60 * 24 * 30 });
+      const idx = JSON.parse(await env.STORE.get("store:prev:index") || "[]");
+      idx.push(stamp);
+      while (idx.length > 20) {
+        const drop = idx.shift();
+        await env.STORE.delete(`store:prev:${drop}`);
+      }
+      await env.STORE.put("store:prev:index", JSON.stringify(idx));
+    }
+    await env.STORE.put("store:v1", JSON.stringify(clean));
+    return json(clean);
+  }
+  if (path === "/api/password" && req.method === "POST") {
+    if (!isOwner) return json({ error: "owner only" }, 403);
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "bad request" }, 400);
+    }
+    const cur = typeof body.current === "string" ? body.current : "";
+    const next = typeof body.next === "string" ? body.next : "";
+    if (next.length < 8) return json({ error: "weak" }, 400);
+    if (!await verifyPassword(env, cur)) {
+      noteFailure(ip);
+      await new Promise((r) => setTimeout(r, 350));
+      return json({ error: "invalid" }, 401);
+    }
+    const salt = b64.enc(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await pbkdf2(next, salt, 1500);
+    await env.STORE.put("auth:hash", `pbkdf2$1500$${salt}$${hash}`);
+    const token = await makeSession(env, "owner");
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token) });
+  }
+  if (path === "/api/translate" && req.method === "POST") {
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "bad request" }, 400);
+    }
+    const text = typeof body.text === "string" ? body.text.slice(0, 4e3) : "";
+    if (!text.trim()) return json({ error: "empty" }, 400);
+    if (!env.AI) return json({ error: "ai unavailable" }, 503);
+    const sys = [
+      "You translate Arabic customer-support replies into natural, polite English for Bolt (ride-hailing, Saudi Arabia).",
+      "Translate the meaning, not word for word. Keep it short and professional, the way a support agent writes.",
+      "Keep any placeholder in double curly braces exactly as it is (for example {{\u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644}}).",
+      "Return only the English translation. No notes, no quotes, no explanations."
+    ].join(" ");
+    try {
+      const out = await env.AI.run(env.MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8-fast", {
+        messages: [{ role: "system", content: sys }, { role: "user", content: text }],
+        max_tokens: 900,
+        temperature: 0.2
+      });
+      const t = String(out && (out.response || out.result || out.text) || "").trim();
+      if (!t) return json({ error: "empty translation" }, 502);
+      return json({ ok: true, text: t });
+    } catch (e) {
+      return json({ error: "translate failed" }, 502);
+    }
+  }
+  return json({ error: "not found" }, 404);
+}
+__name(handleApi, "handleApi");
+__name2(handleApi, "handleApi");
+var worker_default = {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith("/api/")) {
+      const res2 = await handleApi(req, env, url);
+      for (const [k, v] of Object.entries(SEC_HEADERS)) res2.headers.set(k, v);
+      return res2;
+    }
+    if (url.pathname.startsWith("/data/")) {
+      let role = await sessionRole(env, req);
+      if (!role) {
+        const hdr = req.headers.get("x-bolt-password") || "";
+        if (hdr && hdr.length < 200 && await verifyPassword(env, hdr)) role = "owner";
+      }
+      const deny = new Response("unauthorized", { status: 401, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      if (!role) {
+        for (const [k, v] of Object.entries(SEC_HEADERS)) deny.headers.set(k, v);
+        return deny;
+      }
+      const name = url.pathname.slice("/data/".length);
+      if (!/^[a-z]+\.js$/.test(name)) return new Response("not found", { status: 404 });
+      const body = await env.STORE.get(`data:${name}`);
+      if (!body) return new Response("not found", { status: 404 });
+      const ok = new Response(body, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store" } });
+      for (const [k, v] of Object.entries(SEC_HEADERS)) ok.headers.set(k, v);
+      return ok;
+    }
+    if (url.pathname === "/desk") {
+      const role2 = await sessionRole(env, req);
+      let page = null;
+      if (role2) {
+        const tpl = await env.STORE.get("page:desk.tpl.html");
+        if (tpl) {
+          const lib = await env.STORE.get(LIB_KEY) || '{"cases":[]}';
+          page = tpl.replace("const DATA = __LIB__;", "const DATA = " + lib.replace(/<\//g, "<\\/") + ";");
+        }
+      }
+      const res2 = page ? new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : new Response(role2 ? "not found" : "unauthorized", { status: role2 ? 404 : 401, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      for (const [k, v] of Object.entries(SEC_HEADERS)) res2.headers.set(k, v);
+      return res2;
+    }
+    const res = await env.ASSETS.fetch(req);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(SEC_HEADERS)) out.headers.set(k, v);
+    out.headers.set("cache-control", "no-cache, must-revalidate");
+    return out;
+  }
+};
+export {
+  worker_default as default
+};
+//# sourceMappingURL=worker.js.map
+

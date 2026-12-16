@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <title>مساعد الردود</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <section id="gate" class="gate hidden">
+    <h1>مساعد الردود</h1>
+    <p class="hint">كلمة سر المكتبة. تُحفظ مشفّرة على جهازك، ولا تُرسل إلا لطلب المكتبة.</p>
+    <input id="password" type="password" placeholder="كلمة السر" autocomplete="off" spellcheck="false">
+    <button id="login" class="primary wide">فتح</button>
+    <p id="gate-error" class="error"></p>
+  </section>
+
+  <section id="setup" class="gate hidden">
+    <h1>الخطوة 2 من 2</h1>
+    <p class="hint">افتح بيهايف في كروم، وبعدها دوس تحقق.</p>
+    <button id="setup-check" class="primary wide">تحقق</button>
+    <p id="setup-error" class="error"></p>
+  </section>
+
+  <section id="panel" class="panel hidden">
+    <header class="bar">
+      <div class="title"><span class="dot" id="dot"></span><span>مساعد الردود</span><span id="status-text" class="status-text"></span></div>
+      <div class="tools">
+        <button id="manual-toggle" class="chip" title="ابحث في المكتبة بنص ملزوق، من غير قراءة الشاشة">بحث</button>
+        <button id="stop" class="chip stop" title="إيقاف القراءة والنداء فورًا">إيقاف</button>
+        <button id="pin" class="chip">تثبيت</button>
+        <button id="min" class="icon" title="تصغير">—</button>
+        <button id="quit" class="icon" title="قفل البرنامج">✕</button>
+      </div>
+    </header>
+
+    <div id="update-bar" class="update hidden">
+      <span id="update-text" class="update-text"></span>
+      <span class="update-actions">
+        <button id="update-log" class="mini hidden">فتح ملف السجل</button>
+        <button id="update-page" class="mini hidden">تنزيل النسخة الجديدة</button>
+        <button id="update-btn" class="mini primary">تحديث</button>
+      </span>
+    </div>
+
+    <section id="manual" class="manual hidden">
+      <div class="manual-head">
+        <span class="manual-title">بحث يدوي في المكتبة</span>
+        <button id="manual-close" class="mini">رجوع للقراءة</button>
+      </div>
+      <textarea id="manual-q" rows="2" placeholder="الصق رسالة العميل هنا" spellcheck="false" dir="auto"></textarea>
+      <div class="manual-row">
+        <button id="manual-lang" class="chip">عربي</button>
+        <button id="manual-browse" class="chip">تصفّح المكتبة</button>
+        <button id="manual-clear" class="chip">مسح</button>
+      </div>
+      <div id="manual-note" class="muted"></div>
+    </section>
+
+    <div class="seg" id="audience">
+      <button class="seg-btn" data-audience="customer">رد على عميل</button>
+      <button class="seg-btn" data-audience="driver">رسالة لسائق</button>
+    </div>
+
+    <div class="fields">
+      <div class="field">
+        <label for="name">الاسم</label>
+        <input id="name" type="text" placeholder="غير ظاهر في الصفحة" autocomplete="off" spellcheck="false">
+        <button id="name-more" class="mini hidden" title="أسماء أخرى من الصفحة">▾</button>
+      </div>
+      <div class="field">
+        <label>الجنس</label>
+        <div class="chips">
+          <button class="chip gender" data-gender="m">مذكر</button>
+          <button class="chip gender" data-gender="f">مؤنث</button>
+        </div>
+      </div>
+    </div>
+    <div id="gender-note" class="note hidden"></div>
+    <div id="name-choices" class="choices hidden"></div>
+
+    <div id="notice" class="notice hidden"></div>
+
+    <div id="teach" class="teach hidden">
+      <div class="teach-title">أي عمود يعود للعميل؟</div>
+      <button class="teach-btn" id="side-right"></button>
+      <button class="teach-btn" id="side-left"></button>
+    </div>
+
+    <div id="customer-wrap" class="customer hidden">
+      <div class="label"><span>الرسالة اللي بترد عليها</span><span id="answer-time" class="muted"></span><span id="source" class="badge"></span></div>
+      <div id="customer" class="bubble" dir="auto"></div>
+    </div>
+    <div id="read-warning" class="note hidden"></div>
+    <div id="bot-teach" class="bot-teach hidden">
+      <div class="teach-title">مفيش علامة بوت ظاهرة. اكتب اسم البوت زي ما بيظهر في الشات:</div>
+      <div class="bot-row">
+        <input id="bot-label" type="text" placeholder="Alfred Bird" autocomplete="off" spellcheck="false">
+        <button id="bot-save" class="mini">حفظ</button>
+      </div>
+    </div>
+
+    <div id="situation" class="situation hidden" dir="auto">
+      <div class="sit-top">
+        <span class="sit-tag" id="sit-tag"></span>
+        <span class="sit-turns" id="sit-turns" dir="auto"></span>
+      </div>
+      <div class="sit-stage" id="sit-stage" dir="auto"></div>
+      <div class="sit-next"><span id="sit-next-label">الخطوة التالية:</span><span id="sit-next" dir="auto"></span></div>
+    </div>
+
+    <div id="cards" class="cards"></div>
+
+    <footer class="foot">
+      <div class="actions">
+        <button id="copy" class="primary wide" disabled>انسخ الرد</button>
+        <button id="rephrase" class="ghost" disabled title="المعنى نفسه بصياغة أخرى">صياغة أخرى</button>
+      </div>
+      <div class="foot-row">
+        <span id="library" class="muted"></span>
+        <span class="right">
+          <span id="method" class="badge"></span>
+          <button id="reside" class="link">جهة العميل</button>
+          <button id="diag-btn" class="link">تشخيص</button>
+          <button id="details-toggle" class="link">تفاصيل</button>
+        </span>
+      </div>
+      <div id="details" class="detail hidden"></div>
+    </footer>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

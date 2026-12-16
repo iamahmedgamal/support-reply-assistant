@@ -1,0 +1,41 @@
+# إعداد بناء مسترجع — مش الإعداد الأصلي.
+# الأصل كان برّه الحزمة (installer.nsi و patch-exe.js وإعداد البناء)، ومش موجود في أي مكان.
+# اللي هنا مبني على المثبّت نفسه: Electron 42.0.0، واسم الملف BeehiveReply-Setup-<version>.exe،
+# ووجود latest.yml مع كل إصدار.
+#
+# **محتاج بناء واحد يتأكد منه.** خصوصًا appId تحت.
+
+# مسترجع، مش متأكد: ده الافتراضي بتاع electron-builder لاسم الحزمة beehive-reader.
+# لو الـappId الأصلي مختلف، المثبت الجديد هيتثبت جنب القديم بدل ما يرقّيه،
+# وهيظهرله مدخل إزالة تاني في ويندوز.
+appId: com.electron.beehive-reader
+productName: BeehiveReply
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - src/**/*
+  - package.json
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  artifactName: BeehiveReply-Setup-${version}.exe
+  # الافتراضيات بتاعة electron-builder — مش متأكد إن الأصلية كانت كده.
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+
+# لازم، عشان electron-builder يطلّع resources/app-update.yml جوه النسخة المثبتة.
+# من غيره البرنامج مش بيعرف يعمل تحديث، وبيقع على المسار القديم (ملف zip) اللي مفيش له أصل.
+publish:
+  provider: github
+  owner: iamahmedgamal
+  repo: support-reply-assistant-releases
+  releaseType: release

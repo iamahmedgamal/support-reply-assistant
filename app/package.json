@@ -1,0 +1,22 @@
+{
+  "name": "beehive-reader",
+  "productName": "BeehiveReply",
+  "version": "3.0.14",
+  "description": "مساعد الردود - بيقرا المحادثة من شجرة الوصول ويقترح ٣ ردود",
+  "main": "src/main.js",
+  "author": "Ahmed Gamal",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:publish": "electron-builder --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^42.0.0",
+    "electron-builder": "^26.0.0"
+  }
+}
