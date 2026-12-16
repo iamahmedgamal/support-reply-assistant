@@ -380,7 +380,7 @@
         "</optgroup>").join("");
     }
 
-    $("#brand-count").textContent = fmtNum(cases.length) + " حالة";
+    $("#brand-count").textContent = fmtNum(cases.length) + " كيس";
     renderProvCount();
   }
 
