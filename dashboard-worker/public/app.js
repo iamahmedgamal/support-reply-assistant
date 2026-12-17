@@ -19,10 +19,20 @@ const LOST_LABELS = {
   'p302-rider':'استقبال بلاغ الجوال', 'p302-rider-s2':'طلب رقم بديل وموافقة العميل',
   'p302-rider-s3':'تم العثور — الكابتن يتواصل مع العميل', 'p302-rider-s4':'تم العثور — الكابتن وافق على مشاركة رقمه',
   'p302-rider-s5':'لم يتم العثور على الجوال', 'p302-rider-s6':'لم يرد الكابتن — المتابعة مستمرة',
-  'p302-rider-s7':'لم يرد الكابتن — نتيجة المحاولات', 'p302-rider-s8':'وجود الجوال غير مؤكد — موافقة الكابتن أو انتهاء مدة البلاغ'
+  'p302-rider-s7':'لم يرد الكابتن — نتيجة المحاولات', 'p302-rider-s8':'وجود الجوال غير مؤكد — موافقة الكابتن على مشاركة الرقم', 'p302-rider-deadline':'انتهاء مدة البلاغ — تحقق من السياسة الحالية'
 };
 const LOST_ORDER = Object.keys(LOST_LABELS);
-const curatedFamilies = [["حادث سير — البلاغ والمتابعة",["s2-01","s2-02","s2-03"]],["الأسئلة الشخصية والكلام غير اللائق",["s3-04","s11-03"]],["اللمس أو محاولة الإمساك بالعميل",["s3-02","s10-09"]],["سلامة المركبة",["s5-03","s10-01"]],["اعتذار للعميل — صيغ بديلة",["s8-01","s8-06","s8-07"]],["اعتذار للكابتن — صيغ بديلة",["s9-01","s9-07","s9-08"]],["تغيير رقم الهاتف",["p78","p293"]],["التحقق من الهوية",["p79","p352"]],["حذف الحساب أو التطبيق",["p72","p297"]],["حظر كثرة إلغاء الطلبات",["p73","p298","p107"]],["حظر بسبب رحلة غير مدفوعة",["p74","p299"]],["حظر كثرة استخدام الأرقام",["p75","p300"]],["بلاغ غير محدد أو بدون رحلة",["p337","p338"]],["الأكواد والعروض والخصومات",["p80","p351","p103","p105","p610","p689"]],["الاسترداد — الطريقة والمدة والمتابعة",["p346","p316","p84","p551","p318","p514"]],["الدفع النقدي لرحلة إلكترونية",["p85","p306","p101","p324","p668","p693"]],["إلغاء رحلة مدفوعة عبر Apple Pay",["p86","p332"]],["الخصم المعلق أو غير المؤكد",["p95","p331","p87","p330","p97","p98","p336","p100","p347"]],["الخصم أكثر من مرة أو أكثر من بطاقة",["p88","p312","p99"]],["دفع مبلغ أكبر وعدم إعادة الباقي",["p425","p89","p386","p90","p385","p91","p92","p598"]],["المسار الطويل أو عدم إنهاء الرحلة — الدفع الإلكتروني",["p424-2","p93","p345","p94","p305"]],["إضافة وإزالة بطاقة الدفع",["p333","p96","p335"]],["تغيير طريقة الدفع",["p334","p350"]],["رسوم الإلغاء",["p102","p307"]],["السعر والوجهات المتعددة",["p304","p104","p391"]],["الرصيد السلبي وفشل الدفع",["p348","p349","p482"]],["رفع شكوى أو تحديد سببها",["p76","p77"]],["السلوك غير اللائق للكابتن",["p70","p599-2"]],["حجز الرحلة واختيار الفئة",["p82","p355","p690","p319"]],["الالتقاط والانتظار",["p731","p709","p321","p679","p320","p603","p604"]],["المسار أو الوجهة غير الصحيحة",["p380","p325","p597","p607","p734","p678"]],["بدء الرحلة أو إنهاؤها في غير الوقت الصحيح",["p322","p605","p670","p669","p658"]],["حالة المركبة ونظافتها",["p71","p661","p663","p594"]],["التكييف داخل المركبة",["p680","p606"]],["راكب إضافي أو رحلة مع عميل آخر",["p667","p677"]],["متطلبات التسجيل",["p116","p57","p118"]],["متابعة طلب التسجيل وتفعيله",["p244","p133","p61"]],["رفض التسجيل — المركبة أو الموديل",["p58","p168","p718","p59","p172","p170"]],["حساب أو رقم أو بريد مسجل سابقًا",["p62","p63","p180","p182","p186"]],["ملكية المركبة والتفويض",["p177","p176"]],["تغيير رقم الجوال",["p33","p189","p360","p191","p242","p653","p245"]],["تغيير البريد الإلكتروني",["p197","p692"]],["تغيير المدينة",["p54","p195"]],["الاسم الظاهر للعميل وتحديثه",["p389","p388"]],["كلمة المرور أو رمز التحقق",["p55","p192","p730"]],["إضافة أو تحديث الحساب البنكي",["p51","p198","p194","p648","p745","p361","p643","p626","p768","p766","p243"]],["إضافة مركبة — الطلب والمتابعة والنتيجة",["p174","p24-2","p460","p459","p175","p179","p183"]],["رفع الاستمارة أو المستندات",["p185","p187"]],["تحديث الصورة الشخصية",["p251","p252","p479","p515"]],["إضافة أو تغيير الفئة",["p157","p171","p173","p725","p724","p510","p651","p760","p579","p759","p484"]],["شركة الحساب والمستحقات",["p288","p458","p289","p290"]],["الرحلات المجدولة — التفعيل والتنبيهات والتوقف",["p649","p574","p583","p575","p584","p576"]],["سرا المطار — التشغيل والخروج",["p286","p287","p285","p506"]],["مواقف بولت بالمطار",["p375","p493"]],["رحلات نقدية أو إلكترونية — التشغيل والإيقاف",["p284","p140","p141"]],["القبول التلقائي وإيقاف تلقي الطلبات",["p253","p505","p52","p512"]],["الطلبات خارج نطاق القطر",["p53","p254","p557"]],["معدل القبول ودرجة السائق",["p22","p257","p520","p524","p448","p451","p256","p756"]],["تقييم العملاء",["p516","p366","p755"]],["تغيير الوجهة أو إضافة نقطة توقف",["p518","p523","p613"]],["نقاط الكابتن وتصنيفها",["p378","p377","p379","p384","p611","p543"]],["دوري بولت",["p685","p686","p687","p688"]],["المكافآت — الاستحقاق والمتابعة",["p260","p771","p401","p402","p403","p400","p404","p426","p427"]],["دعوة صديق وكود الإحالة",["p508","p258","p292","p387","p447","p23"]],["التدريب في التطبيق",["p495","p498"]],["بلاغ الضرر بالمركبة",["p617","p469","p341","p342"]],["رسوم غسيل المركبة",["p343","p470"]],["متابعة التواصل مع الكابتن أو العميل",["p641","p502","p504","p496","p497"]],["التواصل عبر التطبيق",["p49","p265"]],["بلاغ عميل وهمي أو سوء تصرف",["p32","p255"]],["اقتراح بشأن بولت",["p69","p282"]],["رسالة بدون مشكلة",["p50","p266"]],["قنوات التواصل وبيانات الشركة",["p48","p264","p468","p612","p263"]],["التحقق من الصورة الشخصية",["p30","p160","p578","p752","p615","p758","p757"]],["رفض الطلبات — الحظر المؤقت والنهائي",["p28","p156","p27","p158"]],["حظر انخفاض التقييم أو درجة السائق",["p754","p454"]],["حظر شكاوى العملاء",["p443","p444"]],["رحلة خارج التطبيق — الحظر",["p483","p486"]],["مدة رحلة قصيرة — الحظر",["p475","p489"]],["رحلات وهمية — الحظر",["p163","p363"]],["انتهاء أو تحديث مستندات المركبة",["p120","p556","p442","p765","p146"]],["موديل المركبة — الحظر",["p151","p152","p719"]],["طلب موافقة أبشر — النتيجة",["p149","p150"]],["حظر المستندات غير المتطابقة أو المزورة",["p636","p635","p657"]],["حالة الحظر أو رفعه",["p26","p166","p167"]],["مراجعة الرصيد وتوضيح الحساب",["p36","p121","p529","p528","p531","p530"]],["التحويل الأسبوعي ومعرفة المبالغ",["p39","p122","p40","p124","p125","p457"]],["الحوالة البنكية لم تصل — المتابعة",["p41","p42","p123","p527","p660","p695","p737","p344"]],["مشكلات الحساب البنكي والتحويل",["p571","p721","p720","p722","p723"]],["رصيد أقل من الحد الأدنى للتحويل",["p126","p441","p763"]],["سداد المديونية — الطريقة وحالة السداد",["p130","p131","p630","p44","p134","p135","p132"]],["مستندات الفواتير والملخصات",["p143","p144","p697"]],["إيراد رحلة إلكترونية غير ظاهر",["p47","p137","p139"]],["حذف الحساب — الطلب والحالة والمتابعة",["p37-2","p746","p246","p247","p634","p390","p631","p485","p488","p239","p558","p452","p236","p476","p487","p748","p747","p420","p419"]],["سعر الرحلة — الاستفسار أو المراجعة",["p17","p453","p210"]],["السعر أصبح صفرًا",["p227","p356","p357","p358"]],["رسوم المطار حسب الموقع",["p68","p573","p572","p654","p655","p726","p727"]],["نسبة بولت والرسوم",["p249","p209","p567","p200","p499"]],["رفع مراجعة على الرحلة — الطلب والمتابعة",["p513","p213","p216","p462","p208","p217","p477","p699","p220"]],["رسوم الإلغاء — الطلب وشروط الحالة والنتيجة",["p34-2","p736","p231","p522","p409","p549","p632","p410","p415","p280","p232","p229","p422","p279","p700","p620","p621","p555","p652","p646","p540"]],["عدم الدفع أو الدفع بمبلغ أقل",["p35-2","p732","p733","p218","p214","p215"]],["المسار المختلف أو السعر غير المتوقع",["p18","p202","p450","p203","p713","p201","p764","p501"]],["الرحلة لم تبدأ أو لم تنتهِ بطريقة صحيحة",["p19-2","p205","p21-2","p207","p535","p536","p538","p539","p20","p283"]],["تغيير الوجهة أو نقطة التوقف",["p548","p580","p533","p712"]],["الرحلة لم تحدث — نتيجة مراجعة السعر",["p206","p471","p472","p473","p534","p569","p568"]],["الرحلات الوهمية — التعويض",["p221","p368","p367"]],["التعويض — طريقة الإضافة والمتابعة والنتيجة",["p224","p268","p269","p359","p577","p714","p715","p716","p270","p467","p772","p463","p219"]],["اختلاف مبلغ التعويض عن المتوقع",["p222","p327","p466","p751"]],["السعر صفر — نتيجة التعويض",["p273","p272","p370","p369","p274","p383"]],["السعر غير صفر — نتيجة التعويض",["p275","p276","p372","p371","p278","p277","p382"]]];
+const curatedFamilies = [["حادث سير — البلاغ والمتابعة",["s2-01","s2-02","s2-03"]],["الأسئلة الشخصية والكلام غير اللائق",["s3-04","s11-03"]],["اللمس أو محاولة الإمساك بالعميل",["s3-02","s10-09"]],["سلامة المركبة",["s5-03","s10-01"]],["اعتذار للعميل — صيغ بديلة",["s8-01","s8-06","s8-07"]],["اعتذار للكابتن — صيغ بديلة",["s9-01","s9-07","s9-08"]],["تغيير رقم الهاتف",["p78","p293"]],["التحقق من الهوية",["p79","p352"]],["حذف الحساب أو التطبيق",["p72","p297"]],["حظر كثرة إلغاء الطلبات",["p73","p298","p107"]],["حظر بسبب رحلة غير مدفوعة",["p74","p299"]],["حظر كثرة استخدام الأرقام",["p75","p300"]],["بلاغ غير محدد أو بدون رحلة",["p337","p338"]],["الأكواد والعروض والخصومات",["p80","p351","p103","p105","p610","p689"]],["الاسترداد — الطريقة والمدة والمتابعة",["p346","p316","p84","p551","p318","p514"]],["الدفع النقدي لرحلة إلكترونية",["p85","p306","p101","p324","p668","p693"]],["إلغاء رحلة مدفوعة عبر Apple Pay",["p86","p332"]],["الخصم المعلق أو غير المؤكد",["p95","p331","p87","p330","p97","p98","p336","p100","p347"]],["الخصم أكثر من مرة أو أكثر من بطاقة",["p88","p312","p99"]],["دفع مبلغ أكبر وعدم إعادة الباقي",["p425","p89","p386","p90","p385","p91","p92","p598"]],["المسار الطويل أو عدم إنهاء الرحلة — الدفع الإلكتروني",["p424-2","p93","p345","p94","p305"]],["إضافة وإزالة بطاقة الدفع",["p333","p96","p335"]],["تغيير طريقة الدفع",["p334","p350"]],["رسوم الإلغاء",["p102","p307"]],["السعر والوجهات المتعددة",["p304","p104","p391"]],["الرصيد السلبي وفشل الدفع",["p348","p349","p482"]],["رفع شكوى أو تحديد سببها",["p76","p77"]],["السلوك غير اللائق للكابتن",["p70","p599-2"]],["حجز الرحلة واختيار الفئة",["p82","p355","p690","p319"]],["الالتقاط والانتظار",["p731","p709","p321","p679","p320","p603","p604"]],["المسار أو الوجهة غير الصحيحة",["p380","p325","p597","p607","p734","p678"]],["بدء الرحلة أو إنهاؤها في غير الوقت الصحيح",["p322","p605","p670","p669","p658"]],["حالة المركبة ونظافتها",["p71","p661","p663","p594","p602"]],["التكييف داخل المركبة",["p680","p606"]],["راكب إضافي أو رحلة مع عميل آخر",["p667","p677"]],["متطلبات التسجيل",["p116","p57","p118"]],["متابعة طلب التسجيل وتفعيله",["p244","p133","p61"]],["رفض التسجيل — المركبة أو الموديل",["p58","p168","p718","p59","p172","p170"]],["حساب أو رقم أو بريد مسجل سابقًا",["p62","p63","p180","p182","p186"]],["ملكية المركبة والتفويض",["p177","p176"]],["تغيير رقم الجوال",["p33","p189","p360","p191","p242","p653","p245"]],["تغيير البريد الإلكتروني",["p197","p692"]],["تغيير المدينة",["p54","p195"]],["الاسم الظاهر للعميل وتحديثه",["p389","p388"]],["كلمة المرور أو رمز التحقق",["p55","p192","p730"]],["إضافة أو تحديث الحساب البنكي",["p51","p198","p194","p648","p745","p361","p643","p626","p768","p766","p243"]],["إضافة مركبة — الطلب والمتابعة والنتيجة",["p174","p24-2","p460","p459","p175","p179","p183"]],["رفع الاستمارة أو المستندات",["p185","p187"]],["تحديث الصورة الشخصية",["p251","p252","p479","p515"]],["إضافة أو تغيير الفئة",["p157","p171","p173","p725","p724","p510","p651","p760","p579","p759","p484"]],["شركة الحساب والمستحقات",["p288","p458","p289","p290"]],["الرحلات المجدولة — التفعيل والتنبيهات والتوقف",["p649","p574","p583","p575","p584","p576"]],["سرا المطار — التشغيل والخروج",["p286","p287","p285","p506"]],["مواقف بولت بالمطار",["p375","p493"]],["رحلات نقدية أو إلكترونية — التشغيل والإيقاف",["p284","p140","p141"]],["القبول التلقائي وإيقاف تلقي الطلبات",["p253","p505","p52","p512"]],["الطلبات خارج نطاق القطر",["p53","p254","p557"]],["معدل القبول ودرجة السائق",["p22","p257","p520","p524","p448","p451","p256","p756"]],["تقييم العملاء",["p516","p366","p755"]],["تغيير الوجهة أو إضافة نقطة توقف",["p518","p523","p613"]],["نقاط الكابتن وتصنيفها",["p378","p377","p379","p384","p611","p543"]],["دوري بولت",["p685","p686","p687","p688"]],["المكافآت — الاستحقاق والمتابعة",["p260","p771","p401","p402","p403","p400","p404","p426","p427"]],["دعوة صديق وكود الإحالة",["p508","p258","p292","p387","p447","p23"]],["التدريب في التطبيق",["p495","p498"]],["بلاغ الضرر بالمركبة",["p617","p469","p341","p342"]],["رسوم غسيل المركبة",["p343","p470"]],["متابعة التواصل مع الكابتن أو العميل",["p641","p502","p504","p496","p497"]],["التواصل عبر التطبيق",["p49","p265"]],["بلاغ عميل وهمي أو سوء تصرف",["p32","p255"]],["اقتراح بشأن بولت",["p69","p282"]],["رسالة بدون مشكلة",["p50","p266"]],["قنوات التواصل وبيانات الشركة",["p48","p264","p468","p612","p263"]],["التحقق من الصورة الشخصية",["p30","p160","p578","p752","p615","p758","p757"]],["رفض الطلبات — الحظر المؤقت والنهائي",["p28","p156","p27","p158"]],["حظر انخفاض التقييم أو درجة السائق",["p754","p454"]],["حظر شكاوى العملاء",["p443","p444"]],["رحلة خارج التطبيق — الحظر",["p483","p486"]],["مدة رحلة قصيرة — الحظر",["p475","p489"]],["رحلات وهمية — الحظر",["p163","p363"]],["انتهاء أو تحديث مستندات المركبة",["p120","p556","p442","p765","p146"]],["موديل المركبة — الحظر",["p151","p152","p719"]],["طلب موافقة أبشر — النتيجة",["p149","p150"]],["حظر المستندات غير المتطابقة أو المزورة",["p636","p635","p657"]],["حالة الحظر أو رفعه",["p26","p166","p167"]],["مراجعة الرصيد وتوضيح الحساب",["p36","p121","p529","p528","p531","p530"]],["التحويل الأسبوعي ومعرفة المبالغ",["p39","p122","p40","p124","p125","p457"]],["الحوالة البنكية لم تصل — المتابعة",["p41","p42","p123","p527","p660","p695","p737","p344"]],["مشكلات الحساب البنكي والتحويل",["p571","p721","p720","p722","p723"]],["رصيد أقل من الحد الأدنى للتحويل",["p126","p441","p763"]],["سداد المديونية — الطريقة وحالة السداد",["p130","p131","p630","p44","p134","p135","p132"]],["مستندات الفواتير والملخصات",["p143","p144","p697"]],["إيراد رحلة إلكترونية غير ظاهر",["p47","p137","p139"]],["حذف الحساب — الطلب والحالة والمتابعة",["p37-2","p746","p246","p247","p634","p390","p631","p485","p488","p239","p558","p452","p236","p476","p487","p748","p747","p420","p419"]],["سعر الرحلة — الاستفسار أو المراجعة",["p17","p453","p210"]],["السعر أصبح صفرًا",["p227","p356","p357","p358"]],["رسوم المطار حسب الموقع",["p68","p573","p572","p654","p655","p726","p727"]],["نسبة بولت والرسوم",["p249","p209","p567","p200","p499"]],["رفع مراجعة على الرحلة — الطلب والمتابعة",["p513","p213","p216","p462","p208","p217","p477","p699","p220"]],["رسوم الإلغاء — الطلب وشروط الحالة والنتيجة",["p34-2","p736","p231","p522","p409","p549","p632","p410","p415","p280","p232","p229","p422","p279","p700","p620","p621","p555","p652","p646","p540"]],["عدم الدفع أو الدفع بمبلغ أقل",["p35-2","p732","p733","p218","p214","p215"]],["المسار المختلف أو السعر غير المتوقع",["p18","p202","p450","p203","p713","p201","p764","p501"]],["الرحلة لم تبدأ أو لم تنتهِ بطريقة صحيحة",["p19-2","p205","p21-2","p207","p535","p536","p538","p539","p20","p283"]],["تغيير الوجهة أو نقطة التوقف",["p548","p580","p533","p712"]],["الرحلة لم تحدث — نتيجة مراجعة السعر",["p206","p471","p472","p473","p534","p569","p568"]],["الرحلات الوهمية — التعويض",["p221","p368","p367"]],["التعويض — طريقة الإضافة والمتابعة والنتيجة",["p224","p268","p269","p359","p577","p714","p715","p716","p270","p467","p772","p463","p219"]],["اختلاف مبلغ التعويض عن المتوقع",["p222","p327","p466","p751"]],["السعر صفر — نتيجة التعويض",["p273","p272","p370","p369","p274","p383"]],["السعر غير صفر — نتيجة التعويض",["p275","p276","p372","p371","p278","p277","p382"]]];
+// Related customer and driver views keep the original case IDs and conditions.
+const combineFamilies=(title, anchors)=>{
+  const groups=curatedFamilies.filter(([,ids])=>anchors.some(id=>ids.includes(id)));
+  if(groups.length<2)return;
+  const ids=[...new Set(groups.flatMap(g=>g[1]))];
+  for(const g of groups)curatedFamilies.splice(curatedFamilies.indexOf(g),1);
+  curatedFamilies.push([title,ids]);
+};
+combineFamilies("رسوم الإلغاء — العميل والكابتن",["p102","p34-2"]);
+combineFamilies("عدم إنهاء الرحلة أو بدء الرحلة — ظروف الدفع والتعويض",["p322","p424-2","p19-2"]);
 const relatedCases = [
   ['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164'],
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
@@ -35,6 +45,16 @@ function familyMembers(c, list = state.cases) {
   const ids=relatedCases.find(g=>g.includes(c.id)) || [c.id];
   return ids.map(id=>list.find(x=>x.id===id)).filter(x=>x && !!x.internal===!!c.internal);
 }
+function viewRoutes(c) {
+  const rows=familyMembers(c).flatMap(x=>x.replies.map(r=>({c:x,r})));
+  // Generic captain messages are referenced, never duplicated in storage/export.
+  if(c.id==="p302")for(const id of ["p710-captain","draft44-p710-captain","p645-captain","p640-captain","p644-captain"]){
+    const owner=state.cases.find(x=>x.replies.some(r=>r.id===id));
+    const r=owner?.replies.find(r=>r.id===id&&!r.fragment);
+    if(r)rows.push({c:owner,r});
+  }
+  return rows;
+}
 function groupedCases(items) {
   const seen=new Set();
   return items.filter(c=>{const key=familyKey(c);if(seen.has(key))return false;seen.add(key);return true;});
@@ -45,7 +65,7 @@ function displayCaseTitle(c) {
   const curated=curatedFamilies.find(x=>x[1].includes(c.id));
   if(curated)return curated[0];
   const members=familyMembers(c);
-  return members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title;
+  return (members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title).replace(/^\s*[0-9]+\s*[-–]\s*/,"").replace(/\s*\.\s*$/,"");
 }
 function refineCourtesy(value,kind) {
   const text=String(value||'');
@@ -402,6 +422,7 @@ if (typeof document !== 'undefined' && document.body) {
     }
     for (const c of (state.store.custom || [])) {
       if(c.parentId)continue;
+      if(c.id.startsWith("draftcase-"))c.replies=c.replies.map(r=>({...r,prov:"draft",draft:true,orig:"",review:!state.store.overrides[c.id+"|"+r.id]?.draftApproved}));
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
     }
@@ -483,6 +504,7 @@ if (typeof document !== 'undefined' && document.body) {
         const qnote=overrideFor(c,r)?.note||"";
         if(qnote.startsWith("QA_FRAGMENT:")){r.fragment=true;r.review=true;}
         if(qnote.startsWith("QA_NEUTRAL_DRAFT:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en){r.prov="draft";r.review=false;r.missing=false;r.enNew=false;}
+        if(r.id==="p302-rider-s8"&&qnote.startsWith("QA_SPLIT:")){r.review=false;r.enNew=false;}
         if(qnote.startsWith("QA_DRAFT_EDITED:")){r.prov="draft";r.review=true;}
         if(qnote.startsWith("QA_SOURCE_CONFIRMED:")&&r.orig&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en){r.prov="src";r.sourceVerified=true;r.review=false;r.missing=false;}
         if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
@@ -597,7 +619,7 @@ if (typeof document !== 'undefined' && document.body) {
       const n = cases.filter((c) => c.section === s.id).length;
       if (n) secs.push({ ...s, count: n });
     }
-    const customN = cases.filter((c) => c.custom).length;
+    const customN = cases.filter((c) => c.custom && c.section==="custom").length;
     if (customN) secs.push({ id: "custom", name: "تمبلتاتي", desc: "التمبلتات اللي أضفتها بنفسك", order: 40, hub: "hub-customers", count: customN });
     const hidden = lay.hidden || [], names = lay.names || {};
     secs = secs.filter((s) => !hidden.includes(s.id)).map((s) => ({ ...s, name: names[s.id] || s.name }));
@@ -657,6 +679,7 @@ if (typeof document !== 'undefined' && document.body) {
       const el = $("#view-" + id);
       if (el) el.hidden = id !== name;
     }
+    if(name==="home")reviewDesk();
     renderWorkspaceNav();
     window.scrollTo({ top: 0 });
   }
@@ -796,8 +819,10 @@ if (typeof document !== 'undefined' && document.body) {
     launch.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!panel.childNodes.length)draw()};
   }
 
+  function getUsage(){try{return JSON.parse(localStorage.getItem("bt-usage-v1")||"{}")||{}}catch{return {}}}
+  function setUsage(v){try{localStorage.setItem("bt-usage-v1",JSON.stringify(v))}catch{}}
   function reviewDesk() {
-    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة الأرقام مع الأصل"].map(k=>[k,[]]));
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة الأرقام مع الأصل","طرف واحد فقط","المفضلة","الأكثر استخدامًا"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
     for (const c of state.cases) {
@@ -809,12 +834,20 @@ if (typeof document !== 'undefined' && document.body) {
         count++;
         const ov=overrideFor(c,r);
         if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
-        if (r.review || r.enNew || r.prov==="edit" || (ov?.body&&!/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT):/.test(ov.note||"")&&!ov.draftApproved)) groups.get("محتاج مراجعة").push({c,r});
+        if (r.review || r.enNew || r.prov==="edit" || (ov?.body&&!/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT):/.test(ov.note||"")&&!ov.draftApproved)) groups.get("محتاج مراجعة").push({c,r});
         if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
         if(r.auditNumbers||r.auditGenderNumbers)groups.get("اختلاف الأرقام بين اللغات").push({c,r});
         if(r.auditSourceNumbers)groups.get("مراجعة الأرقام مع الأصل").push({c,r});
       }
     }
+    const usage=getUsage();
+    for(const c of groupedCases(state.cases.filter(x=>!x.internal))){
+      const kinds=new Set(viewRoutes(c).filter(x=>!x.r.fragment&&!x.r.missing).map(x=>x.r.kind));
+      if(kinds.has("rider")!==kinds.has("captain"))groups.get("طرف واحد فقط").push({c});
+      if(usage[familyKey(c)]?.fav)groups.get("المفضلة").push({c});
+      if(usage[familyKey(c)]?.copies>0)groups.get("الأكثر استخدامًا").push({c});
+    }
+    groups.get("الأكثر استخدامًا").sort((a,b)=>(usage[familyKey(b.c)]?.copies||0)-(usage[familyKey(a.c)]?.copies||0));
     $("#desk-total").textContent = fmtNum(count)+" رد · الفئات ممكن تتداخل";
     translationDesk(groups.get("ناقص إنجليزي"));
     const checks=$("#checks"), list=$("#check-list");
@@ -980,7 +1013,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   function rowEl(c, withSection) {
     const members=familyMembers(c);
-    const linked=members.flatMap(x=>x.replies).filter(r=>!r.fragment);
+    const linked=viewRoutes(c).map(x=>x.r).filter(r=>!r.fragment);
     const kinds = [...new Set(linked.map((r) => r.kind))];
     const stages = [...new Set(linked.filter(r=>r.kind==="captain").map(r=>r.stage||r.title).filter(Boolean))];
     const review = linked.some((r) => r.review);
@@ -1550,19 +1583,22 @@ if (typeof document !== 'undefined' && document.body) {
     if(!list || !state.kase || state.editing)return;
     renderRoute();
     const family=familyMembers(state.kase);
-    const base=family.flatMap(c=>c.replies.map(r=>({c,r})));
+    const base=viewRoutes(state.kase);
     const isLost=LOST_IDS.has(state.kase.id);
     const isFamily=family.length>1;
-    if(isLost)base.sort((a,b)=>{const rank=r=>LOST_ORDER.includes(r.id)?LOST_ORDER.indexOf(r.id):999;return rank(a.r)-rank(b.r)});
+    if(isLost){const order=state.kase.id==="p302"?["p302-rider","p302-rider-s2","p710-captain","draft44-p710-captain","p645-captain","p640-captain","p302-rider-s3","p302-rider-s4","p644-captain","p302-rider-s5","p302-rider-s6","p302-rider-s7","p302-rider-s8","p302-rider-deadline"]:LOST_ORDER; base.sort((a,b)=>{const rank=r=>order.includes(r.id)?order.indexOf(r.id):999;return rank(a.r)-rank(b.r)});}
     const key=familyKey(state.kase),routes=ranked(base,state.store.layout?.replyOrder?.[key],x=>x.r.id);
     const active=routes.filter(x=>!x.r.fragment);
     list.replaceChildren();
     const bar=document.createElement("div");bar.className="order-toolbar";
     const summary=document.createElement("span");summary.textContent=isLost||isFamily?"اختر الرد المطابق لمرحلة الحالة أو نتيجتها. الردود بدائل، وليست إجراءات إلزامية متتابعة.":"ترتيب الردود حسب طريقة عملك.";bar.append(summary);
     if(state.role==="owner")bar.append(arrangeButton("ترتيب الردود",arrangingReplies,()=>{arrangingReplies=!arrangingReplies;renderReply()}));
+    const favorite=document.createElement("button");favorite.className="btn btn-quiet btn-sm";
+    const favKey=familyKey(state.kase),favState=getUsage();favorite.textContent=favState[favKey]?.fav?"إزالة من المفضلة":"إضافة للمفضلة";
+    favorite.onclick=()=>{const u=getUsage();u[favKey]={...u[favKey],fav:!u[favKey]?.fav};setUsage(u);renderReply()};bar.append(favorite);
     list.append(bar);
     if(state.kase.id==="p302"){
-      const link=document.createElement("button");link.className="btn btn-quiet btn-sm";link.textContent="ردود الكابتن المشتركة للبحث والموافقة والنتائج";link.onclick=()=>openCase("lost-general");list.append(link);
+      const hint=document.createElement("p");hint.className="route-empty";hint.textContent="ردود الكابتن المشتركة مرتبطة من حالة الغرض المفقود؛ أي تعديل ينعكس في الحالتين.";list.append(hint);
     }
     if(arrangingReplies||isLost||isFamily||state.store.layout?.replyOrder?.[key]){
       // Workflow mode: one timeline across recipients, with per-recipient inputs shared.
@@ -1842,7 +1878,7 @@ if (typeof document !== 'undefined' && document.body) {
         const en = $("#ed-en").value.trim();
         const prior=state.store.overrides[`${c.id}|${r.id}`]||{};
         const changed=body!==String(prior.body??r.body??"").trim()||en!==String(prior.en??r.en??"").trim();
-        const note=changed&&/^QA_NEUTRAL_DRAFT:/.test(prior.note||"")?"QA_DRAFT_EDITED: صياغة إضافية معدلة تحتاج مراجعة":changed&&/^(QA_FIXED|QA_APPROVED):/.test(prior.note||"")?"QA_EDITED: تعديل جديد بعد المراجعة":prior.note;
+        const note=changed&&/^QA_NEUTRAL_DRAFT:/.test(prior.note||"")?"QA_DRAFT_EDITED: صياغة إضافية معدلة تحتاج مراجعة":changed&&/^(QA_FIXED|QA_APPROVED|QA_SPLIT):/.test(prior.note||"")?"QA_EDITED: تعديل جديد بعد المراجعة":prior.note;
         state.store.overrides[`${c.id}|${r.id}`] = { ...prior, note, draftApproved:changed?false:prior.draftApproved, body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
         if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; } else { delete state.store.overrides[`${c.id}|${r.id}`].en; }
         await persist();
@@ -1976,6 +2012,7 @@ if (typeof document !== 'undefined' && document.body) {
     btn.classList.add("copied");
     clearTimeout(btn._t);
     btn._t = setTimeout(() => { label.textContent = old; btn.classList.remove("copied"); }, 2000);
+    const usage=getUsage(),key=familyKey(state.kase||c);usage[key]={...usage[key],copies:(Number(usage[key]?.copies)||0)+1};setUsage(usage);
     toast("تم نسخ الرد");
   }
 
@@ -1995,7 +2032,7 @@ if (typeof document !== 'undefined' && document.body) {
     const before=structuredClone(state.store);
     try {
       const data = JSON.parse(await file.text());
-      if(Array.isArray(data.translations)||Array.isArray(data.supplements)||Array.isArray(data.repairs)||Array.isArray(data.sourceReview)){
+      if(Array.isArray(data.translations)||Array.isArray(data.supplements)||Array.isArray(data.repairs)||Array.isArray(data.sourceReview)||Array.isArray(data.newDraftCases)||Array.isArray(data.splitPhone)){
         const fresh=await api("/api/store");
         if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
         let applied=0,skipped=0,added=0;
@@ -2073,6 +2110,24 @@ if (typeof document !== 'undefined' && document.body) {
           }
         }
         const ids=new Set((state.store.custom||[]).map(c=>c.id));
+        if(state.role==="owner")for(const v of data.splitPhone||[]){
+          const c=state.cases.find(x=>x.id==="p302"),r=c?.replies.find(x=>x.id==="p302-rider-s8"),key="p302|p302-rider-s8",old=state.store.overrides[key];
+          const extra=v.extra;
+          if(!r||!old||ids.has("split-p302-deadline")||old.at!==v.expectedAt||old.body!==v.expectedBody||old.en!==v.expectedEn||
+            !v.body?.trim()||!v.en?.trim()||!extra?.body?.trim()||!extra?.en?.trim()||!extra?.orig?.trim()||
+            protectedValues(v.body)!==protectedValues(v.en)||protectedValues(extra.body)!==protectedValues(extra.en)||
+            !/^http:\/\/wiki\.boltksa\.team\//.test(extra.sourceRef||"")){skipped++;continue;}
+          state.store.overrides[key]={...old,body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_SPLIT: تم فصل رد الموافقة عن انتهاء مدة البلاغ وفق المصدر",at:new Date().toISOString(),by:"owner"};
+          state.store.custom.push({id:"split-p302-deadline",parentId:c.id,title:c.title,section:c.section,sectionName:c.sectionName,replies:[{...extra,id:"p302-rider-deadline",kind:"rider",prov:"src",sourceVerified:true,review:true}]});
+          ids.add("split-p302-deadline");applied++;repaired++;sourceAdded++;
+        }
+        if(state.role==="owner")for(const v of data.newDraftCases||[]){
+          if(!/^draftcase-[a-z0-9-]{1,30}$/.test(v.id)||ids.has(v.id)||!v.title?.trim()||!state.sections.some(x=>x.id===v.section)||!Array.isArray(v.replies))continue;
+          const replies=v.replies.filter(r=>["rider","captain"].includes(r.kind)&&r.body?.trim()&&r.en?.trim()&&protectedValues(r.body)===protectedValues(r.en)).map(r=>({...r,prov:"draft",review:true,orig:""}));
+          if(replies.length!==v.replies.length||!replies.length)continue;
+          state.store.custom.push({id:v.id,title:v.title,section:v.section,replies});ids.add(v.id);added+=replies.length;
+          if(v.reviewedNeutral===true)for(const r of replies)state.store.overrides[v.id+"|"+r.id]={body:r.body,en:r.en,note:"QA_NEUTRAL_DRAFT: استفسار أو تعاطف دون إجراء غير موثق",draftApproved:true,by:"owner",at:new Date().toISOString()};
+        }
         if(Array.isArray(data.verifiedSupplements)&&state.role==="owner"){
           for(const v of data.verifiedSupplements){
             const c=state.cases.find(x=>x.id===v.parentId);
@@ -2088,6 +2143,7 @@ if (typeof document !== 'undefined' && document.body) {
           const replies=v.replies.filter(r=>["rider","captain"].includes(r.kind)&&r.body?.trim()&&r.en?.trim()&&protectedValues(r.body)===protectedValues(r.en)).map(r=>({...r,prov:"draft",review:true,orig:""}));
           if(!replies.length)continue;
           state.store.custom.push({id:v.id,parentId:c.id,title:c.title,section:c.section,sectionName:c.sectionName,replies});ids.add(v.id);added+=replies.length;
+          if(state.role==="owner"&&v.reviewedNeutral===true)for(const r of replies)state.store.overrides[c.id+"|"+r.id]={body:r.body,en:r.en,note:"QA_NEUTRAL_DRAFT: استفسار أو تعاطف دون إجراء غير موثق",draftApproved:true,by:"owner",at:new Date().toISOString()};
         }
         if(!applied&&!added&&!archived&&!moved&&!sourceAdded){toast("لا توجد إضافات جديدة مطابقة للمصدر");return}
         await persist();buildIndex();renderCards();showView("home");
