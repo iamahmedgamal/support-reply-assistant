@@ -52,7 +52,8 @@ function refineCourtesy(value,kind) {
   const pieces=text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g);
   return pieces.map((part,i)=>{
     if(i%2)return part;
-    let s=part.replace(/\brecieved\b/g,"received").replace(/\binconvience\b/g,"inconvenience")
+    let s=part.replace(/شكرًا لتواصلك معنا[.،]?\s+سعداء بتواصلك مع فريق بولت[.،]?/g,"شكرًا لتواصلك معنا.")
+      .replace(/\brecieved\b/g,"received").replace(/\binconvience\b/g,"inconvenience")
       .replace(/(^|\s)الازعاج(?=\s|[.،]|$)/g,"$1الإزعاج")
       .replace(/(^|\s)الاجراء(?=\s|[.،]|$)/g,"$1الإجراء")
       .replace(/دائمآ/g,"دائمًا").replace(/دائما علي علم/g,"دائمًا على علم")
@@ -147,8 +148,10 @@ function refineCourtesy(value,kind) {
     "اتبع": "اتبعي", "احجز": "احجزي", "قم": "قومي", "أعد": "أعيدي",
   };
   const FEM_RE = new RegExp("(^|[\\s،.,!؟:؛()\"'])(" + Object.keys(FEM).sort((a, b) => b.length - a.length).join("|") + ")(?=$|[\\s،,.!؟:؛()\"'])", "g");
-  const applyGender = (text, g) => g !== "f" ? text : text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g)
-    .map((part,i)=>i%2?part:part.replace(FEM_RE,(m,pre,w)=>pre+(FEM[w]||w))).join("");
+  const MASC = {"تفضلين":"تفضل","ترغبين":"ترغب","تريدين":"تريد","تختارين":"تختار","تستطيعين":"تستطيع","تحتاجين":"تحتاج"};
+  const MASC_QUESTION = /((?:هل|إذا كنتِ|إن كنتِ)\s+)(تفضلين|ترغبين|تريدين|تختارين|تستطيعين|تحتاجين)(?=$|[\s،,.!؟:؛])/g;
+  const applyGender = (text, g) => String(text||"").split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g)
+    .map((part,i)=>i%2?part:g==="f"?part.replace(FEM_RE,(m,pre,w)=>pre+(FEM[w]||w)):part.replace(MASC_QUESTION,(m,pre,w)=>pre.replace("كنتِ","كنت")+MASC[w])).join("");
 
   const state = {
     lang: localStorage.getItem("bt-language")==="en"?"en":"ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
@@ -976,14 +979,15 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function rowEl(c, withSection) {
-    const linked=familyMembers(c).flatMap(x=>x.replies);
+    const members=familyMembers(c);
+    const linked=members.flatMap(x=>x.replies).filter(r=>!r.fragment);
     const kinds = [...new Set(linked.map((r) => r.kind))];
     const stages = [...new Set(linked.filter(r=>r.kind==="captain").map(r=>r.stage||r.title).filter(Boolean))];
     const review = linked.some((r) => r.review);
     const b = document.createElement("button");
     b.type = "button";
     b.className = "row";
-    b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(displayCaseTitle(c))}${c.caseLabel ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
+    b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(displayCaseTitle(c))}${members.length===1 && c.caseLabel && c.caseLabel.length<120 && !/^عودة\s*[-–]\s*القائمة الرئيسية$/.test(c.caseLabel.trim()) ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
       <span class="r-badges">${kinds.map((k) => `<span class="kbadge k-${k}">${esc((KINDS.find((x) => x.id === k) || {}).label || k)}</span>`).join("")}
       ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} حالات / صيغ</span>` : ""}
       ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">محتاج مراجعة</span>` : ""}</span>
@@ -1106,8 +1110,8 @@ if (typeof document !== 'undefined' && document.body) {
       : ((state.sections.find((s) => s.id === c.section) || {}).name || "القسم");
     $("#t-title").textContent = c.title;
     $("#t-cat").textContent = (state.sections.find((s) => s.id === c.section) || {}).name || "";
-    $("#t-case").hidden = !c.caseLabel;
-    if (c.caseLabel) $("#t-case").textContent = "· " + c.caseLabel;
+    $("#t-case").hidden = !c.caseLabel||familyMembers(c).length>1||c.caseLabel.length>=120;
+    if (!$("#t-case").hidden) $("#t-case").textContent = "· " + c.caseLabel;
     $("#new-badge").hidden = !c.replies.some((r) => r.review);
     $("#internal-badge").hidden = !c.internal;
     const proc = caseProcedure(c);
@@ -1281,7 +1285,7 @@ if (typeof document !== 'undefined' && document.body) {
       const cc = r.comp[state.comp];
       body = state.gender === "f" ? (cc.f || cc.m) : cc.m;
     } else body = state.gender === "f" ? (r.f && r.f!==r.body ? r.f : applyGender(r.body||"","f")) : r.body;
-    return fillName(body || "", name);
+    return fillName(state.gender==="m"?applyGender(body || "","m"):(body||""), name);
   }
 
 
@@ -2177,6 +2181,7 @@ if (typeof document !== 'undefined' && document.body) {
     const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
     if (isF && !hasF) out = applyGender(out || "", "f");
+    if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
     return withAgent(normName(out || "")).trim();
   }
