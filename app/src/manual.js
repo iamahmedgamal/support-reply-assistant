@@ -96,9 +96,9 @@ function countEnglishMissing(cases, language) {
   if (language !== 'en') return 0;
   let missing = 0;
   for (const caseItem of cases) {
-    const picked = replyFor(caseItem, '');
-    if (!picked) continue;
-    if (!hasEnglish(picked.reply)) missing += 1;
+    const eligible = caseItem.replies.filter(r => !r.compensationLabel && !r.review);
+    if (!eligible.length) continue;
+    if (!eligible.some(r => hasEnglish(r) && !r.english?.review && !r.ready?.en_review)) missing += 1;
   }
   return missing;
 }
