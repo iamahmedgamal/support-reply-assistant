@@ -10,7 +10,7 @@
 const LOST_IDS = new Set(['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164','p302']);
 const LOST_LABELS = {
   'lost-general-rider':'استقبال البلاغ', 'p65-rider':'استقبال البلاغ — رد الويكي', 'lost-general-captain':'استفسار الكابتن والبحث',
-  'p710-captain':'استفسار الكابتن والبحث — رد الويكي', 'lost-found-rider':'تم العثور على الغرض — إبلاغ العميل',
+  'p710-captain':'استفسار الكابتن والبحث — رد الويكي', 'p65-captain':'رد استقبال البلاغ — راجع الطرف الأصلي', 'lost-found-rider':'تم العثور على الغرض — إبلاغ العميل',
   'lost-found-captain':'موافقة الكابتن على مشاركة الرقم', 'p645-captain':'موافقة الكابتن بعد العثور', 'p640-captain':'موافقة الكابتن على مشاركة الرقم',
   'p642-captain':'موافقة العميل على مشاركة الرقم — راجع الطرف الأصلي',
   'lost-notfound-rider':'لم يتم العثور — إبلاغ العميل', 'lost-notfound-captain':'شكر الكابتن بعد البحث', 'p644-captain':'لم يتم العثور — شكر الكابتن',
@@ -545,9 +545,13 @@ if (typeof document !== 'undefined' && document.body) {
     const duplicateA=cases.find(c=>c.id==="p435"), duplicateB=cases.find(c=>c.id==="p164");
     if(duplicateA&&duplicateB){
       const a=duplicateA.replies[0],b=duplicateB.replies[0];
-      if(a&&b&&!overrideFor(duplicateA,a)&&!overrideFor(duplicateB,b)&&
-        ["orig","body","f","en","enf","kind","review","missing"].every(k=>String(a[k]??"")===String(b[k]??""))&&
-        JSON.stringify(a.fields||[])===JSON.stringify(b.fields||[]))b.fragment=true;
+      if(a&&b){
+        const aEdit=overrideFor(duplicateA,a),bEdit=overrideFor(duplicateB,b);
+        const effective=(r,ov)=>[r.orig,ov?.body??r.body,ov?.body?applyGender(ov.body,"f"):r.f,
+          ov?.en??r.en,ov?.en??r.enf,r.kind,r.review,r.missing,r.enNew,r.qualityHold,ov?.note||"",
+          JSON.stringify(r.fields||[])].map(v=>String(v??"").replace(/\s+/g," ").trim());
+        if(JSON.stringify(effective(a,aEdit))===JSON.stringify(effective(b,bEdit)))b.fragment=true;
+      }
     }
     const badParty=cases.find(c=>c.id==="p642")?.replies.find(r=>r.id==="p642-captain");
     if(badParty){badParty.review=true;badParty.roleMismatch=true;}
