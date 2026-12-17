@@ -2187,7 +2187,7 @@ if (typeof document !== 'undefined' && document.body) {
       const link = p && p.link ? String(p.link) : null;
       cases.push({
         id: c.id,
-        title: c.title || "",
+        title: LOST_IDS.has(c.id) && (c.id==="p302" || c.id==="lost-general") ? displayCaseTitle(c) : c.title || "",
         section: c.section,
         hub: secHub[c.section],
         order: Number(c.order) || 0,
@@ -2349,7 +2349,9 @@ if (typeof document !== 'undefined' && document.body) {
         const old=await api("/api/library.json");
         const ids=lib=>new Set(lib.cases.flatMap(c=>c.replies.map(r=>r.id)));
         const previous=ids(old),next=ids(data);
-        if(!next.size || [...previous].some(id=>!next.has(id))){
+        // A deliberately archived, source-equivalent duplicate is the only allowed disappearance.
+        const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>r.id==="p164-captain"&&r.fragment).map(r=>r.id));
+        if(!next.size || [...previous].some(id=>!next.has(id)&&!allowedArchive.has(id))){
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
         const payload=JSON.stringify(data);
