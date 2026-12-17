@@ -2023,8 +2023,13 @@ if (typeof document !== 'undefined' && document.body) {
               state.store.layout=state.store.layout||{};state.store.layout.moves=state.store.layout.moves||{};state.store.layout.moves[c.id]=v.moveTo;moved++;continue;
             }
             const r=c.replies.find(x=>x.id===v.replyId),key=r?c.id+"|"+r.id:"",old=state.store.overrides[key];
-            if(!r||r.fragment||String(r.orig||"").trim()!==String(v.expectedOriginal||"").trim())continue;
-            if(v.confirmSource===true && r.prov==="ours" && !old?.body && !old?.en && String(r.body||"").trim()===String(v.expectedBody||"").trim() && v.body?.trim() && v.en?.trim() && protectedValues(v.body)===protectedValues(v.en)){
+            if(!r||r.fragment)continue;
+            if(v.archive===true && v.caseId==="p301" && v.replyId==="p301-rider" && r.missing && !String(old?.body??r.body??"").trim() && !old?.en && c.replies.filter(x=>x!==r&&!x.missing&&String(overrideFor(c,x)?.body||x.body||"").trim()).length>=2){
+              state.store.overrides[key]={body:"",note:"QA_FRAGMENT: صفحة متعددة الفروع؛ العنوان الفارغ ليس ردًا",at:new Date().toISOString(),by:"owner"};archived++;continue;
+            }
+            const sourceNorm=x=>String(x||"").normalize("NFKC").replace(/[\s\p{P}\p{M}]+/gu,"");
+            if(sourceNorm(r.orig)!==sourceNorm(v.expectedOriginal))continue;
+            if(v.confirmSource===true && r.prov==="ours" && String(old?.body??r.body??"").trim()===String(v.expectedActiveBody??v.expectedBody??"").trim() && String(old?.en||"").trim()===String(v.expectedOverrideEn||"").trim() && v.body?.trim() && v.en?.trim() && protectedValues(v.body)===protectedValues(v.en)){
               state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_SOURCE_CONFIRMED: النص من ملف ردود السلامة المرفق؛ صياغة مطابقة",at:new Date().toISOString(),by:"owner"};
               applied++;repaired++;continue;
             }
