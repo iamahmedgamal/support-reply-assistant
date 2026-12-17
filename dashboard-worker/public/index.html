@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="fonts.css?v=1">
-<link rel="stylesheet" href="app.css?v=3.0.46">
+<link rel="stylesheet" href="app.css?v=3.0.47">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d17e'/%3E%3Cpath d='M18 5 9 18h5l-2 9 10-13h-5l1-9z' fill='%23052a18'/%3E%3C/svg%3E">
 <script>(function(){try{var f=JSON.parse(localStorage.getItem("bt-fonts")||"{}");var r=document.documentElement.style;if(f.ar)r.setProperty("--bt-ar",f.ar);if(f.en)r.setProperty("--bt-en",f.en);if(f.size)r.setProperty("--bt-size",f.size+"px");if(f.lh)r.setProperty("--bt-lh",f.lh);}catch(e){}})();</script>
 <style>
@@ -72,6 +72,7 @@
         <p>اختر القسم أو ابحث عن الحالة للوصول مباشرة إلى الردود.</p>
       </div>
       <div class="cards" id="cards"></div>
+      <section id="quick-access" class="quick-access" aria-label="الوصول السريع" hidden></section>
       <section class="desk" aria-label="مراجعة المكتبة">
         <div class="desk-top"><h2>مراجعة الردود</h2><small id="desk-total"></small></div>
         <div id="checks"></div>
@@ -96,6 +97,7 @@
           <select id="filter-hub" aria-label="القسم"></select>
           <select id="filter-kind" aria-label="المستلم"><option value="">كل المستلمين</option><option value="rider">راكب</option><option value="captain">كابتن</option></select>
           <label><input type="checkbox" id="filter-en"> له نص إنجليزي</label>
+          <select id="filter-status" aria-label="حالة الرد"><option value="">جميع الردود</option><option value="ready">جاهز للنسخ</option><option value="review">غير جاهز / للمراجعة</option></select>
         </div>
       </div>
       <div class="list" id="search-list"></div>
@@ -355,7 +357,7 @@
 <script src="data/cases.js"></script>
 <script src="data/templates.js"></script>
 <script src="data/safety.js"></script>
-<script src="app.js?v=3.0.46"></script>
+<script src="app.js?v=3.0.47"></script>
 </body>
 </html>
 

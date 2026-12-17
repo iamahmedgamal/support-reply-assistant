@@ -391,20 +391,27 @@ function runMatch(text, list, index, limit = 3, boost = null) {
 // Generic follow-ups are not issue evidence. Recover the earlier complaint from visible customer turns.
 function isFollowup(text){
   const n=normalizeText(text);
-  return !n || /^(?:ما زلت|مازلت|لا زلت|لسه|لازال|لا زال|still|i still|any update|hello|hi|اهلا|مرحبا|شكرا|thanks|نعم|لا|yes|no|تمام|اوكي)(?: |$)/i.test(n)&&tokenize(n).length<=7 ||
-    /^(?:احتاج|اريد|ابغى|ابي|i need|i want) (?:الي )?(?:مساعده|مساعدتك|help|support)(?: |$)/i.test(n);
+  // Only self-contained acknowledgements and generic requests are follow-ups.
+  // Negations or "still" followed by specific complaint details remain new evidence.
+  return !n || /^(?:(?:ما زلت|مازلت|لا زلت|لسه|لازال|لا زال) (?:احتاج|بحتاج|اريد|ابغى|محتاج|محتاجه) (?:الي )?(?:مساعده|للمساعده|مساعدتك|رد|حل)|(?:احتاج|اريد|ابغى|ابي) (?:الي )?(?:مساعده|للمساعده|مساعدتك)|(?:i )?(?:still )?(?:need|want) (?:your )?(?:help|support)|any update|still waiting|i am waiting|انا منتظر|انتظر الرد|ارجو الرد|ارجو المساعده|hello|hi|اهلا|مرحبا|شكرا|thanks|thank you|نعم|لا|yes|no|تمام|اوكي)(?: (?:please|لو سمحت|من فضلك|شكرا))?$/i.test(n);
 }
 function complaintQuery(text,lines){
   const current=String(text||'').trim();
+  const rows=(lines||[]).filter(l=>l && ['customer','team'].includes(l.role));
+  const lastTeam=rows.findLastIndex(l=>l.role==='team');
+  const run=rows.slice(lastTeam+1).filter(l=>l.role==='customer'&&!isFollowup(l.text)).map(l=>String(l.text).trim()).filter(Boolean);
+  // Use the active unanswered turn, not unrelated earlier resolved complaints.
+  if(run.length)return run.slice(-8).join(' ');
   if(!isFollowup(current))return current;
-  const previous=(lines||[]).filter(l=>l.role==='customer'&&!isFollowup(l.text)).map(l=>l.text).slice(-3);
-  return previous.join(' ').trim();
+  // A generic follow-up can refer back to the nearest previous substantive customer turn.
+  const previous=rows.slice(0,lastTeam<0?rows.length:lastTeam).filter(l=>l.role==='customer'&&!isFollowup(l.text)).at(-1);
+  return String(previous?.text||'').trim();
 }
 function rankEvidence(byChat,byIssue){
   const issueIds=new Set((byIssue||[]).map(c=>c.id));
   // The tag never introduces a candidate unsupported by the complaint.
   const list=(byChat||[]).map(c=>({...c,reason:issueIds.has(c.id)?'محتوى المحادثة يؤيد التصنيف الظاهر':'مطابقة محتوى المحادثة',tagAgrees:issueIds.has(c.id)}));
-  const strongest=list[0]?.percent||0;
+  const strongest=Math.max(0,...list.map(c=>Number(c.percent)||0));
   return list.sort((a,b)=>(b.percent+(b.tagAgrees?3:0))-(a.percent+(a.tagAgrees?3:0)))
     .filter(c=>c.percent>=Math.max(35,strongest-20)).slice(0,3);
 }

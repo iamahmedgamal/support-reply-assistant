@@ -177,7 +177,7 @@ function renderCards() {
         b.style.cssText='white-space:normal;height:auto;text-align:start';
         b.onclick=event=>{
           event.stopPropagation();clearDraft();state.selected=index;
-          Object.assign(card,option.card,{choices:card.choices,stageSelected:true,selVariant:null,_origM:undefined,_origF:undefined});
+          Object.assign(card,option.card,{choices:card.choices,reason:card.reason,stageSelected:true,selVariant:null,_origM:undefined,_origF:undefined});
           renderCards();
         };
         buttons.append(b);
@@ -258,6 +258,11 @@ function renderCards() {
       el.appendChild(original);
     }
 
+    if (card.prov === 'draft') {
+      const provenance=document.createElement('div');provenance.className='reason';
+      provenance.textContent='صياغة إضافية · ليست نص المصدر';
+      el.appendChild(provenance);
+    }
     if (card.reason) {
       const reason = document.createElement('div');
       reason.className = 'reason';

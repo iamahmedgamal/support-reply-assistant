@@ -25,6 +25,12 @@ function englishOf(reply) {
   };
 }
 
+function replyEligible(reply, language) {
+  if (!reply || reply.review || reply.missing || reply.prov === "ours" || reply.compensationLabel || !["rider","captain"].includes(reply.kind)) return false;
+  if (language === "en") return hasEnglish(reply) && !reply.english?.review && !reply.ready?.en_review;
+  return Boolean(String(reply.ready?.m || reply.ready?.f || "").trim());
+}
+
 function hasEnglish(reply) {
   const en = englishOf(reply);
   return Boolean(en.m || en.f);
@@ -41,7 +47,7 @@ function makeCard(caseItem, reply, options) {
   const ready = reply.ready || {};
   const en = englishOf(reply);
   const english = Boolean(en.m || en.f);
-  if (language === 'en' && !english) return null;
+  if (!replyEligible(reply, language)) return null;
 
   const wanted = gender === 'female' ? 'f' : 'm';
   const other = wanted === 'f' ? 'm' : 'f';
@@ -54,6 +60,7 @@ function makeCard(caseItem, reply, options) {
     choices,
     id: caseItem.id,
     replyId: reply.id,
+    prov: reply.prov || '',
     title: caseItem.title || reply.title || '',
     caseTitle: caseItem.title || '',
     replyTitle: reply.title || '',
@@ -82,11 +89,11 @@ function stageChoices(item,options) {
   if(all.length<2)return [];
   return all.map(r=>{
     const card=makeCard(item,r,{...options,single:true});
-    return {label:[r.sourceCaseTitle && r.sourceCaseTitle!==item.title?r.sourceCaseTitle:"",r.title||r.stage||r.id].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(" · "),card:!r.review && !(options.language==="en" && r.english?.review) ? card : null};
+    return {label:[r.sourceCaseTitle && r.sourceCaseTitle!==item.title?r.sourceCaseTitle:"",r.title||r.stage||r.id].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(" · "),card:replyEligible(r,options.language) ? card : null};
   });
 }
 function replyFor(caseItem, gender, language) {
-  const replies=caseItem.replies.filter(r=>!r.compensationLabel && !r.review && (language!=="en" || (hasEnglish(r)&&!r.english?.review)));
+  const replies=caseItem.replies.filter(r=>replyEligible(r,language));
   const picked = pickReply({...caseItem,replies}, { gender });
   if (!picked) return null;
   return { reply: picked.reply, label: picked.label };
@@ -96,9 +103,9 @@ function countEnglishMissing(cases, language) {
   if (language !== 'en') return 0;
   let missing = 0;
   for (const caseItem of cases) {
-    const eligible = caseItem.replies.filter(r => !r.compensationLabel && !r.review);
+    const eligible = caseItem.replies.filter(r => replyEligible(r,"ar"));
     if (!eligible.length) continue;
-    if (!eligible.some(r => hasEnglish(r) && !r.english?.review && !r.ready?.en_review)) missing += 1;
+    if (!eligible.some(r => replyEligible(r,"en"))) missing += 1;
   }
   return missing;
 }
@@ -158,4 +165,4 @@ function browse(library, options) {
   return { cards, englishMissing: countEnglishMissing(cases, language), total: cases.length };
 }
 
-module.exports = { stageChoices, search, browse, englishOf, hasEnglish };
+module.exports = { stageChoices, search, browse, englishOf, hasEnglish, replyEligible };

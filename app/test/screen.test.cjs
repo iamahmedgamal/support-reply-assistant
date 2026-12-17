@@ -163,3 +163,27 @@ test('visible issue tags are optional cues, including poor route',()=>{
   assert.equal(issueFromHeader('Select Issues'),null);
   assert.equal(issueFromHeader('Select Issues My driver took a poor route').label,'My driver took a poor route');
 });
+
+test('new complaint is not treated as a generic follow-up and previous resolved issues stay separate',()=>{
+ const {isFollowup,complaintQuery,rankEvidence}=require('../src/matcher');
+ assert.equal(isFollowup('لا السائق لم ينهي الرحلة'),false);
+ assert.equal(isFollowup('still my driver took a poor route'),false);
+ assert.equal(isFollowup('مازلت احتاج للمساعدة'),true);
+ const lines=[{role:'customer',text:'Old topic'},{role:'team',text:'Resolved'},{role:'customer',text:'New issue'},{role:'customer',text:'شكرا'}];
+ assert.equal(complaintQuery('New issue شكرا',lines),'New issue');
+ assert.equal(complaintQuery('شكرا',[{role:'customer',text:'Earlier issue'},{role:'team',text:'Reply'},{role:'customer',text:'شكرا'}]),'Earlier issue');
+ assert.deepEqual(rankEvidence([{id:'low',percent:40},{id:'high',percent:91}],[]).map(x=>x.id),['high']);
+});
+
+test('reply eligibility blocks incomplete and unreviewed variants consistently',()=>{
+ const {replyEligible,stageChoices}=require('../src/manual');
+ const valid={id:'ok',kind:'rider',ready:{m:'Example'},english:{m:'Example',review:false}};
+ const locked={...valid,id:'locked',ready:{m:'Example',en_review:true}};
+ assert.equal(replyEligible(valid,'en'),true);
+ assert.equal(replyEligible(locked,'en'),false);
+ assert.equal(replyEligible({...valid,prov:'ours'},'ar'),false);
+ assert.equal(replyEligible({...valid,missing:true},'ar'),false);
+ assert.equal(replyEligible({...valid,kind:'staff'},'ar'),false);
+ const choices=stageChoices({id:'sample',title:'Example',replies:[valid,locked]},{language:'en'});
+ assert.ok(choices[0].card);assert.equal(choices[1].card,null);
+});

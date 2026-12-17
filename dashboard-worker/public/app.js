@@ -489,7 +489,6 @@ if (typeof document !== 'undefined' && document.body) {
       for (const r of c.replies || []) if (SEEDS[r.id]) extra.push(SEEDS[r.id]);
       if (extra.length) c._tt = c._tt.concat(tok(extra.join(" ")));
     }
-    buildDocFreq(cases);
     for (const c of cases) for (const r of c.replies || []) {
       const ov = state.store.overrides[`${c.id}|${r.id}`];
       if (ov && typeof ov.en === "string" && ov.en.trim()) r.en = ov.en;
@@ -643,6 +642,7 @@ if (typeof document !== 'undefined' && document.body) {
       c._hay += " " + arNorm(en);
       c._bt = tok(c.replies.map(r=>[r.title,r.body,r.stage].join(" ")).join(" ")+" "+en);
     }
+    buildDocFreq(cases);
     const select=$("#filter-hub"), before=select.value;
     select.replaceChildren(new Option("كل الأقسام",""),...state.hubs.map(h=>new Option(h.name,h.id)));
     select.value=state.hubs.some(h=>h.id===before)?before:"";
@@ -849,9 +849,23 @@ if (typeof document !== 'undefined' && document.body) {
     launch.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!panel.childNodes.length)draw()};
   }
 
-  function getUsage(){try{return JSON.parse(localStorage.getItem("bt-usage-v1")||"{}")||{}}catch{return {}}}
+  function getUsage(){try{const v=JSON.parse(localStorage.getItem("bt-usage-v1")||"{}");return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}catch{return {}}}
+  function renderQuickAccess(){
+    const host=$("#quick-access");if(!host)return;
+    const usage=getUsage(),cases=groupedCases(state.cases.filter(c=>!c.internal));
+    const favorite=cases.filter(c=>usage[familyKey(c)]?.fav);
+    const recent=cases.filter(c=>usage[familyKey(c)]?.lastCopy>0).sort((a,b)=>usage[familyKey(b)].lastCopy-usage[familyKey(a)].lastCopy);
+    host.replaceChildren();host.hidden=!favorite.length&&!recent.length;
+    for(const [title,items] of [["المفضلة",favorite],["آخر الردود المنسوخة",recent]]){
+      if(!items.length)continue;
+      const group=document.createElement("section"),h=document.createElement("h2");h.textContent=title;group.append(h);
+      for(const c of items.slice(0,6)){const b=document.createElement("button");b.type="button";b.className="quick-case";b.textContent=displayCaseTitle(c);b.onclick=()=>openCase(c.id);group.append(b)}
+      host.append(group);
+    }
+  }
   function setUsage(v){try{localStorage.setItem("bt-usage-v1",JSON.stringify(v))}catch{}}
   function reviewDesk() {
+    renderQuickAccess();
     const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة الأرقام مع الأصل","طرف واحد فقط","المفضلة","الأكثر استخدامًا"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
@@ -938,7 +952,7 @@ if (typeof document !== 'undefined' && document.body) {
     wrap.innerHTML = "";
     if(h.id==="hub-lost"){
       const all=cardEl("المفقودات في كل الأقسام","ابحث في حالات الركاب والكباتن والسلامة كمان",0,()=>{
-        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
+        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;$("#filter-status").value="";
         const input=$("#global-search"); input.value="مفقودات";
         input.dispatchEvent(new Event("input",{bubbles:true}));
       }, ICONS.default);
@@ -1108,21 +1122,30 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   /* ---------- global search: every case, every view ---------- */
-  function searchMatches() {
+  function searchMatches(eligible=state.cases) {
     const q = tok(state.hq);
     if (!q.length) return [];
-    return trimScored(state.cases.map((c) => ({ c, s: scoreCase(c, q) }))
+    return trimScored(eligible.map((c) => ({ c, s: scoreCase(c, q) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s))
       .map((x) => x.c);
   }
+  function searchReplyEligible(c,r,kind,english,status){
+    if(r.fragment|| (kind&&r.kind!==kind))return false;
+    const ov=overrideFor(c,r);
+    const en=String(ov?.en||r.en||r.enf||"").trim();
+    if(english&&!en)return false;
+    const ready=!c.internal&&["rider","captain"].includes(r.kind)&&!r.review&&!r.missing&&r.prov!=="ours"&&!r.qualityHold&&!r.gap&&!r.roleMismatch&&
+      (english?Boolean(en&&!r.enNew&&!r.auditNumbers):Boolean(String(ov?.body||r.body||r.f||"").trim()));
+    return status==="ready"?ready:status==="review"?!ready:true;
+  }
 
   function renderSearch() {
-    const hub=$("#filter-hub").value, kind=$("#filter-kind").value, english=$("#filter-en").checked;
-    const matches=searchMatches();
-    const items=matches.filter(c=>
-      (!hub || state.sections.some(s=>s.id===c.section&&s.hub===hub)) &&
-      (!kind && !english || familyMembers(c).some(x=>x.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en || "").trim())))));
+    const hub=$("#filter-hub").value, kind=$("#filter-kind").value, english=$("#filter-en").checked,status=$("#filter-status").value;
+    // Apply filters before the relative score cutoff so a stronger match outside the chosen section cannot hide valid results.
+    const routes=c=>viewRoutes(c).filter(({c:owner,r})=>searchReplyEligible(owner,r,kind,english,status));
+    const eligible=state.cases.filter(c=>(!hub || state.sections.some(s=>s.id===c.section&&s.hub===hub))&&(!(kind||english||status)||routes(c).length));
+    const items=searchMatches(eligible),matches=searchMatches();
     for(const input of $("#search-filters").querySelectorAll("select,input")) input.onchange=renderSearch;
     $("#search-count").textContent = items.length
       ? fmtNum(items.length) + " من " + fmtNum(matches.length) + " نتيجة"
@@ -1132,15 +1155,14 @@ if (typeof document !== 'undefined' && document.body) {
     if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
     const frag = document.createDocumentFragment();
     for(const c of groupedCases(items)) {
-      const selected=(kind || english) ? familyMembers(c).find(x=>x.replies.some(r=>(!kind || r.kind===kind) && (!english || String(r.en||"").trim()))) || c : c;
       const row=rowEl(c,true);
       row.onclick=()=>{
-        state.kind=kind || (english ? selected.replies.find(r=>String(r.en||"").trim())?.kind : "rider");
+        const route=(kind||english||status)?routes(c)[0]:null;
+        const selected=route?.c||c;
+        state.kind=kind || route?.r.kind || "rider";
         openCase(selected.id);
-        if(english){
-          const r=selected.replies.find(r=>(!kind || r.kind===kind) && String(r.en||"").trim());
-          if(r){state.lang="en";state.kind=r.kind;state.stage=r.stage||"";state.reply=r;renderKindTabs();renderStages();renderChips();renderFields();renderComp();renderReply();}
-        }
+        if(english){state.lang="en";renderChips();renderReply();}
+        if(route){const block=[...$("#reply-list").querySelectorAll("[data-rid]")].find(el=>el.dataset.rid===route.r.id);block?.scrollIntoView?.({block:"nearest"});}
       };
       frag.appendChild(row);
     }
@@ -2039,14 +2061,16 @@ if (typeof document !== 'undefined' && document.body) {
     catch (e) {
       const ta = document.createElement("textarea");
       ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      let copied=false;
+      try{document.body.appendChild(ta);ta.select();copied=document.execCommand("copy");}catch{}finally{ta.remove();}
+      if(!copied){toast("تعذّر النسخ. جرّب مرة أخرى.");return;}
     }
     const label = btn.querySelector("span") || btn, old = label.textContent;
     label.textContent = "تم النسخ ✓";
     btn.classList.add("copied");
     clearTimeout(btn._t);
     btn._t = setTimeout(() => { label.textContent = old; btn.classList.remove("copied"); }, 2000);
-    const usage=getUsage(),key=familyKey(state.kase||c);usage[key]={...usage[key],copies:(Number(usage[key]?.copies)||0)+1};setUsage(usage);
+    const usage=getUsage(),key=familyKey(state.kase||c);usage[key]={...usage[key],copies:(Number(usage[key]?.copies)||0)+1,lastCopy:Date.now()};setUsage(usage);
     toast("تم نسخ الرد");
   }
 
@@ -2493,7 +2517,7 @@ if (typeof document !== 'undefined' && document.body) {
       state.hq = gs.value.trim();
       $("#global-search-clear").hidden = !state.hq;
       if (!state.hq) {
-        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
+        $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;$("#filter-status").value="";
         const back = state.prevView || "home";
         if (back === "section") renderSection();
         if (back === "hub") renderHub();
@@ -2505,7 +2529,7 @@ if (typeof document !== 'undefined' && document.body) {
       showView("search");
     });
     $("#global-search-clear").onclick = () => {
-      $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;
+      $("#filter-hub").value="";$("#filter-kind").value="";$("#filter-en").checked=false;$("#filter-status").value="";
       state.hq = "";
       gs.value = "";
       $("#global-search-clear").hidden = true;

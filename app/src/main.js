@@ -266,7 +266,8 @@ async function readOnce() {
 
     lastAnalysis = analysis;
     const picked = { ok: true, text: verdict.contextText || verdict.target.text, side: config.taughtSide };
-    nameChoices = nameCandidates(analysis, picked.text);
+    // The visible identity belongs only to that recipient. Outbound replies may target the other party.
+    nameChoices = analysis.identity?.audience === audience ? nameCandidates(analysis) : [];
     let method = 'text';
     let aiNote = '';
     if (!cards.length || picked.text !== lastCustomerText) {
@@ -469,9 +470,8 @@ function candidateList(text, language) {
   for (const r of results) {
     const caseItem = eligible.find((c) => c.id === r.id);
     if (!caseItem) continue;
-    if (language === 'en' && !caseItem.replies.some(r=>r.english && !r.english.review)) englishMissing++;
-    const replies = caseItem.replies.filter(r => !r.review && !r.compensationLabel &&
-      (language !== 'en' || (r.english && !r.english.review)));
+    if (language === 'en' && caseItem.replies.some(r=>manual.replyEligible(r,'ar')) && !caseItem.replies.some(r=>manual.replyEligible(r,'en'))) englishMissing++;
+    const replies = caseItem.replies.filter(r => manual.replyEligible(r,language));
     const picked = pickReply({...caseItem,replies}, { gender: genderGuess });
     if (!picked) continue;
     const reply = picked.reply;
@@ -489,6 +489,7 @@ function candidateList(text, language) {
     out.push({
       id: r.id,
       replyId: reply.id,
+      prov: reply.prov || "",
       title: r.title,
       choices: manual.stageChoices(caseItem,{language,gender:genderGuess,percent:r.percent,kindLabel:picked.label}),
       caseTitle: caseItem.title || r.title,
@@ -540,12 +541,14 @@ async function buildCards(text) {
   const byIssue=issue?.query?candidateList(issue.query,language):{list:[]};
   const candidates=rankEvidence(built.list,byIssue.list);
   const ctx = contextFor(text, language);
-  const personaEarly = personaGender(lastAnalysis || { lines: [] });
+  // Do not derive recipient gender from a complaint addressed to the opposite party.
+  const sameParty=lastAnalysis?.identity?.audience===audience || !lastAnalysis?.identity?.audience;
+  const inferred=sameParty?detectGender(text):{gender:'unknown'};
   const empty = {
     cards: [], method: 'text', note: '',
     name: nameChoices.length ? nameChoices[0].text : '',
-    gender: personaEarly.gender || ({male:'m',female:'f'}[detectGender(text).gender] || ''),
-    genderReason: personaEarly.gender ? ('من الصفحة: ' + personaEarly.evidence) : '',
+    gender: ({male:'m',female:'f'}[inferred.gender] || ''),
+    genderReason: inferred.gender!=='unknown' ? 'استدلال من كلام الطرف نفسه — قابل للتعديل' : '',
     stage: ctx.scenario.stage, stageEn: ctx.scenario.stageEn,
     nextStep: '', nextStepEn: '',
     scenarioLabel: ctx.scenario.label, scenarioLabelEn: ctx.scenario.labelEn,

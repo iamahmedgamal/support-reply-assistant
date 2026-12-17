@@ -893,3 +893,10 @@ body{font-size:16px;color-scheme:dark}
 .workspace-nav .nav-toggle{width:100%;font-weight:600;margin-bottom:8px;border:1px solid var(--line)}
 .workspace-folded{grid-template-columns:100px minmax(0,1fr)}.workspace-nav.nav-folded{padding:8px;min-height:0}.nav-folded nav{display:none}
 @media(max-width:650px){.workspace-nav .nav-section-row .nav-section{width:auto;display:block}.nav-cases{max-height:180px;overflow:auto}.workspace-nav{position:sticky;top:0;z-index:5;background:var(--bg-2)}}
+
+.quick-access{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:18px 0}
+.quick-access[hidden]{display:none}
+.quick-access section{border:1px solid var(--line);padding:12px;display:grid;gap:5px;align-content:start}
+.quick-access h2{font-size:14px;margin:0 0 6px;color:var(--ink)}
+.quick-case{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;text-align:start;padding:8px;cursor:pointer}
+.quick-case:hover,.quick-case:focus-visible{background:var(--bg-2);outline:1px solid var(--line)}
