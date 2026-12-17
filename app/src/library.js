@@ -128,20 +128,21 @@ function normalizeReplies(rawCase, caseId) {
       kind,
       audience: audienceForKind(kind),
       title: text(rawReply.title),
-      workflowRank: Number.isFinite(rawReply.workflow_rank) ? rawReply.workflow_rank : 999,
+      workflowRank: Number.isFinite(rawReply.workflow_rank) ? rawReply.workflow_rank : Number.isFinite(rawReply.workflowRank) ? rawReply.workflowRank : 999,
+      prov: text(rawReply.prov),
       stage: text(rawReply.stage),
       ready,
       original,
       english: (enText || enFemText) ? { m: enText || enFemText, f: enFemText || enText, review: enReview } : null,
       review: Boolean(rawReply.review || rawReply.missing || rawReply.prov === 'ours'),
-      hasCompensation: Boolean(compensation && typeof compensation === 'object' && Object.keys(compensation).length),
+      hasCompensation: Boolean(rawReply.hasCompensation || (compensation && typeof compensation === 'object' && Object.keys(compensation).length)),
       compensationLabel: text(rawReply.compensationLabel),
       fields
     };
     replies.push(base);
 
     // خيارات التعويض: كل خيار نص رد كامل، فبيتضاف كرد إضافي بنفس النوع
-    if (base.hasCompensation) {
+    if (compensation && typeof compensation === 'object') {
       let optionIndex = 0;
       for (const [label, variant] of Object.entries(compensation)) {
         const readyVariant = normalizeVariant(
@@ -263,7 +264,7 @@ function normalizeLibrary(raw) {
       title: title || id,
       familyId: firstText(rawCase.family_id, rawCase.familyId),
       familyTitle: firstText(rawCase.family_title, rawCase.familyTitle),
-      familyRank: Number.isFinite(rawCase.family_rank) ? rawCase.family_rank : 999,
+      familyRank: Number.isFinite(rawCase.family_rank) ? rawCase.family_rank : Number.isFinite(rawCase.familyRank) ? rawCase.familyRank : 999,
       sectionId,
       sectionName,
       hubId,
@@ -281,7 +282,7 @@ function normalizeLibrary(raw) {
     version: String(root.schema || root.version || 1),
     generated: firstText(root.generated_at, root.generated, root.updatedAt),
     demo: Boolean(root.demo || (root.meta && root.meta.demo)),
-    nameToken: firstText(root.name_token) || '{{اسم العميل}}',
+    nameToken: firstText(root.name_token, root.nameToken) || '{{اسم العميل}}',
     counts: root.counts && typeof root.counts === 'object' ? root.counts : null,
     hubs: Array.from(hubs.values()),
     sections: Array.from(sections.values()),
@@ -409,7 +410,7 @@ class LibraryStore {
     this.library = library;
     const isDemo = source === 'demo' || Boolean(library.demo);
     let message;
-    if (source === 'demo') message = 'مكتبة تجريبية (٥ حالات) — لم يكتمل التنزيل بعد';
+    if (source === 'demo') message = 'مكتبة تجريبية (5 حالات) — لم يكتمل التنزيل بعد';
     else if (source === 'cache') message = 'يعمل من النسخة المحلية';
     else message = 'المكتبة محدّثة';
     this.status = {
@@ -472,6 +473,7 @@ class LibraryStore {
       schema: Number(library.version) || 1,
       generated_at: library.generated,
       demo: library.demo,
+      name_token: library.nameToken,
       counts: library.counts,
       hubs: library.hubs,
       sections: library.sections,
