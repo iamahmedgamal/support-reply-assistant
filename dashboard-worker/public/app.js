@@ -2033,6 +2033,12 @@ if (typeof document !== 'undefined' && document.body) {
             const sourceNorm=x=>String(x||"").normalize("NFKC").replace(/[\s\p{P}\p{M}]+/gu,"");
             if(sourceNorm(r.orig)!==sourceNorm(v.expectedOriginal))continue;
             const matchesExpectedActive=String(old?.body??r.body??"").trim()===String(v.expectedActiveBody??v.expectedBody??"").trim()&&String(old?.en||"").trim()===String(v.expectedOverrideEn||"").trim()&&String(old?.at||"")===String(v.expectedOverrideAt||"");
+            if(v.reviewDraft===true && r.prov==="draft" && r.review && !r.qualityHold && matchesExpectedActive &&
+               String(old?.en??r.en??"").trim()===String(v.expectedEnglish||"").trim() &&
+               String(old?.body??r.body??"").trim() && String(old?.en??r.en??"").trim() &&
+               protectedValues(old?.body??r.body)===protectedValues(old?.en??r.en)){
+              state.store.overrides[key]={body:old?.body??r.body,en:old?.en??r.en,draftApproved:true,note:"QA_NEUTRAL_DRAFT: صياغة استفسار أو تعاطف، راجعت اللغتين دون إجراء أو وعد",at:new Date().toISOString(),by:"owner"};applied++;repaired++;continue;
+            }
             if(v.neutralDraft===true && r.prov==="ours" && matchesExpectedActive && v.body?.trim()&&v.en?.trim() &&
                protectedValues(v.body)===protectedValues(v.en)){
               state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_NEUTRAL_DRAFT: صياغة إضافية غير واردة في المصدر؛ دون إجراء أو وعد",at:new Date().toISOString(),by:"owner"};applied++;repaired++;continue;
