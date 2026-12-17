@@ -7,7 +7,23 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
+const LOST_IDS = new Set(['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164','p302']);
+const LOST_LABELS = {
+  'lost-general-rider':'استقبال البلاغ', 'p65-rider':'استقبال البلاغ — رد الويكي', 'lost-general-captain':'استفسار الكابتن والبحث',
+  'p710-captain':'استفسار الكابتن والبحث — رد الويكي', 'lost-found-rider':'تم العثور على الغرض — إبلاغ العميل',
+  'lost-found-captain':'موافقة الكابتن على مشاركة الرقم', 'p645-captain':'موافقة الكابتن بعد العثور', 'p640-captain':'موافقة الكابتن على مشاركة الرقم',
+  'p642-captain':'موافقة العميل على مشاركة الرقم — راجع الطرف الأصلي',
+  'lost-notfound-rider':'لم يتم العثور — إبلاغ العميل', 'lost-notfound-captain':'شكر الكابتن بعد البحث', 'p644-captain':'لم يتم العثور — شكر الكابتن',
+  'p435-captain':'إجراء الحظر — فقط إذا انطبق المصدر', 'p164-captain':'إجراء الحظر — فقط إذا انطبق المصدر',
+  'lost-general-notice':'تذكير عام للكابتن',
+  'p302-rider':'استقبال بلاغ الجوال', 'p302-rider-s2':'طلب رقم بديل وموافقة العميل',
+  'p302-rider-s3':'تم العثور — الكابتن يتواصل مع العميل', 'p302-rider-s4':'تم العثور — الكابتن وافق على مشاركة رقمه',
+  'p302-rider-s5':'لم يتم العثور على الجوال', 'p302-rider-s6':'لم يرد الكابتن — المتابعة مستمرة',
+  'p302-rider-s7':'لم يرد الكابتن — نتيجة المحاولات', 'p302-rider-s8':'وجود الجوال غير مؤكد — موافقة الكابتن أو انتهاء مدة البلاغ'
+};
+const LOST_ORDER = Object.keys(LOST_LABELS);
 const relatedCases = [
+  ['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164'],
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
   ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
 ];
@@ -22,6 +38,8 @@ function groupedCases(items) {
   return items.filter(c=>{const key=familyKey(c);if(seen.has(key))return false;seen.add(key);return true;});
 }
 function displayCaseTitle(c) {
+  if(familyKey(c)==="lost-general")return "غرض مفقود — جميع الحالات";
+  if(c.id==="p302")return "جوال مفقود — جميع الحالات";
   const members=familyMembers(c);
   return members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title;
 }
@@ -382,7 +400,7 @@ if (typeof document !== 'undefined' && document.body) {
     }
     const lay = state.store.layout || {};
     const moves = lay.moves || {};
-    for (const c of cases) if (moves[c.id]) c.section = moves[c.id];
+    for (const c of cases) { if(LOST_IDS.has(c.id)) c.section="lost"; if (moves[c.id] && !LOST_IDS.has(c.id)) c.section = moves[c.id]; }
 
     /* ---- كارت واحد لكل حالة: دمج الكيسات اللي اسمها متطابق بعد شيل اللاحقة الوظيفية ---- */
     const SUFFIX = /\s*[-–]\s*(عميل|كابتن|سواق|سائق|إجراء|اجراء|تنبيه)\s*$/;
@@ -394,7 +412,7 @@ if (typeof document !== 'undefined' && document.body) {
     const KIND_RANK = { rider: 0, captain: 1, notice: 2, staff: 3 };
     const groups = new Map();
     for (const c of cases) {
-      const k = baseTitle(c.title);
+      const k = LOST_IDS.has(c.id) ? c.id : baseTitle(c.title);
       if (!k) continue;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(c);
@@ -523,6 +541,16 @@ if (typeof document !== 'undefined' && document.body) {
         });
       }
     }
+    // Identical source, all language variants, and no private edits: retain the duplicate in the archive.
+    const duplicateA=cases.find(c=>c.id==="p435"), duplicateB=cases.find(c=>c.id==="p164");
+    if(duplicateA&&duplicateB){
+      const a=duplicateA.replies[0],b=duplicateB.replies[0];
+      if(a&&b&&!overrideFor(duplicateA,a)&&!overrideFor(duplicateB,b)&&
+        ["orig","body","f","en","enf","kind","review","missing"].every(k=>String(a[k]??"")===String(b[k]??""))&&
+        JSON.stringify(a.fields||[])===JSON.stringify(b.fields||[]))b.fragment=true;
+    }
+    const badParty=cases.find(c=>c.id==="p642")?.replies.find(r=>r.id==="p642-captain");
+    if(badParty){badParty.review=true;badParty.roleMismatch=true;}
     state.cases = cases;
     let secs = data.sections.map((s) => ({ ...s }));
     for (const s of LEGACY_SECTIONS) {
@@ -900,6 +928,7 @@ if (typeof document !== 'undefined' && document.body) {
           .map((x) => x.c);
       }
     }
+    if (!state.q) items=ranked(items,state.store.layout?.caseOrder?.[state.section],c=>familyKey(c));
     return items;
   }
 
@@ -924,13 +953,52 @@ if (typeof document !== 'undefined' && document.body) {
     return b;
   }
 
+  let arrangingCases=false, arrangingReplies=false;
+  let saveOrderBusy=false;
+  function ranked(items, ids, key){
+    if(!Array.isArray(ids))return items.slice();
+    const rank=new Map(ids.map((id,i)=>[id,i]));
+    return items.slice().sort((a,b)=>(rank.get(key(a))??1e9)-(rank.get(key(b))??1e9));
+  }
+  function orderControls(items,index,key,scope,bucket,refresh){
+    const wrap=document.createElement("span");wrap.className="order-controls";
+    for(const [delta,label,icon] of [[-1,"نقل لأعلى","↑"],[1,"نقل لأسفل","↓"]]){
+      const b=document.createElement("button");b.type="button";b.className="btn btn-quiet btn-sm";b.textContent=icon;b.title=label;b.setAttribute("aria-label",label);
+      b.disabled=index+delta<0||index+delta>=items.length||saveOrderBusy;
+      b.onclick=async()=>{
+        if(saveOrderBusy)return;
+        const ids=items.map(key),other=index+delta;
+        if(other<0||other>=ids.length)return;
+        [ids[index],ids[other]]=[ids[other],ids[index]];
+        const old=structuredClone(state.store.layout||{});
+        state.store.layout=state.store.layout||{};
+        state.store.layout[scope]={...(state.store.layout[scope]||{}),[bucket]:ids};
+        saveOrderBusy=true;refresh();
+        try{await persist();toast("تم حفظ الترتيب")}
+        catch(e){state.store.layout=old;toast("لم يتم حفظ الترتيب. حدّث الصفحة وحاول مرة أخرى.")}
+        finally{saveOrderBusy=false;refresh()}
+      };wrap.append(b);
+    }return wrap;
+  }
+  function arrangeButton(label,active,fn){
+    const b=document.createElement("button");b.type="button";b.className="btn btn-quiet btn-sm";b.textContent=active?"إنهاء الترتيب":label;b.setAttribute("aria-pressed",String(active));b.onclick=fn;return b;
+  }
   function renderList(items) {
     const list = $("#list");
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = `<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>`; return; }
-    const frag = document.createDocumentFragment();
-    for (const c of groupedCases(items)) frag.appendChild(rowEl(c, false));
-    list.appendChild(frag);
+    const all=groupedCases(items);
+    const allowed=state.role==="owner"&&!state.q&&state.section!=="all";
+    if(allowed){
+      const toolbar=document.createElement("div");toolbar.className="order-toolbar";
+      toolbar.append(arrangeButton("ترتيب الحالات",arrangingCases,()=>{arrangingCases=!arrangingCases;renderSection()}));
+      list.append(toolbar);
+    }
+    for(const [index,c] of all.entries()){
+      const row=rowEl(c,false);
+      if(allowed&&arrangingCases){const line=document.createElement("div");line.className="order-row";line.append(row,orderControls(all,index,familyKey,"caseOrder",state.section,renderSection));list.append(line)}
+      else list.append(row);
+    }
   }
 
   /* ---------- global search: every case, every view ---------- */
@@ -984,6 +1052,7 @@ if (typeof document !== 'undefined' && document.body) {
       $("#client-name").value="";
       state.comp=null;
     }
+    arrangingReplies=false;
     state.kase = c;
     state.section=c.section;state.hub=state.sections.find(s=>s.id===c.section)?.hub||state.hub;
     state.stage=null;
@@ -1284,7 +1353,7 @@ if (typeof document !== 'undefined' && document.body) {
     const el = document.createElement("article");
     el.className = "reply-block";
     el.dataset.rid = r.id;
-    const role = r.stage || r.title || ROLE_LABEL[r.kind] || "الرد";
+    const role = LOST_LABELS[r.id] || r.stage || r.title || ROLE_LABEL[r.kind] || "الرد";
     const sub = r.stage && r.title && r.title!==r.stage && r.title!==c.title ? r.title : "";
     el.innerHTML =
       '<div class="reply-head"><span class="reply-role">' + esc(role) + "</span>" +
@@ -1370,7 +1439,7 @@ if (typeof document !== 'undefined' && document.body) {
       meta.hidden = false;
     }
     el.querySelector(".copy").onclick = (e) => {const btn=e.currentTarget;return withCard(c,r,n=>copyBlock(c,r,btn,n));};
-    el.querySelector(".edit").onclick = () => editCard(c,r);
+    el.querySelector(".edit").onclick = (e) => { e.stopPropagation(); editCard(c,r); $("#editor").scrollIntoView({block:"start"}); };
     if (state.lang === "en" && !r.en && !r.enf && !ov?.en && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
         r.kind !== "staff" && r.prov !== "ours" && !r.comp && !r.missing && (ov?.body || r.body || "").trim()) {
       const draft = document.createElement("button");
@@ -1437,8 +1506,34 @@ if (typeof document !== 'undefined' && document.body) {
     if(!list || !state.kase || state.editing)return;
     renderRoute();
     const family=familyMembers(state.kase);
-    const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
+    const base=family.flatMap(c=>c.replies.map(r=>({c,r})));
+    const isLost=LOST_IDS.has(state.kase.id);
+    if(isLost)base.sort((a,b)=>{const rank=r=>LOST_ORDER.includes(r.id)?LOST_ORDER.indexOf(r.id):999;return rank(a.r)-rank(b.r)});
+    const key=familyKey(state.kase),routes=ranked(base,state.store.layout?.replyOrder?.[key],x=>x.r.id);
+    const active=routes.filter(x=>!x.r.fragment);
     list.replaceChildren();
+    const bar=document.createElement("div");bar.className="order-toolbar";
+    const summary=document.createElement("span");summary.textContent=isLost?"اختر الرد بحسب نتيجة الحالة، وليس بالضرورة تنفيذ كل الردود.":"ترتيب الردود حسب طريقة عملك.";bar.append(summary);
+    if(state.role==="owner")bar.append(arrangeButton("ترتيب الردود",arrangingReplies,()=>{arrangingReplies=!arrangingReplies;renderReply()}));
+    list.append(bar);
+    if(state.kase.id==="p302"){
+      const link=document.createElement("button");link.className="btn btn-quiet btn-sm";link.textContent="ردود الكابتن المشتركة للبحث والموافقة والنتائج";link.onclick=()=>openCase("lost-general");list.append(link);
+    }
+    if(arrangingReplies||isLost||state.store.layout?.replyOrder?.[key]){
+      // Workflow mode: one timeline across recipients, with per-recipient inputs shared.
+      const partyBar=document.createElement("div");partyBar.className="order-toolbar";
+      for(const kind of ["rider","captain"]){
+        if(!active.some(x=>x.r.kind===kind))continue;
+        const person=party(kind),label=kind==="rider"?"العميل":"الكابتن",control=document.createElement("div");control.className="party-controls";
+        const name=document.createElement("input");name.placeholder="اسم "+label+" (اختياري)";name.setAttribute("aria-label","اسم "+label);name.value=person.name;
+        name.oninput=()=>{person.name=name.value;for(const {c,r} of active.filter(x=>x.r.kind===kind)){const block=[...list.querySelectorAll("[data-rid]")].find(x=>x.dataset.rid===r.id);if(block)withCard(c,r,n=>fillBlock(block,c,r,n))}};
+        control.append(name);
+        for(const [v,t] of [["m","مذكر"],["f","مؤنث"]]){const b=document.createElement("button");b.className="chip";b.textContent=t;b.setAttribute("aria-label",label+" "+t);b.setAttribute("aria-pressed",String((person.gender||state.gender)===v));b.onclick=()=>{person.gender=v;renderReply()};control.append(b)}
+        partyBar.append(control);
+      } list.append(partyBar);
+    }
+    const sequence=arrangingReplies||isLost||!!state.store.layout?.replyOrder?.[key];
+    const sequenceBlocks=new Map();
     for(const kind of KINDS){
       const items=routes.filter(x=>x.r.kind===kind.id && !x.r.fragment);
       if(!items.length&&(state.kase.internal||!["rider","captain"].includes(kind.id)))continue;
@@ -1456,7 +1551,7 @@ if (typeof document !== 'undefined' && document.body) {
         }
         controls.append(name,gender);head.append(controls);
       }
-      section.append(head);
+      if(!sequence)section.append(head);
       if(!items.length){const p=document.createElement("p");p.className="route-empty";p.textContent="لا يوجد رد موثق لهذا الطرف في المصدر.";section.append(p)}
       for(const {c,r} of items){
         const el=withCard(c,r,n=>blockEl(c,r,n));
@@ -1480,10 +1575,17 @@ if (typeof document !== 'undefined' && document.body) {
           select.value=cardInput(c,r).disc||"";select.onchange=()=>{cardInput(c,r).disc=select.value||null;withCard(c,r,n=>fillBlock(el,c,r,n))};
           field.append(select);el.querySelector(".reply-fields").append(field);el.querySelector(".reply-fields").hidden=false;
         }
-        section.append(el);
+        if(sequence){
+          const outer=document.createElement("section");outer.className="sequence-step";
+          const header=document.createElement("div");header.className="order-toolbar";
+          const label=document.createElement("strong");label.textContent=kind.id==="rider"?"العميل":kind.id==="captain"?"الكابتن":kind.label;header.append(label);
+          if(arrangingReplies&&state.role==="owner")header.append(orderControls(active,active.indexOf(active.find(x=>x.r.id===r.id)),x=>x.r.id,"replyOrder",key,renderReply));
+          outer.append(header,el);sequenceBlocks.set(r.id,outer);
+        }else section.append(el);
       }
-      list.append(section);
+      if(!sequence)list.append(section);
     }
+    if(sequence)for(const x of active){const block=sequenceBlocks.get(x.r.id);if(block)list.append(block)}
     const fragments=routes.filter(x=>x.r.fragment);
     if(fragments.length){
       const d=document.createElement("details");d.className="source-fragments";
@@ -1827,7 +1929,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   function exportJson() {
     const data = { v: 1, app: "bolt-support-templates", exported_at: new Date().toISOString(),
-      overrides: state.store.overrides, settings: state.store.settings || {}, custom: state.store.custom || [] };
+      overrides: state.store.overrides, settings: state.store.settings || {}, custom: state.store.custom || [], layout: state.store.layout || {} };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1919,6 +2021,7 @@ if (typeof document !== 'undefined' && document.body) {
       const fresh=await api("/api/store");
       if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
       for(const [k,v] of Object.entries(clean))state.store.overrides[k]={...state.store.overrides[k],...v};
+      if(data.layout && typeof data.layout==="object")state.store.layout={...state.store.layout,...data.layout};
       if (data.settings && typeof data.settings === "object") state.store.settings = {...state.store.settings,...data.settings};
       if (Array.isArray(data.custom)) {
         const cases=new Map((state.store.custom||[]).map(c=>[c.id,c]));

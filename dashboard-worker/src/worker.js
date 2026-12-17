@@ -196,6 +196,16 @@ function cleanStore(input) {
       if (typeof v === "string" && v) out.layout.moves[String(k).slice(0, 80)] = v.slice(0, 40);
     }
   }
+  // IDs only: ordering never mutates source text or procedures.
+  for (const key of ["caseOrder", "replyOrder"]) {
+    out.layout[key] = {};
+    if (lay[key] && typeof lay[key] === "object") {
+      for(const [id, values] of Object.entries(lay[key]).slice(0, 1000)) {
+        if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!Array.isArray(values))continue;
+        out.layout[key][id]=[...new Set(values.filter(x=>typeof x==="string"&&/^[a-zA-Z0-9_:-]{1,100}$/.test(x)))].slice(0,2000);
+      }
+    }
+  }
   const st = input && input.settings || {};
   if (typeof st === "object") {
     if (typeof st.agentName === "string") out.settings.agentName = st.agentName.slice(0, 40);

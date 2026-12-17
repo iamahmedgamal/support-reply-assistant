@@ -873,3 +873,8 @@ body{font-size:16px;color-scheme:dark}
 
 #cards .card-icon{color:var(--accent)}#checks button[aria-pressed=true],#check-list button:hover{border-color:var(--accent)}button:focus-visible{outline-color:var(--accent)}#filter-en{accent-color:var(--accent)}.reply-block{border-inline-start-color:var(--line-2)}
 .home-foot{flex-wrap:wrap}.home-foot #sync-status{flex-basis:100%;order:2;font-size:13px;text-align:start}.home-foot .link-btn{white-space:nowrap;font-size:14px}
+
+.order-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;color:var(--muted);font-size:14px}
+.order-row{display:flex;align-items:center;gap:8px}.order-row>.row{flex:1;min-width:0}.order-controls{display:inline-flex;gap:5px;flex:none}.order-controls button{min-width:36px;font-size:18px;line-height:1.2}
+.sequence-step{margin-bottom:10px}.sequence-step>.order-toolbar{border-top:1px solid var(--line);padding:10px 0 4px}.sequence-step .reply-block{margin:0}.sequence-step strong{color:var(--text)}
+#editor{scroll-margin-top:120px}
