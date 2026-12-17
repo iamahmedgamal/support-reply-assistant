@@ -1571,7 +1571,7 @@ if (typeof document !== 'undefined' && document.body) {
       meta.hidden = false;
     }
     el.querySelector(".copy").onclick = (e) => {const btn=e.currentTarget;return withCard(c,r,n=>copyBlock(c,r,btn,n));};
-    el.querySelector(".edit").onclick = (e) => { e.stopPropagation(); editCard(c,r); $("#editor").scrollIntoView({block:"start"}); };
+    el.querySelector("button.edit").onclick = (e) => { e.stopPropagation(); editCard(c,r); $("#editor").scrollIntoView({block:"start"}); };
     if (state.lang === "en" && !r.en && !r.enf && !ov?.en && !enFor(r,"") && !r.review && !r.enNew && !c.internal &&
         r.kind !== "staff" && r.prov !== "ours" && !r.comp && !r.missing && (ov?.body || r.body || "").trim()) {
       const draft = document.createElement("button");
@@ -1784,7 +1784,7 @@ if (typeof document !== 'undefined' && document.body) {
        ومفيش تعديل يدوي على الإنجليزي لسه. */
     clearTimeout(enTimer);
     enSession++; enRequest++; enDraft = ""; enBusy = null; enManual = false; enSrc = $("#ed-body").value.trim(); syncedEn=$("#ed-en").value.trim(); syncDirection="en";
-    enHint("");
+    enHint(autoSyncEnabled()?"":"المزامنة متوقفة. عدّل اللغتين بشكل مستقل.");
     $("#reply-list").hidden = true;
     $("#editor").hidden = false;
     $("#controls").style.opacity = ".45";
@@ -1805,10 +1805,7 @@ if (typeof document !== 'undefined' && document.body) {
     $("#controls").style.pointerEvents = "";
   }
 
-  /* ---------- الترجمة الأوتوماتيك ----------
-     العربي هو الأصل: أي تعديل في متن الرد العربي بيحدّث النسخة الإنجليزية لوحده
-     (نداء /api/translate على Workers AI). لو الإنجليزي اتعدّل بإيد، الأوتوماتيك بيقف
-     وما بيكتبش فوق الشغل اليدوي، والزرار اليدوي بيفضل موجود. */
+  /* ---------- الترجمة المتبادلة، مع خيار التحرير المستقل ---------- */
   let enSession = 0, enRequest = 0, enDraft = "";
   function numericSignature(value){
     let t=latinDigits(String(value||"")).replace(/\{\{[^}]*\}\}|https?:\/\/[^\s]+/g," ").replace(/٫/g,".").replace(/٬/g,",");
@@ -1826,6 +1823,11 @@ if (typeof document !== 'undefined' && document.body) {
   let enSrc = "";         /* آخر نص عربي اترجم */
   let syncedEn="",syncDirection="en";
 
+  function autoSyncEnabled(){return $("#ed-auto-sync").checked;}
+  function toggleAutoSync(){
+    clearTimeout(enTimer);enRequest++;enBusy=null;enDraft="";
+    enHint(autoSyncEnabled()?"المزامنة مفعّلة عند تعديل النص التالي.":"المزامنة متوقفة. عدّل اللغتين بشكل مستقل.");
+  }
   function enHint(txt) { const h = $("#ed-en-hint"); if (h) h.textContent = txt || ""; }
 
   // The last edited language is authoritative; stale async responses cannot overwrite later edits.
@@ -1860,6 +1862,7 @@ if (typeof document !== 'undefined' && document.body) {
     if(direction==="ar"&&$("#ed-body").readOnly){enRequest++;enManual=true;return;}
     syncDirection=direction;enRequest++;enManual=false;
     clearTimeout(enTimer);
+    if(!autoSyncEnabled()){enManual=true;enHint("المزامنة متوقفة. راجع النصين قبل الحفظ.");return;}
     enTimer=setTimeout(()=>{
       const task=translatePair(direction);enBusy=task;
       task.finally(()=>{if(enBusy===task)enBusy=null});
@@ -1900,7 +1903,9 @@ if (typeof document !== 'undefined' && document.body) {
     clearTimeout(enTimer);
     if(enBusy){try{await enBusy}catch{}}
     if(!state.editing||session!==enSession)return;
-    if($("#ed-body").value.trim()!==enSrc || $("#ed-en").value.trim()!==syncedEn){
+    const changedPair=$("#ed-body").value.trim()!==enSrc || $("#ed-en").value.trim()!==syncedEn;
+    const independent=!autoSyncEnabled();
+    if(!independent && changedPair){
       const ok=await translatePair(syncDirection);
       if(!ok){
         const ar=$("#ed-body").value.trim(),english=$("#ed-en").value.trim();
@@ -1912,7 +1917,7 @@ if (typeof document !== 'undefined' && document.body) {
     const body=$("#ed-body").value.trim(),en=$("#ed-en").value.trim();
     if(!body||!en){toast("أكمل نص الرد باللغتين أولًا.");return;}
     if(protectedValues(body)!==protectedValues(en))return toast("راجع الأرقام والحقول والروابط قبل الحفظ");
-    if(enDraft&&!window.confirm("راجعت الترجمة وتأكدت إن الإجراء والمدة والمبلغ مطابقين للأصل؟"))return;
+    if((enDraft || (independent&&changedPair))&&!window.confirm("راجعت النصين وتأكدت أن الإجراء والمدة والمبلغ مطابقون للمصدر؟"))return;
     try {
       if (state.newMode) {
         const title = $("#ed-title").value.trim() || "كيس جديد";
@@ -2260,7 +2265,6 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       const sess = await api("/api/session");
       state.role = (sess && sess.role) === "editor" ? "editor" : "owner";
-      showApp();
       if (state.role !== "owner") {
         const pb = $("#pass-btn"), ib = $("#import-btn"), inf = $("#import-file");
         $("#sync-library").hidden=true;
@@ -2269,6 +2273,7 @@ if (typeof document !== 'undefined' && document.body) {
         if (inf) inf.remove();
       }
       await loadStore();
+      showApp();
     } catch (e) { showGate(); }
     showView("home");
   }
@@ -2553,8 +2558,7 @@ if (typeof document !== 'undefined' && document.body) {
     $("#ed-save").onclick = saveEdit;
     $("#ed-translate").onclick = ()=>translateEditor("en");
     $("#ed-translate-ar").onclick = ()=>translateEditor("ar");
-    /* العربي هو الأصل: التعديل فيه بيحدّث الإنجليزي بعد ما يبطّل كتابة،
-       والتعديل اليدوي في الإنجليزي بيوقف الأوتوماتيك. */
+    $("#ed-auto-sync").onchange=toggleAutoSync;
     $("#ed-body").addEventListener("input", ()=>scheduleTranslate("en"));
     $("#ed-en").addEventListener("input", ()=>scheduleTranslate("ar"));
     $("#ed-cancel").onclick = ()=>{closeEditor();renderReply()};
