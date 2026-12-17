@@ -128,6 +128,7 @@ function normalizeReplies(rawCase, caseId) {
       kind,
       audience: audienceForKind(kind),
       title: text(rawReply.title),
+      workflowRank: Number.isFinite(rawReply.workflow_rank) ? rawReply.workflow_rank : 999,
       stage: text(rawReply.stage),
       ready,
       original,
@@ -260,6 +261,9 @@ function normalizeLibrary(raw) {
     cases.push({
       id: id || `case-${cases.length + 1}`,
       title: title || id,
+      familyId: firstText(rawCase.family_id, rawCase.familyId),
+      familyTitle: firstText(rawCase.family_title, rawCase.familyTitle),
+      familyRank: Number.isFinite(rawCase.family_rank) ? rawCase.family_rank : 999,
       sectionId,
       sectionName,
       hubId,
@@ -515,19 +519,23 @@ const relatedCases = [
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
   ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
 ];
-function casesForAudience(cases, audience) {
+function casesForAudience(cases, audience, options={}) {
   const list = Array.isArray(cases) ? cases : [];
   const wanted = audience === 'driver' ? 'driver' : 'customer';
   const kind = wanted === 'driver' ? 'captain' : 'rider';
   const seen = new Set();
   return list.flatMap(c => {
-    const ids=relatedCases.find(g=>g.includes(c.id));
-    if(ids && seen.has(ids))return [];
-    if(ids)seen.add(ids);
-    const family=ids?ids.map(id=>list.find(x=>x.id===id)).filter(Boolean):[c];
-    const replies = family.flatMap(x=>x.replies||[]).filter(r => r.kind === kind ||
+    const legacy=relatedCases.find(g=>g.includes(c.id));
+    const dynamic=options.groupFamilies&&c.familyId;
+    const groupKey=dynamic?"family:"+c.familyId:legacy;
+    if(groupKey && seen.has(groupKey))return [];
+    if(groupKey)seen.add(groupKey);
+    const family=dynamic?list.filter(x=>x.familyId===c.familyId):legacy?legacy.map(id=>list.find(x=>x.id===id)).filter(Boolean):[c];
+    let replies = family.flatMap(x=>(x.replies||[]).map(r=>({...r,sourceCaseTitle:x.title,sourceCaseId:x.id}))).filter(r => r.kind === kind ||
       (!r.kind && (c.audience || 'customer') === wanted));
-    return replies.length ? [{...c, title:family[0].title.replace(/\s*[-–]\s*(عميل|كابتن)$/, ""),keywords:[...(Array.isArray(c.keywords)?c.keywords:[]),...family.slice(1).map(x=>x.title)], audience:wanted, replies}] : [];
+    if(dynamic)replies.sort((a,b)=>(a.workflowRank??999)-(b.workflowRank??999));
+    const title=dynamic&&c.familyTitle?c.familyTitle:family[0].title.replace(/\s*[-–]\s*(عميل|كابتن)$/, "");
+    return replies.length ? [{...c,title,keywords:[...(Array.isArray(c.keywords)?c.keywords:[]),...family.slice(1).map(x=>x.title)], audience:wanted, replies}] : [];
   });
 }
 

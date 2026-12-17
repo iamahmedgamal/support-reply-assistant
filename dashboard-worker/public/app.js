@@ -22,10 +22,12 @@ const LOST_LABELS = {
   'p302-rider-s7':'لم يرد الكابتن — نتيجة المحاولات', 'p302-rider-s8':'وجود الجوال غير مؤكد — موافقة الكابتن أو انتهاء مدة البلاغ'
 };
 const LOST_ORDER = Object.keys(LOST_LABELS);
+const curatedFamilies = [["حادث سير — البلاغ والمتابعة",["s2-01","s2-02","s2-03"]],["الأسئلة الشخصية والكلام غير اللائق",["s3-04","s11-03"]],["اللمس أو محاولة الإمساك بالعميل",["s3-02","s10-09"]],["سلامة المركبة",["s5-03","s10-01"]],["اعتذار للعميل — صيغ بديلة",["s8-01","s8-06","s8-07"]],["اعتذار للكابتن — صيغ بديلة",["s9-01","s9-07","s9-08"]],["تغيير رقم الهاتف",["p78","p293"]],["التحقق من الهوية",["p79","p352"]],["حذف الحساب أو التطبيق",["p72","p297"]],["حظر كثرة إلغاء الطلبات",["p73","p298","p107"]],["حظر بسبب رحلة غير مدفوعة",["p74","p299"]],["حظر كثرة استخدام الأرقام",["p75","p300"]],["بلاغ غير محدد أو بدون رحلة",["p337","p338"]],["الأكواد والعروض والخصومات",["p80","p351","p103","p105","p610","p689"]],["الاسترداد — الطريقة والمدة والمتابعة",["p346","p316","p84","p551","p318","p514"]],["الدفع النقدي لرحلة إلكترونية",["p85","p306","p101","p324","p668","p693"]],["إلغاء رحلة مدفوعة عبر Apple Pay",["p86","p332"]],["الخصم المعلق أو غير المؤكد",["p95","p331","p87","p330","p97","p98","p336","p100","p347"]],["الخصم أكثر من مرة أو أكثر من بطاقة",["p88","p312","p99"]],["دفع مبلغ أكبر وعدم إعادة الباقي",["p425","p89","p386","p90","p385","p91","p92","p598"]],["المسار الطويل أو عدم إنهاء الرحلة — الدفع الإلكتروني",["p424-2","p93","p345","p94","p305"]],["إضافة وإزالة بطاقة الدفع",["p333","p96","p335"]],["تغيير طريقة الدفع",["p334","p350"]],["رسوم الإلغاء",["p102","p307"]],["السعر والوجهات المتعددة",["p304","p104","p391"]],["الرصيد السلبي وفشل الدفع",["p348","p349","p482"]],["رفع شكوى أو تحديد سببها",["p76","p77"]],["السلوك غير اللائق للكابتن",["p70","p599-2"]],["حجز الرحلة واختيار الفئة",["p82","p355","p690","p319"]],["الالتقاط والانتظار",["p731","p709","p321","p679","p320","p603","p604"]],["المسار أو الوجهة غير الصحيحة",["p380","p325","p597","p607","p734","p678"]],["بدء الرحلة أو إنهاؤها في غير الوقت الصحيح",["p322","p605","p670","p669","p658"]],["حالة المركبة ونظافتها",["p71","p661","p663","p594"]],["التكييف داخل المركبة",["p680","p606"]],["راكب إضافي أو رحلة مع عميل آخر",["p667","p677"]],["متطلبات التسجيل",["p116","p57","p118"]],["متابعة طلب التسجيل وتفعيله",["p244","p133","p61"]],["رفض التسجيل — المركبة أو الموديل",["p58","p168","p718","p59","p172","p170"]],["حساب أو رقم أو بريد مسجل سابقًا",["p62","p63","p180","p182","p186"]],["ملكية المركبة والتفويض",["p177","p176"]],["تغيير رقم الجوال",["p33","p189","p360","p191","p242","p653","p245"]],["تغيير البريد الإلكتروني",["p197","p692"]],["تغيير المدينة",["p54","p195"]],["الاسم الظاهر للعميل وتحديثه",["p389","p388"]],["كلمة المرور أو رمز التحقق",["p55","p192","p730"]],["إضافة أو تحديث الحساب البنكي",["p51","p198","p194","p648","p745","p361","p643","p626","p768","p766","p243"]],["إضافة مركبة — الطلب والمتابعة والنتيجة",["p174","p24-2","p460","p459","p175","p179","p183"]],["رفع الاستمارة أو المستندات",["p185","p187"]],["تحديث الصورة الشخصية",["p251","p252","p479","p515"]],["إضافة أو تغيير الفئة",["p157","p171","p173","p725","p724","p510","p651","p760","p579","p759","p484"]],["شركة الحساب والمستحقات",["p288","p458","p289","p290"]],["الرحلات المجدولة — التفعيل والتنبيهات والتوقف",["p649","p574","p583","p575","p584","p576"]],["سرا المطار — التشغيل والخروج",["p286","p287","p285","p506"]],["مواقف بولت بالمطار",["p375","p493"]],["رحلات نقدية أو إلكترونية — التشغيل والإيقاف",["p284","p140","p141"]],["القبول التلقائي وإيقاف تلقي الطلبات",["p253","p505","p52","p512"]],["الطلبات خارج نطاق القطر",["p53","p254","p557"]],["معدل القبول ودرجة السائق",["p22","p257","p520","p524","p448","p451","p256","p756"]],["تقييم العملاء",["p516","p366","p755"]],["تغيير الوجهة أو إضافة نقطة توقف",["p518","p523","p613"]],["نقاط الكابتن وتصنيفها",["p378","p377","p379","p384","p611","p543"]],["دوري بولت",["p685","p686","p687","p688"]],["المكافآت — الاستحقاق والمتابعة",["p260","p771","p401","p402","p403","p400","p404","p426","p427"]],["دعوة صديق وكود الإحالة",["p508","p258","p292","p387","p447","p23"]],["التدريب في التطبيق",["p495","p498"]],["بلاغ الضرر بالمركبة",["p617","p469","p341","p342"]],["رسوم غسيل المركبة",["p343","p470"]],["متابعة التواصل مع الكابتن أو العميل",["p641","p502","p504","p496","p497"]],["التواصل عبر التطبيق",["p49","p265"]],["بلاغ عميل وهمي أو سوء تصرف",["p32","p255"]],["اقتراح بشأن بولت",["p69","p282"]],["رسالة بدون مشكلة",["p50","p266"]],["قنوات التواصل وبيانات الشركة",["p48","p264","p468","p612","p263"]],["التحقق من الصورة الشخصية",["p30","p160","p578","p752","p615","p758","p757"]],["رفض الطلبات — الحظر المؤقت والنهائي",["p28","p156","p27","p158"]],["حظر انخفاض التقييم أو درجة السائق",["p754","p454"]],["حظر شكاوى العملاء",["p443","p444"]],["رحلة خارج التطبيق — الحظر",["p483","p486"]],["مدة رحلة قصيرة — الحظر",["p475","p489"]],["رحلات وهمية — الحظر",["p163","p363"]],["انتهاء أو تحديث مستندات المركبة",["p120","p556","p442","p765","p146"]],["موديل المركبة — الحظر",["p151","p152","p719"]],["طلب موافقة أبشر — النتيجة",["p149","p150"]],["حظر المستندات غير المتطابقة أو المزورة",["p636","p635","p657"]],["حالة الحظر أو رفعه",["p26","p166","p167"]],["مراجعة الرصيد وتوضيح الحساب",["p36","p121","p529","p528","p531","p530"]],["التحويل الأسبوعي ومعرفة المبالغ",["p39","p122","p40","p124","p125","p457"]],["الحوالة البنكية لم تصل — المتابعة",["p41","p42","p123","p527","p660","p695","p737","p344"]],["مشكلات الحساب البنكي والتحويل",["p571","p721","p720","p722","p723"]],["رصيد أقل من الحد الأدنى للتحويل",["p126","p441","p763"]],["سداد المديونية — الطريقة وحالة السداد",["p130","p131","p630","p44","p134","p135","p132"]],["مستندات الفواتير والملخصات",["p143","p144","p697"]],["إيراد رحلة إلكترونية غير ظاهر",["p47","p137","p139"]],["حذف الحساب — الطلب والحالة والمتابعة",["p37-2","p746","p246","p247","p634","p390","p631","p485","p488","p239","p558","p452","p236","p476","p487","p748","p747","p420","p419"]],["سعر الرحلة — الاستفسار أو المراجعة",["p17","p453","p210"]],["السعر أصبح صفرًا",["p227","p356","p357","p358"]],["رسوم المطار حسب الموقع",["p68","p573","p572","p654","p655","p726","p727"]],["نسبة بولت والرسوم",["p249","p209","p567","p200","p499"]],["رفع مراجعة على الرحلة — الطلب والمتابعة",["p513","p213","p216","p462","p208","p217","p477","p699","p220"]],["رسوم الإلغاء — الطلب وشروط الحالة والنتيجة",["p34-2","p736","p231","p522","p409","p549","p632","p410","p415","p280","p232","p229","p422","p279","p700","p620","p621","p555","p652","p646","p540"]],["عدم الدفع أو الدفع بمبلغ أقل",["p35-2","p732","p733","p218","p214","p215"]],["المسار المختلف أو السعر غير المتوقع",["p18","p202","p450","p203","p713","p201","p764","p501"]],["الرحلة لم تبدأ أو لم تنتهِ بطريقة صحيحة",["p19-2","p205","p21-2","p207","p535","p536","p538","p539","p20","p283"]],["تغيير الوجهة أو نقطة التوقف",["p548","p580","p533","p712"]],["الرحلة لم تحدث — نتيجة مراجعة السعر",["p206","p471","p472","p473","p534","p569","p568"]],["الرحلات الوهمية — التعويض",["p221","p368","p367"]],["التعويض — طريقة الإضافة والمتابعة والنتيجة",["p224","p268","p269","p359","p577","p714","p715","p716","p270","p467","p772","p463","p219"]],["اختلاف مبلغ التعويض عن المتوقع",["p222","p327","p466","p751"]],["السعر صفر — نتيجة التعويض",["p273","p272","p370","p369","p274","p383"]],["السعر غير صفر — نتيجة التعويض",["p275","p276","p372","p371","p278","p277","p382"]]];
 const relatedCases = [
   ['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164'],
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
-  ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13']
+  ['s7-01','s7-03'], ['s4-03','s11-02'], ['s4-04','s11-12','s11-13'],
+  ...curatedFamilies.map(x=>x[1])
 ];
 // Families are explicit, source-verified links; never infer disciplinary stages.
 function familyKey(c) { return relatedCases.find(g => g.includes(c.id))?.[0] || c.id; }
@@ -40,6 +42,8 @@ function groupedCases(items) {
 function displayCaseTitle(c) {
   if(familyKey(c)==="lost-general")return "غرض مفقود — جميع الحالات";
   if(c.id==="p302")return "جوال مفقود — جميع الحالات";
+  const curated=curatedFamilies.find(x=>x[1].includes(c.id));
+  if(curated)return curated[0];
   const members=familyMembers(c);
   return members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title;
 }
@@ -469,7 +473,7 @@ if (typeof document !== 'undefined' && document.body) {
     for(const c of cases) {
       const g=relatedCases.find(ids=>ids.includes(c.id));
       if(g){
-        const extra=cases.filter(x=>g.includes(x.id)).map(x=>x.title).join(" ");
+        const extra=cases.filter(x=>g.includes(x.id)).map(x=>x.title).join(" ")+" "+(curatedFamilies.find(x=>x[1].includes(c.id))?.[0]||"");
         c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
       }
       for(const r of c.replies){
@@ -555,6 +559,32 @@ if (typeof document !== 'undefined' && document.body) {
     }
     const badParty=cases.find(c=>c.id==="p642")?.replies.find(r=>r.id==="p642-captain");
     if(badParty){badParty.review=true;badParty.roleMismatch=true;}
+    // Deterministic bilingual QA on every current reply; never rewrite policy or infer missing numbers.
+    for(const c of cases)for(const r of c.replies){
+      if(c.internal||r.kind==="staff"||r.fragment)continue;
+      const ov=overrideFor(c,r),ar=String(ov?.body??r.body??""),en=String(ov?.en??r.en??"");
+      const nums=numericSignature(ar),enNums=numericSignature(en);
+      r.auditNumbers=!!(ar.trim()&&en.trim()&&JSON.stringify(nums)!==JSON.stringify(enNums));
+      if(r.auditNumbers)r.enNew=true;
+      const original=String(r.orig||""),sourceNums=numericSignature(original);
+      r.auditSourceNumbers=!!(r.prov==="src"&&original.trim()&&nums.some(n=>!sourceNums.includes(n)));
+      const female=ov?.body?applyGender(ov.body,"f"):String(r.f||ar);
+      r.auditGenderNumbers=JSON.stringify(nums)!==JSON.stringify(numericSignature(female));
+      if(r.auditGenderNumbers)r.review=true;
+    }
+    // A family is one navigable case. Keep source sections on members for provenance,
+    // but route the dashboard through the first existing source case's section.
+    const byId=new Map(cases.map(c=>[c.id,c]));
+    for(const ids of relatedCases){
+      const members=ids.map(id=>byId.get(id)).filter(Boolean);
+      if(members.length<2)continue;
+      const primary=members[0];
+      for(const c of members){
+        if(!!c.internal!==!!primary.internal)continue;
+        c.sourceSection=c.section;
+        c.section=primary.section;
+      }
+    }
     state.cases = cases;
     let secs = data.sections.map((s) => ({ ...s }));
     for (const s of LEGACY_SECTIONS) {
@@ -592,7 +622,7 @@ if (typeof document !== 'undefined' && document.body) {
         "</optgroup>").join("");
     }
 
-    $("#brand-count").textContent = fmtNum(cases.length) + " كيس";
+    $("#brand-count").textContent = fmtNum(groupedCases(cases).length) + " حالة" + " · " + fmtNum(cases.length) + " مرجع";
     renderProvCount();
   }
 
@@ -761,7 +791,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function reviewDesk() {
-    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر"].map(k=>[k,[]]));
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة الأرقام مع الأصل"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
     for (const c of state.cases) {
@@ -775,6 +805,8 @@ if (typeof document !== 'undefined' && document.body) {
         if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
         if (r.review || r.enNew || r.prov==="edit" || ov?.body) groups.get("محتاج مراجعة").push({c,r});
         if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
+        if(r.auditNumbers||r.auditGenderNumbers)groups.get("اختلاف الأرقام بين اللغات").push({c,r});
+        if(r.auditSourceNumbers)groups.get("مراجعة الأرقام مع الأصل").push({c,r});
       }
     }
     $("#desk-total").textContent = fmtNum(count)+" رد · الفئات ممكن تتداخل";
@@ -950,8 +982,8 @@ if (typeof document !== 'undefined' && document.body) {
     b.className = "row";
     b.innerHTML = `<span class="r-title">${withSection ? `<span class="r-sec">${esc(sectionNameOf(c))}</span> ` : ""}${esc(displayCaseTitle(c))}${c.caseLabel ? ` <span class="r-case">${esc(c.caseLabel)}</span>` : ""}</span>
       <span class="r-badges">${kinds.map((k) => `<span class="kbadge k-${k}">${esc((KINDS.find((x) => x.id === k) || {}).label || k)}</span>`).join("")}
-      ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} مراحل</span>` : ""}
-      ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">مكتوب جديد</span>` : ""}</span>
+      ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} حالات / صيغ</span>` : ""}
+      ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">محتاج مراجعة</span>` : ""}</span>
       <span class="r-arrow">←</span>`;
     b.onclick = () => {state.kind=(state.view==="search" && $("#filter-kind").value) || "rider";openCase(c.id);};
     return b;
@@ -1324,6 +1356,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (r.gap) return r.gap;
     if (r.needsInput && state.mode==="orig")return "الحقول في النسخة الجاهزة";
     if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
+    if(state.lang==="en"&&r.auditNumbers)return "راجع الأرقام بين العربي والإنجليزي";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
       state.mode==="orig" ? r.orig : bodyFor(c,r,"");
@@ -1512,18 +1545,19 @@ if (typeof document !== 'undefined' && document.body) {
     const family=familyMembers(state.kase);
     const base=family.flatMap(c=>c.replies.map(r=>({c,r})));
     const isLost=LOST_IDS.has(state.kase.id);
+    const isFamily=family.length>1;
     if(isLost)base.sort((a,b)=>{const rank=r=>LOST_ORDER.includes(r.id)?LOST_ORDER.indexOf(r.id):999;return rank(a.r)-rank(b.r)});
     const key=familyKey(state.kase),routes=ranked(base,state.store.layout?.replyOrder?.[key],x=>x.r.id);
     const active=routes.filter(x=>!x.r.fragment);
     list.replaceChildren();
     const bar=document.createElement("div");bar.className="order-toolbar";
-    const summary=document.createElement("span");summary.textContent=isLost?"اختر الرد بحسب نتيجة الحالة، وليس بالضرورة تنفيذ كل الردود.":"ترتيب الردود حسب طريقة عملك.";bar.append(summary);
+    const summary=document.createElement("span");summary.textContent=isLost||isFamily?"اختر الرد المطابق لمرحلة الحالة أو نتيجتها. الردود بدائل، وليست إجراءات إلزامية متتابعة.":"ترتيب الردود حسب طريقة عملك.";bar.append(summary);
     if(state.role==="owner")bar.append(arrangeButton("ترتيب الردود",arrangingReplies,()=>{arrangingReplies=!arrangingReplies;renderReply()}));
     list.append(bar);
     if(state.kase.id==="p302"){
       const link=document.createElement("button");link.className="btn btn-quiet btn-sm";link.textContent="ردود الكابتن المشتركة للبحث والموافقة والنتائج";link.onclick=()=>openCase("lost-general");list.append(link);
     }
-    if(arrangingReplies||isLost||state.store.layout?.replyOrder?.[key]){
+    if(arrangingReplies||isLost||isFamily||state.store.layout?.replyOrder?.[key]){
       // Workflow mode: one timeline across recipients, with per-recipient inputs shared.
       const partyBar=document.createElement("div");partyBar.className="order-toolbar";
       for(const kind of ["rider","captain"]){
@@ -1536,7 +1570,7 @@ if (typeof document !== 'undefined' && document.body) {
         partyBar.append(control);
       } list.append(partyBar);
     }
-    const sequence=arrangingReplies||isLost||!!state.store.layout?.replyOrder?.[key];
+    const sequence=arrangingReplies||isLost||isFamily||!!state.store.layout?.replyOrder?.[key];
     const sequenceBlocks=new Map();
     for(const kind of KINDS){
       const items=routes.filter(x=>x.r.kind===kind.id && !x.r.fragment);
@@ -1583,6 +1617,7 @@ if (typeof document !== 'undefined' && document.body) {
           const outer=document.createElement("section");outer.className="sequence-step";
           const header=document.createElement("div");header.className="order-toolbar";
           const label=document.createElement("strong");label.textContent=kind.id==="rider"?"العميل":kind.id==="captain"?"الكابتن":kind.label;header.append(label);
+          if(isFamily&&!isLost){const condition=document.createElement("span");condition.className="sequence-condition";condition.textContent=c.title;header.append(condition)}
           if(arrangingReplies&&state.role==="owner")header.append(orderControls(active,active.indexOf(active.find(x=>x.r.id===r.id)),x=>x.r.id,"replyOrder",key,renderReply));
           outer.append(header,el);sequenceBlocks.set(r.id,outer);
         }else section.append(el);
@@ -1677,6 +1712,11 @@ if (typeof document !== 'undefined' && document.body) {
      (نداء /api/translate على Workers AI). لو الإنجليزي اتعدّل بإيد، الأوتوماتيك بيقف
      وما بيكتبش فوق الشغل اليدوي، والزرار اليدوي بيفضل موجود. */
   let enSession = 0, enRequest = 0, enDraft = "";
+  function numericSignature(value){
+    let t=latinDigits(String(value||"")).replace(/\{\{[^}]*\}\}|https?:\/\/[^\s]+/g," ").replace(/٫/g,".").replace(/٬/g,",");
+    t=t.replace(/(?<=\d),\s*(?=\d{3}\b)/g,"");
+    return [...new Set((t.match(/\d+(?:[.:]\d+)*(?:\s*[%٪])?/g)||[]).map(x=>x.replace(/\s/g,"").replace(/٪/g,"%")))].sort();
+  }
   function protectedValues(text) {
     return JSON.stringify((latinDigits(text).replace(/[٠-٩]/g, d => String(d.charCodeAt(0)-1632))
       .replace(/٫/g, ".").match(/\{\{[^{}]+\}\}|https?:\/\/[^\s]+|\d+(?:[.,:]\d+)*(?:%|٪)?/g) || [])
@@ -2135,6 +2175,18 @@ if (typeof document !== 'undefined' && document.body) {
 
   function buildLibraryExport() {
     const procs = window.PROCEDURES || {};
+    const workflowRanks=new Map(),caseRanks=new Map();
+    for(const sec of state.sections){
+      const rows=ranked(groupedCases(state.cases.filter(c=>c.section===sec.id)),state.store.layout?.caseOrder?.[sec.id],familyKey);
+      for(const [i,c] of rows.entries()){
+        const family=familyMembers(c),key=familyKey(c);
+        let routes=family.flatMap(x=>x.replies.map(r=>({c:x,r})));
+        if(LOST_IDS.has(c.id))routes=routes.sort((a,b)=>(LOST_ORDER.includes(a.r.id)?LOST_ORDER.indexOf(a.r.id):999)-(LOST_ORDER.includes(b.r.id)?LOST_ORDER.indexOf(b.r.id):999));
+        routes=ranked(routes,state.store.layout?.replyOrder?.[key],x=>x.r.id);
+        for(const x of family)caseRanks.set(x.id,i);
+        for(const [j,x] of routes.entries())workflowRanks.set(x.r.id,j);
+      }
+    }
     const secHub = {};
     const sections = state.sections.map((s) => {
       secHub[s.id] = s.hub;
@@ -2168,7 +2220,8 @@ if (typeof document !== 'undefined' && document.body) {
           kind: r.kind || "rider",
           stage: r.stage || "",
           title: r.prov==="draft" ? "صياغة مقترحة · "+(r.title||"") : r.alternative ? r.stage : r.title || "",
-          review: !!r.review || r.prov === "ours", prov:r.prov || "",
+          review: !!(r.review || r.qualityHold || r.roleMismatch || r.gap) || r.prov === "ours", prov:r.prov || "",
+          workflow_rank: workflowRanks.get(r.id) ?? 999,
           fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
           ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: ovr?.en ? normName(ovr.en) : r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
@@ -2189,8 +2242,12 @@ if (typeof document !== 'undefined' && document.body) {
         id: c.id,
         title: LOST_IDS.has(c.id) && (c.id==="p302" || c.id==="lost-general") ? displayCaseTitle(c) : c.title || "",
         section: c.section,
+        source_section: c.sourceSection || c.section,
+        family_id: familyKey(c),
+        family_title: displayCaseTitle(c),
         hub: secHub[c.section],
         order: Number(c.order) || 0,
+        family_rank: caseRanks.get(c.id) ?? 999,
         source: c.custom ? "custom" : (c.legacy ? "wiki" : "word"),
         review: replies.some((r) => r.review),
         auto_sorted: !!c.auto,
@@ -2198,7 +2255,7 @@ if (typeof document !== 'undefined' && document.body) {
         replies,
       });
     }
-    cases.sort((a, b) => (secOrder[a.section] - secOrder[b.section]) || (a.order - b.order) ||
+    cases.sort((a, b) => (secOrder[a.section] - secOrder[b.section]) || (a.family_rank-b.family_rank) || (a.order - b.order) ||
       (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
     const count = {};
     for (const c of cases) count[c.section] = (count[c.section] || 0) + 1;

@@ -82,7 +82,7 @@ function stageChoices(item,options) {
   if(all.length<2)return [];
   return all.map(r=>{
     const card=makeCard(item,r,{...options,single:true});
-    return {label:r.title||r.stage||r.id,card:!r.review && !(options.language==="en" && r.english?.review) ? card : null};
+    return {label:[r.sourceCaseTitle && r.sourceCaseTitle!==item.title?r.sourceCaseTitle:"",r.title||r.stage||r.id].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(" · "),card:!r.review && !(options.language==="en" && r.english?.review) ? card : null};
   });
 }
 function replyFor(caseItem, gender, language) {
@@ -142,7 +142,7 @@ function browse(library, options) {
   const all = (library && library.cases) || [];
   const audience = opts.audience === 'driver' ? 'driver' : 'customer';
   const language = opts.language === 'en' ? 'en' : 'ar';
-  const cases = casesForAudience(all, audience);
+  const cases = casesForAudience(all, audience,{groupFamilies:true});
   const limit = Math.max(1, Math.min(200, Number(opts.limit) || 40));
   const cards = [];
   for (const caseItem of cases) {

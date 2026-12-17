@@ -878,3 +878,5 @@ body{font-size:16px;color-scheme:dark}
 .order-row{display:flex;align-items:center;gap:8px}.order-row>.row{flex:1;min-width:0}.order-controls{display:inline-flex;gap:5px;flex:none}.order-controls button{min-width:36px;font-size:18px;line-height:1.2}
 .sequence-step{margin-bottom:10px}.sequence-step>.order-toolbar{border-top:1px solid var(--line);padding:10px 0 4px}.sequence-step .reply-block{margin:0}.sequence-step strong{color:var(--text)}
 #editor{scroll-margin-top:120px}
+
+.sequence-condition{flex:1;font-weight:500;color:var(--text);min-width:120px;overflow-wrap:anywhere}.sequence-step .order-toolbar strong{color:var(--accent)}

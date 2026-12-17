@@ -79,3 +79,19 @@ test('window selection only resolves an eligible Beehive window, never unrelated
  assert.equal(chooseWindow([a,b,c],'window:99:0'),null);
  assert.equal(chooseWindow([{id:'window:4:0',name:'Beehive - Case 123'}]).id,'window:4:0');
 });
+
+test('workflow browsing groups only matching recipients and keeps source conditions', () => {
+  const {normalizeLibrary,casesForAudience}=require('../src/library');
+  const manual=require('../src/manual');
+  const raw={cases:[
+    {id:'a',title:'First condition',section:'payment',family_id:'a',family_title:'Payment',family_rank:0,replies:[{id:'a-r',kind:'rider',workflow_rank:1,ready:{m:'First',en:'First'}}]},
+    {id:'b',title:'Second condition',section:'payment',family_id:'a',family_title:'Payment',family_rank:0,replies:[{id:'b-r',kind:'rider',workflow_rank:0,ready:{m:'Second',en:'Second'}},{id:'b-c',kind:'captain',ready:{m:'Captain',en:'Captain'}}]},
+  ]};
+  const library=normalizeLibrary(raw); 
+  const exact=casesForAudience(library.cases,'customer');assert.equal(exact.length,2);
+  const grouped=manual.browse(library,{audience:'customer',language:'en'});assert.equal(grouped.cards.length,1);
+  assert.equal(grouped.cards[0].caseTitle,'Payment');
+  assert.deepEqual(grouped.cards[0].choices.map(x=>x.card.replyId),['b-r','a-r']);
+  assert.ok(grouped.cards[0].choices[0].label.includes('Second condition'));
+  const captain=manual.browse(library,{audience:'driver',language:'en'});assert.equal(captain.cards[0].replyId,'b-c');
+});
