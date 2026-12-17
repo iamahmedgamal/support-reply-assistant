@@ -479,6 +479,7 @@ if (typeof document !== 'undefined' && document.body) {
       for(const r of c.replies){
         const qnote=overrideFor(c,r)?.note||"";
         if(qnote.startsWith("QA_FRAGMENT:")){r.fragment=true;r.review=true;}
+        if(qnote.startsWith("QA_SOURCE_CONFIRMED:")&&r.orig&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en){r.prov="src";r.sourceVerified=true;r.review=false;r.missing=false;}
         if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
         if(qnote.startsWith("QA_APPROVED:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en&&!r.missing){r.review=false;r.enNew=false;}
         const activeOverride=overrideFor(c,r);
@@ -1407,7 +1408,7 @@ if (typeof document !== 'undefined' && document.body) {
 
     const ref=document.createElement("small");
     ref.className="reply-ref";
-    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?"من نسخة الويكي الأصلية":"نسخة المكتبة",r.id].join(" · ");
+    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?(overrideFor(c,r)?.note?.startsWith("QA_SOURCE_CONFIRMED:")?"من ملف ردود السلامة":"من نسخة الويكي الأصلية"):"نسخة المكتبة",r.id].join(" · ");
     if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
       const source=bodyFor(c,r,"");
       if(source!==refineCourtesy(source,r.kind))ref.textContent+=" · صياغة محسّنة";
@@ -2022,7 +2023,15 @@ if (typeof document !== 'undefined' && document.body) {
               state.store.layout=state.store.layout||{};state.store.layout.moves=state.store.layout.moves||{};state.store.layout.moves[c.id]=v.moveTo;moved++;continue;
             }
             const r=c.replies.find(x=>x.id===v.replyId),key=r?c.id+"|"+r.id:"",old=state.store.overrides[key];
-            if(!r||r.fragment||r.prov!=="src"||String(r.orig||"").trim()!==String(v.expectedOriginal||"").trim())continue;
+            if(!r||r.fragment||String(r.orig||"").trim()!==String(v.expectedOriginal||"").trim())continue;
+            if(v.confirmSource===true && r.prov==="ours" && !old?.body && !old?.en && String(r.body||"").trim()===String(v.expectedBody||"").trim() && v.body?.trim() && v.en?.trim() && protectedValues(v.body)===protectedValues(v.en)){
+              state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_SOURCE_CONFIRMED: النص من ملف ردود السلامة المرفق؛ صياغة مطابقة",at:new Date().toISOString(),by:"owner"};
+              applied++;repaired++;continue;
+            }
+            if(v.archive===true && r.prov==="ours" && r.missing && !old?.body && !old?.en && !String(r.body||"").trim() && c.replies.some(x=>x!==r&&!x.missing&&String(overrideFor(c,x)?.body||x.body||"").trim())){
+              state.store.overrides[key]={body:"",note:"QA_FRAGMENT: صفحة متعددة الفروع؛ العنوان الفارغ ليس ردًا",at:new Date().toISOString(),by:"owner"};archived++;continue;
+            }
+            if(r.prov!=="src")continue;
             if(v.enOnly?.trim() && old?.body && !old?.en && String(old.body).replace(/\s+/g," ").trim()===String(v.expectedBody||"").replace(/\s+/g," ").trim() && protectedValues(normName(old.body))===protectedValues(normName(v.enOnly))){
               state.store.overrides[key]={...old,en:latinDigits(v.enOnly),at:new Date().toISOString(),by:"owner"};applied++;continue;
             }
@@ -2407,7 +2416,7 @@ if (typeof document !== 'undefined' && document.body) {
         const ids=lib=>new Set(lib.cases.flatMap(c=>c.replies.map(r=>r.id)));
         const previous=ids(old),next=ids(data);
         // A deliberately archived, source-equivalent duplicate is the only allowed disappearance.
-        const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>r.id==="p164-captain"&&r.fragment).map(r=>r.id));
+        const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>["p164-captain","p301-rider"].includes(r.id)&&r.fragment).map(r=>r.id));
         if(!next.size || [...previous].some(id=>!next.has(id)&&!allowedArchive.has(id))){
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
