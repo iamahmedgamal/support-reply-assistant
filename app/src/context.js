@@ -19,7 +19,7 @@ function orderedTurns(lines, customerSide) {
   const out = [];
   for (const r of rows) {
     // البوت واللي مش معروف مايدخلوش السياق: البوت مستبعد من أي حساب
-    if (r.role === 'bot' || r.role === 'unknown') continue;
+    if (['bot','unknown','internal','uncertain-team'].includes(r.role)) continue;
     if (r.role === 'customer') { out.push({ side: 'customer', text: r.text, l: r.l }); continue; }
     if (r.role === 'team') { out.push({ side: 'agent', text: r.text, l: r.l }); continue; }
     if (r.side !== 'left' && r.side !== 'right') continue;
@@ -152,3 +152,4 @@ function panelMeta(lines) {
 }
 
 module.exports = { buildTranscript, panelMeta, orderedTurns };
+

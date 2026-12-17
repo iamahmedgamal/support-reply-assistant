@@ -470,10 +470,12 @@ function render(next) {
   if (warn) {
     const bits = ['قُرئ من الشاشة فقط'];
     if (state.truncatedTop) bits.push('فيه رسائل فوق مش ظاهرة');
-    if (state.botWarning) bits.push('مش متأكد من رسايل البوت — راجع الرد قبل النسخ');
+    if (state.uncertainReply) bits.push('فيه رسالة من جهة الفريق غير مؤكدة كَرَدّ عام — راجع المحادثة قبل النسخ');
+    if (state.issueLabel) bits.push('تصنيف الحالة: '+state.issueLabel);
+    if (state.botWarning && !state.uncertainReply) bits.push('مش متأكد من رسايل البوت — راجع الرد قبل النسخ');
     warn.textContent = bits.join(' · ');
     warn.classList.toggle('hidden', !hasCustomer && !state.botWarning);
-    warn.classList.toggle('warn', Boolean(state.botWarning || state.truncatedTop));
+    warn.classList.toggle('warn', Boolean(state.botWarning || state.truncatedTop || state.uncertainReply));
   }
 
   const botTeach = $('bot-teach');
@@ -783,4 +785,5 @@ if (typeof document !== 'undefined' && document.body) {
 }
 
 $("crop-preset").onchange=()=>window.app.cropPreset($("crop-preset").value);
+
 

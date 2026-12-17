@@ -116,6 +116,8 @@ function pushState(extra) {
     needsSide: false,
     answerTarget: null,
     botWarning: false,
+    uncertainReply: false,
+    issueLabel: "",
     readFromScreenOnly: true,
     truncatedTop: false,
     setup: setupNeeded,
@@ -217,7 +219,7 @@ async function readOnce() {
     if(!ocr.ok || !analysis?.messageLike){
       resetScreen();pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});return;
     }
-    const key=JSON.stringify([win.hwnd,win.title,analysis.lines.map(l=>l.text)]);
+    const key=JSON.stringify([win.hwnd,win.title,analysis.issue?.label,analysis.lines.map(l=>[l.text,l.internalNote,l.confirmedPublic])]);
     if (screenKey !== key) resetScreen();
     screenKey = key;
     firstRead = false;
@@ -234,7 +236,7 @@ async function readOnce() {
     const savedBotLabels = Array.isArray(config.botLabels) ? config.botLabels.filter(Boolean) : [];
     const botSeen = lines.some((l) => l.role === 'bot');
     // مفيش علامة بوت ظاهرة ومفيش تعليم محفوظ → تحذير صريح، مش سكوت
-    const botWarning = !botSeen && savedBotLabels.length === 0 && lines.length >= 3;
+    const botWarning = !botSeen && savedBotLabels.length === 0 && lines.some(l=>l.role === "uncertain-team");
     const truncatedTop = Boolean(lines.length && Number(lines[0].tp) <= 40);
 
     if (!verdict.target) {
@@ -261,7 +263,7 @@ async function readOnce() {
     }
 
     lastAnalysis = analysis;
-    const picked = { ok: true, text: verdict.target.text, side: config.taughtSide };
+    const picked = { ok: true, text: verdict.contextText || verdict.target.text, side: config.taughtSide };
     nameChoices = nameCandidates(analysis, picked.text);
     let method = 'text';
     let aiNote = '';
@@ -309,6 +311,8 @@ async function readOnce() {
       gender,
       genderReason,
       pending: true,
+      uncertainReply: Boolean(verdict.uncertain),
+      issueLabel: analysis.issue?.label||"",
       answerTarget,
       botWarning,
       truncatedTop,
@@ -511,16 +515,8 @@ function contextFor(text, language) {
   const analysis = lastAnalysis || { lines: [] };
   const lines = analysis.lines || [];
   const name = nameChoices.length ? nameChoices[0].text : '';
-  // عمود المحادثة = عمود رسالة العميل وعمود آخر رد لينا. البانل الجانبي برّه الاتنين.
-  const customerLine = lines.find((l) => String(l.text || '').trim() === String(text || '').trim())
-    || lines.filter((l) => l.side === 'right').pop() || null;
-  const agentLine = lines.filter((l) => l.side === 'left').pop() || null;
-  const columns = {
-    customer: customerLine ? Number(customerLine.l) : NaN,
-    agent: agentLine ? Number(agentLine.l) : NaN
-  };
   const transcript = buildTranscript(analysis, {
-    customerName: name, language, maxChars: 12000, columns, customerSide: config.taughtSide || 'left'
+    customerName: name, language, maxChars: 12000, customerSide: config.taughtSide || 'left'
   });
   const fromScreen = panelMeta(lines);
   const meta = Object.assign({}, fromScreen, config.caseMeta || {});
@@ -535,14 +531,14 @@ function contextFor(text, language) {
 
 async function buildCards(text) {
   const language = currentLanguage(text);
-  // Use the preceding customer line only when the final line is too short to match.
+  // Match the full unanswered customer turn; a recognized issue chip is separate evidence.
   let built = candidateList(text, language);
-  if (!built.list.length && text.trim().split(/\s+/).length <= 4) {
-    const previous = (lastAnalysis?.lines || []).filter(l => l.role === 'customer' && l.text !== text).at(-1);
-    if (previous && previous.text) {
-      built = candidateList(previous.text + ' ' + text, language);
-      for (const card of built.list) card.reason = 'المطابقة تشمل رسالة العميل السابقة';
-    }
+  const issue=lastAnalysis?.issue;
+  if(issue?.query){
+    const byIssue=candidateList(issue.query,language);
+    for(const card of byIssue.list)card.reason='مطابقة تصنيف الحالة الظاهر على الشاشة';
+    const seen=new Set();
+    built={englishMissing:Math.max(built.englishMissing,byIssue.englishMissing),list:[...byIssue.list,...built.list].filter(c=>!seen.has(c.id)&&seen.add(c.id))};
   }
   const candidates = built.list;
   const ctx = contextFor(text, language);
@@ -815,4 +811,5 @@ ipcMain.handle('pin', async (event, pinned) => {
 });
 
 ipcMain.handle('quit', async () => { app.quit(); return true; });
+
 

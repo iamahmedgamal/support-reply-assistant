@@ -95,3 +95,44 @@ test('workflow browsing groups only matching recipients and keeps source conditi
   assert.ok(grouped.cards[0].choices[0].label.includes('Second condition'));
   const captain=manual.browse(library,{audience:'driver',language:'en'});assert.equal(captain.cards[0].replyId,'b-c');
 });
+
+
+test('private note footer cannot close a customer turn; both messages remain for matching',()=>{
+ const {analyzeBlocks,issueFromHeader}=require('../src/screen-ocr');
+ const {classifyLines,pendingReply}=require('../src/reader');
+ const {buildTranscript}=require('../src/context');
+ const row=(text,x,y,w)=>({text,bbox:{x0:x,y0:y,x1:x+w,y1:y+15},confidence:90});
+ const blocks=[{paragraphs:[{lines:[
+   row('وصلت الموقع من نص ساعة تقريبا',40,390,220),
+   row('والحين الرحلة قائمة',40,425,160),
+   row('Customer · Today, 09:00',40,455,180),
+   row('عميل',900,490,45),
+   row('Agent · Today, 09:07 · Internal Note',730,515,255),
+ ]}]}];
+ const analysis=analyzeBlocks(blocks,{width:1000,height:600});
+ const lines=classifyLines(analysis,'left',[]);
+ assert.equal(lines.at(-1).role,'internal');
+ assert.ok(!lines.some(l=>l.text.includes('Internal Note')));
+ const verdict=pendingReply(lines);
+ assert.equal(verdict.pending,true);
+ assert.equal(verdict.target.text,'والحين الرحلة قائمة');
+ assert.equal(verdict.contextText,'وصلت الموقع من نص ساعة تقريبا والحين الرحلة قائمة');
+ const transcript=buildTranscript({...analysis,lines},{customerSide:'left'});
+ assert.equal(transcript.customerTurns,2);
+ assert.equal(transcript.agentTurns,0);
+ assert.equal(issueFromHeader("Select Issues My driver didn't finish the trip on time").query,'الكابتن لم ينهي الرحلة');
+ assert.equal(issueFromHeader('Select Issues Trip fare'),null);
+});
+test('uncertain right-side text does not prevent suggestions',()=>{
+ const {classifyLines,pendingReply}=require('../src/reader');
+ const lines=classifyLines({screenOnly:true,lines:[{text:'الرحلة قائمة',side:'left',tp:1},{text:'عميل',side:'right',tp:2}]},'left',[]);
+ const v=pendingReply(lines);
+ assert.equal(v.pending,true);assert.equal(v.uncertain,true);
+});
+test('only positively identified public reply can close a turn; later customer reopens',()=>{
+ const {classifyLines,pendingReply}=require('../src/reader');
+ const lines=classifyLines({screenOnly:true,lines:[{text:'الرحلة قائمة',side:'left',tp:1},{text:'أهلًا',side:'right',tp:2,confirmedPublic:true}]},'left',[]);
+ assert.equal(pendingReply(lines).pending,false);
+ const later={text:'لم تنته حتى الآن',role:'customer',tp:3};
+ assert.equal(pendingReply([...lines,later]).contextText,later.text);
+});

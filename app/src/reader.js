@@ -180,9 +180,10 @@ function classifyLines(analysis, customerSide, botLabels) {
     const label = String(l && l.label ? l.label : '').trim().toLowerCase();
     const isBot = (l && l.bot === true) || (label && extra.indexOf(label) >= 0);
     let role = 'unknown';
-    if (isBot) role = 'bot';
+    if (l.internalNote) role = 'internal';
+    else if (isBot) role = 'bot';
     else if (l && l.side === side) role = 'customer';
-    else if (l && (l.side === 'left' || l.side === 'right')) role = 'team';
+    else if (l && (l.side === 'left' || l.side === 'right')) role = (l.screenOnly || analysis.screenOnly) && !l.confirmedPublic ? 'uncertain-team' : 'team';
     return Object.assign({}, l, { role });
   });
 }
@@ -192,16 +193,18 @@ function classifyLines(analysis, customerSide, botLabels) {
   البوت مش رد، وغير المعروف مش رد.
 */
 function pendingReply(lines) {
-  const list = Array.isArray(lines) ? lines : [];
-  let lastCustomer = null;
-  let lastTeam = null;
-  for (const l of list) {
-    if (l.role === 'customer') lastCustomer = l;
-    else if (l.role === 'team') lastTeam = l;
+  const list = (Array.isArray(lines) ? lines : []).slice().sort((a,b)=>Number(a.tp)-Number(b.tp));
+  let lastCustomer=null,lastTeam=null,latestRun=[],uncertain=false;
+  for(const l of list){
+    if(l.role==='customer'){lastCustomer=l;latestRun.push(l.text);uncertain=false;}
+    else if(l.role==='team'){lastTeam=l;latestRun=[];uncertain=false;}
+    else if(l.role==='uncertain-team'&&lastCustomer)uncertain=true;
   }
-  if (!lastCustomer) return { pending: false, reason: 'no-customer', target: null, answeredBy: null };
-  const answered = Boolean(lastTeam) && Number(lastTeam.tp) > Number(lastCustomer.tp);
-  return { pending: !answered, reason: answered ? 'answered' : 'open', target: lastCustomer, answeredBy: answered ? lastTeam : null };
+  if(!lastCustomer)return {pending:false,reason:'no-customer',target:null,answeredBy:null,contextText:''};
+  const answered=Boolean(lastTeam)&&Number(lastTeam.tp)>Number(lastCustomer.tp);
+  return {pending:!answered,reason:answered?'answered':uncertain?'unverified-team':'open',target:lastCustomer,
+    contextText:latestRun.slice(-8).join(' ').trim()||lastCustomer.text,uncertain,
+    answeredBy:answered?lastTeam:null};
 }
 
 /* ---------- استخراج الاسم والجنس من اللي اتقرا ---------- */
@@ -377,3 +380,4 @@ function personaGender(analysis) {
 }
 
 module.exports = { listBrowserWindows, pickWindow, isBeehiveWindow, readConversation, readOcr, analysisFromOcr, pickCustomerMessage, classifyLines, pendingReply, nameCandidates, personaGender };
+
