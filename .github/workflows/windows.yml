@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: node --test test/screen.test.cjs
+      - run: node --test test/screen.test.cjs test/offline-library-regression.test.cjs
       - run: node scripts/prepare-ocr.cjs
       - run: node test/ocr-engine.cjs
       - run: npm run dist

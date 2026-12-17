@@ -162,7 +162,8 @@ function renderCards() {
     head.title = 'درجة ترتيب البحث حسب تشابه النص وسجل الاستخدام. راجع الحالة قبل النسخ.';
     const right = document.createElement('span');
     right.className = 'pct';
-    right.textContent = (card.percent === null || card.percent === undefined) ? '' : 'تطابق ' + card.percent + '%';
+    right.title = 'درجة تشابه نصي تقديرية، وليست تأكيدًا لصحة الإجراء';
+    right.textContent = (card.percent === null || card.percent === undefined) ? '' : 'تشابه ' + card.percent + '%';
     head.appendChild(left);
     head.appendChild(right);
 
@@ -471,11 +472,13 @@ function render(next) {
     const bits = ['قُرئ من الشاشة فقط'];
     if (state.truncatedTop) bits.push('فيه رسائل فوق مش ظاهرة');
     if (state.uncertainReply) bits.push('فيه رسالة من جهة الفريق غير مؤكدة كَرَدّ عام — راجع المحادثة قبل النسخ');
-    if (state.issueLabel) bits.push('تصنيف الحالة: '+state.issueLabel);
+    if (state.issueLabel) bits.push('تصنيف ظاهر (استرشادي): '+state.issueLabel);
+    if(state.detectedAudience && state.detectedAudience!==state.audience)bits.push('الطرف الظاهر مختلف عن الطرف المختار — تأكد من جهة الرد');
+    if(state.aiNote)bits.push(state.aiNote);
     if (state.botWarning && !state.uncertainReply) bits.push('مش متأكد من رسايل البوت — راجع الرد قبل النسخ');
     warn.textContent = bits.join(' · ');
     warn.classList.toggle('hidden', !hasCustomer && !state.botWarning);
-    warn.classList.toggle('warn', Boolean(state.botWarning || state.truncatedTop || state.uncertainReply));
+    warn.classList.toggle('warn', Boolean(state.botWarning || state.truncatedTop || state.uncertainReply || state.aiNote || (state.detectedAudience&&state.detectedAudience!==state.audience)));
   }
 
   const botTeach = $('bot-teach');

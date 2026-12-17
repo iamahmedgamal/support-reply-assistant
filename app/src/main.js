@@ -18,7 +18,7 @@ const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, glob
 
 const settings = require('./settings');
 const { LibraryStore, pickReply, casesForAudience } = require('./library');
-const { createMatcher } = require('./matcher');
+const { createMatcher, complaintQuery, rankEvidence } = require('./matcher');
 const { detectGender } = require('./gender');
 const { classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
 const {readWindow,closeReader}=require('./screen-ocr');
@@ -64,6 +64,7 @@ let lastScenario = null;
 // كل صياغة اتقالت في الحالة دي، عشان «صياغة أخرى» ما تكررهاش
 // رسالة الشرح اللي بتظهر مكان الكروت لما مفيش قالب مناسب
 let noticeOverride = '';
+let lastMatchNote='';
 let updateState = { available: false, version: '', status: 'idle', error: '' };
 let updateTimer = null;
 
@@ -118,6 +119,7 @@ function pushState(extra) {
     botWarning: false,
     uncertainReply: false,
     issueLabel: "",
+    detectedAudience: "",
     readFromScreenOnly: true,
     truncatedTop: false,
     setup: setupNeeded,
@@ -219,7 +221,7 @@ async function readOnce() {
     if(!ocr.ok || !analysis?.messageLike){
       resetScreen();pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});return;
     }
-    const key=JSON.stringify([win.hwnd,win.title,analysis.issue?.label,analysis.lines.map(l=>[l.text,l.internalNote,l.confirmedPublic])]);
+    const key=JSON.stringify([win.hwnd,win.title,analysis.issue?.label,analysis.identity?.name,analysis.identity?.audience,analysis.lines.map(l=>[l.text,l.internalNote,l.confirmedPublic])]);
     if (screenKey !== key) resetScreen();
     screenKey = key;
     firstRead = false;
@@ -273,7 +275,7 @@ async function readOnce() {
       if (epoch !== readEpoch || stopped) return;
       cards = built.cards;
       method = built.method;
-      aiNote = built.note || '';
+      aiNote = built.note || '';lastMatchNote=aiNote;
       noticeOverride = built.cards.length ? '' : (built.note || '');
       customerName = built.name || '';
       gender = built.gender || '';
@@ -291,7 +293,7 @@ async function readOnce() {
       };
       selected = 0;
     } else {
-      method = cards.length && cards[0].method === 'ai' ? 'ai' : 'text';
+      method = cards.length && cards[0].method === 'ai' ? 'ai' : 'text';aiNote=lastMatchNote;
     }
     pushState({
       message: cards.length ? '' : (noticeOverride || 'لا يوجد رد جاهز قريب من هذه الرسالة في المكتبة.'),
@@ -313,6 +315,7 @@ async function readOnce() {
       pending: true,
       uncertainReply: Boolean(verdict.uncertain),
       issueLabel: analysis.issue?.label||"",
+      detectedAudience: analysis.identity?.audience||"",
       answerTarget,
       botWarning,
       truncatedTop,
@@ -531,16 +534,11 @@ function contextFor(text, language) {
 
 async function buildCards(text) {
   const language = currentLanguage(text);
-  // Match the full unanswered customer turn; a recognized issue chip is separate evidence.
-  let built = candidateList(text, language);
+  const query=complaintQuery(text,lastAnalysis?.lines);
+  const built=query?candidateList(query,language):{list:[],englishMissing:0};
   const issue=lastAnalysis?.issue;
-  if(issue?.query){
-    const byIssue=candidateList(issue.query,language);
-    for(const card of byIssue.list)card.reason='مطابقة تصنيف الحالة الظاهر على الشاشة';
-    const seen=new Set();
-    built={englishMissing:Math.max(built.englishMissing,byIssue.englishMissing),list:[...byIssue.list,...built.list].filter(c=>!seen.has(c.id)&&seen.add(c.id))};
-  }
-  const candidates = built.list;
+  const byIssue=issue?.query?candidateList(issue.query,language):{list:[]};
+  const candidates=rankEvidence(built.list,byIssue.list);
   const ctx = contextFor(text, language);
   const personaEarly = personaGender(lastAnalysis || { lines: [] });
   const empty = {
@@ -554,6 +552,8 @@ async function buildCards(text) {
     turns: ctx.transcript.turns, truncated: ctx.transcript.truncated
   };
   if (!candidates.length) {
+    if(!query)empty.note='الرسالة الظاهرة متابعة فقط. أظهر الشكوى الأصلية أو استخدم البحث اليدوي.';
+    else if(issue?.query)empty.note='التصنيف الظاهر وحده غير كافٍ لتحديد الرد. ابحث يدويًا عن الحالة.';
     if (language === 'en' && built.englishMissing > 0) {
       empty.noEnglish = true;
       empty.note = 'مفيش نسخة إنجليزية بين ' + built.englishMissing + ' رد قريب. راجع المكتبة.';
@@ -561,7 +561,9 @@ async function buildCards(text) {
     return empty;
   }
 
-  return { ...empty, cards: candidates.slice(0,3), nextStep:'', nextStepEn:'' };
+  const mismatch=issue?.query&&!candidates.some(c=>c.tagAgrees);
+  const note=mismatch?'التصنيف الظاهر لا يتفق مع نتائج المحادثة؛ راجع الحالة قبل النسخ.':candidates[0].percent<55?'المطابقة تقريبية؛ اختر الرد بعد مراجعة الحالة.':'';
+  return { ...empty, note, cards: candidates, nextStep:'', nextStepEn:'' };
 }
 
 function startPolling() {

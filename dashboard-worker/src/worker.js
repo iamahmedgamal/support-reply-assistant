@@ -191,13 +191,19 @@ function cleanStore(input) {
       if (typeof v === "string" && v.trim()) out.layout.names[String(k).slice(0, 40)] = v.slice(0, 60);
     }
   }
+  out.layout.descriptions={};
+  if(lay.descriptions && typeof lay.descriptions==="object"){
+    for(const [k,v] of Object.entries(lay.descriptions).slice(0,300)){
+      if(/^[a-zA-Z0-9_-]{1,40}$/.test(k)&&typeof v==="string")out.layout.descriptions[k]=v.slice(0,300);
+    }
+  }
   if (lay.moves && typeof lay.moves === "object") {
     for (const [k, v] of Object.entries(lay.moves).slice(0, 4e3)) {
       if (typeof v === "string" && v) out.layout.moves[String(k).slice(0, 80)] = v.slice(0, 40);
     }
   }
   // IDs only: ordering never mutates source text or procedures.
-  for (const key of ["caseOrder", "replyOrder"]) {
+  for (const key of ["caseOrder", "replyOrder", "sectionOrder"]) {
     out.layout[key] = {};
     if (lay[key] && typeof lay[key] === "object") {
       for(const [id, values] of Object.entries(lay[key]).slice(0, 1000)) {

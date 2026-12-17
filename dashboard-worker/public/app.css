@@ -880,3 +880,16 @@ body{font-size:16px;color-scheme:dark}
 #editor{scroll-margin-top:120px}
 
 .sequence-condition{flex:1;font-weight:500;color:var(--text);min-width:120px;overflow-wrap:anywhere}.sequence-step .order-toolbar strong{color:var(--accent)}
+
+/* Party labels remain clear in both appearances. */
+.reply-block[data-party="rider"]{--party:#3687c8;border-inline-start:4px solid var(--party)}
+.reply-block[data-party="captain"]{--party:#d9943a;border-inline-start:4px solid var(--party)}
+.reply-block[data-party="staff"],.reply-block[data-party="notice"]{--party:#8995a2;border-inline-start:4px solid var(--party)}
+.party-badge{display:inline-block;padding:3px 9px;border:1px solid var(--party,#8995a2);border-radius:4px;font-size:12px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--party,#8995a2) 14%,transparent)}
+.nav-section-row{display:flex;align-items:center;gap:3px}.workspace-nav .nav-section-row .nav-section{flex:1;min-width:0}
+.workspace-nav .nav-expand{flex:none;width:30px;text-align:center;padding:5px}
+.nav-cases{border-inline-start:1px solid var(--line);margin-inline-start:16px;padding-inline-start:5px}
+.workspace-nav .nav-case{font-size:13px;line-height:1.5;padding:7px 8px;color:var(--muted)}
+.workspace-nav .nav-toggle{width:100%;font-weight:600;margin-bottom:8px;border:1px solid var(--line)}
+.workspace-folded{grid-template-columns:100px minmax(0,1fr)}.workspace-nav.nav-folded{padding:8px;min-height:0}.nav-folded nav{display:none}
+@media(max-width:650px){.workspace-nav .nav-section-row .nav-section{width:auto;display:block}.nav-cases{max-height:180px;overflow:auto}.workspace-nav{position:sticky;top:0;z-index:5;background:var(--bg-2)}}

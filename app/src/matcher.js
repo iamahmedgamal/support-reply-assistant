@@ -28,6 +28,7 @@ const STOPWORDS = new Set([
   'كل', 'بعض', 'عند', 'عندي', 'عنده', 'عندها', 'لو', 'اذا', 'او', 'ثم', 'بس', 'كمان',
   'جدا', 'اوي', 'يعني', 'برضو', 'بردو', 'هنا', 'هناك', 'الان', 'بين', 'حتي', 'اي', 'ايه',
   'يا', 'و', 'ف', 'ب', 'ك', 'ل', 'لي', 'له', 'لها', 'ليه', 'انه', 'انها', 'علشان', 'عشان', 'بحيث', 'كده', 'كدا',
+  'the','a','an','to','of','in','on','at','for','and','or','is','are','was','were','i','my','me','you','your','it','this','that','have','has','had','with','from','please','thank','thanks',
   'السلام', 'عليكم', 'ورحمه', 'وبركاته', 'مرحبا', 'اهلا', 'وسهلا', 'شكرا', 'لو_سمحت'
 ]);
 
@@ -42,9 +43,9 @@ const SYNONYM_GROUPS = [
   ['مشكله', 'عطل', 'خلل', 'باظ', 'مابيفتحش', 'واقف', 'معلق', 'معطل', 'خربان', 'عطلان'],
   ['سرقه', 'سرق', 'اتسرق', 'يسرق', 'مسروق', 'سارق', 'نهب'],
   ['ضايع', 'مفقود', 'نسيت', 'نسيتها', 'نسيته', 'ضاعت'],
-  ['تحرش', 'ايحاءات', 'مضايقات', 'تعليقات', 'تنمر', 'اغتصاب'],
+  ['تحرش', 'ايحاءات', 'مضايقات'],
   ['حادث', 'اصطدام', 'خبطه', 'تصادم', 'اصابات', 'اصابه'],
-  ['تهديد', 'وعيد', 'ترهيب', 'سلاح', 'سكينه', 'سكين', 'مسدس', 'بندقيه', 'اله_حاد', 'اداه_حاد', 'تهديدات'],
+  ['تهديد', 'وعيد', 'ترهيب', 'تهديدات'],
   ['تعويض', 'استرداد', 'استرجاع', 'ريفند'],
   ['ايقاف', 'حظر', 'بلوك', 'تعليق', 'موقوف', 'تجميد', 'محظور'],
   ['وثايق', 'مستندات', 'رخصه', 'اوراق', 'استماره', 'تسجيل'],
@@ -61,7 +62,9 @@ const SYNONYM_GROUPS = [
   ['كلام', 'الفاظ', 'شتيمه', 'سب', 'اهانه'],
   ['رفض', 'رفضه', 'رافض'],
   ['خصم', 'اتخصم', 'محسوب', 'اتحسب', 'تحصيل'],
-  ['اختلاف', 'مختلف', 'مختلفه']
+  ['اختلاف', 'مختلف', 'مختلفه'],
+  ['مسار','طريق','مسلك','route'],
+  ['انهاء','انهى','اغلاق','اغلق','finish','ended']
 ];
 
 const SYNONYMS = new Map();
@@ -230,7 +233,8 @@ function caseTokens(caseItem) {
         readyObj.en || readyObj.en_f ||
         (reply.original && (reply.original.m || reply.original.f)) || ''
       );
-      if (english) add(english.slice(0, 900), 0.8);
+      if (reply.title) add(reply.title, 1);
+      if (english) add(english.slice(0, 900), 0.4);
       if (TUNING.replyTextWeight > 0) {
         const body = (reply.ready && (reply.ready.m || reply.ready.f)) || '';
         add(body.slice(0, 600), TUNING.replyTextWeight);
@@ -358,7 +362,7 @@ function runMatch(text, list, index, limit = 3, boost = null) {
     // الأكياس اللي استخدمها قبل كده بتاخد دفعة صغيرة، مش بتغلب تطابق واضح
     const usageBoost = boost && typeof boost === 'function' ? Number(boost(caseItem.id)) || 0 : 0;
     if (usageBoost > 0) score = Math.min(1, score + 0.06 * usageBoost);
-    const accepted = score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch;
+    const accepted = score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch && (result.titleCoverage > 0 || (/^[\x00-\x7F]+$/.test(text) && queryTokens.length >= 3 && result.weightedCoverage >= 0.75));
     if (accepted) scored.push({ caseItem, score, maxBest: result.maxBest });
   }
   scored.sort((a, b) => b.score - a.score || b.maxBest - a.maxBest || String(a.caseItem.title).localeCompare(String(b.caseItem.title), 'ar'));
@@ -384,8 +388,28 @@ function runMatch(text, list, index, limit = 3, boost = null) {
   });
 }
 
+// Generic follow-ups are not issue evidence. Recover the earlier complaint from visible customer turns.
+function isFollowup(text){
+  const n=normalizeText(text);
+  return !n || /^(?:ما زلت|مازلت|لا زلت|لسه|لازال|لا زال|still|i still|any update|hello|hi|اهلا|مرحبا|شكرا|thanks|نعم|لا|yes|no|تمام|اوكي)(?: |$)/i.test(n)&&tokenize(n).length<=7 ||
+    /^(?:احتاج|اريد|ابغى|ابي|i need|i want) (?:الي )?(?:مساعده|مساعدتك|help|support)(?: |$)/i.test(n);
+}
+function complaintQuery(text,lines){
+  const current=String(text||'').trim();
+  if(!isFollowup(current))return current;
+  const previous=(lines||[]).filter(l=>l.role==='customer'&&!isFollowup(l.text)).map(l=>l.text).slice(-3);
+  return previous.join(' ').trim();
+}
+function rankEvidence(byChat,byIssue){
+  const issueIds=new Set((byIssue||[]).map(c=>c.id));
+  // The tag never introduces a candidate unsupported by the complaint.
+  const list=(byChat||[]).map(c=>({...c,reason:issueIds.has(c.id)?'محتوى المحادثة يؤيد التصنيف الظاهر':'مطابقة محتوى المحادثة',tagAgrees:issueIds.has(c.id)}));
+  const strongest=list[0]?.percent||0;
+  return list.sort((a,b)=>(b.percent+(b.tagAgrees?3:0))-(a.percent+(a.tagAgrees?3:0)))
+    .filter(c=>c.percent>=Math.max(35,strongest-20)).slice(0,3);
+}
 module.exports = {
-  TUNING,
+  TUNING, complaintQuery, rankEvidence, isFollowup,
   createMatcher,
   matchCases,
   normalizeText,

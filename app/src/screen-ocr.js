@@ -79,17 +79,37 @@ function headerCrop(size,preset='standard'){
   const chat=chatCrop(size,preset);
   return {x:chat.x,y:0,width:chat.width,height:Math.max(1,chat.y)};
 }
-function issueFromHeader(text){
-  // Explicitly recognized issue chip, not a guessed action or policy.
-  const normalized=String(text||'').replace(/[’‘]/g,"'").replace(/\s+/g,' ');
-  if(/my driver didn\s*['’]?\s*t finish the trip on time/i.test(normalized)){
-    return {label:"My driver didn't finish the trip on time",query:'الكابتن لم ينهي الرحلة'};
+// Separate small metadata crop; never use chat lines to infer a name.
+function identityCrop(size,preset='standard'){
+  const chat=chatCrop(size,preset),x=chat.x+chat.width;
+  return {x,y:Math.round(size.height*.10),width:Math.max(1,size.width-x),height:Math.max(1,Math.round(size.height*.48))};
+}
+function identityFromText(text){
+  const rows=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const label=/^(rider name|driver name|captain name|customer name|اسم الراكب|اسم العميل|اسم السائق|اسم الكابتن)\s*[:：]?\s*(.*)$/i;
+  const names=[];
+  for(let i=0;i<rows.length;i++){
+    const m=rows[i].match(label);if(!m)continue;
+    const value=(m[2]||rows[i+1]||'').trim();
+    if(!/^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+){0,3}$/u.test(value)||value.length>40||/^(?:rider|driver|captain|customer|name|phone|email|status|gender|male|female|unknown|not available|none|ما زلت|مازلت|لا زلت|احتاج|أحتاج|تحتاج|مساعد[ةه]|اسم|العميل|الكابتن)/i.test(value)||/\b(?:need|help|support|case|trip|number)\b/i.test(value))continue;
+    names.push({name:value,label:m[1],audience:/driver|captain|السائق|الكابتن/i.test(m[1])?'driver':'customer'});
   }
-  return null;
+  return names.length===1?names[0]:null;
+}
+function issueFromHeader(text){
+  const normalized=String(text||'').replace(/[’‘]/g,"'").replace(/\s+/g,' ');
+  const rules=[
+    [/my driver didn\s*'?\s*t finish the trip on time/i,"My driver didn't finish the trip on time",'الكابتن لم ينهي الرحلة'],
+    [/my driver took a poor route/i,'My driver took a poor route','سائقي اتخذ مسار طريق مختلف'],
+    [/rider didn\s*'?\s*t pay for their trip/i,"Rider didn't pay for their trip",'العميل لم يدفع قيمة الرحلة'],
+    [/i lost a personal item/i,'I lost a personal item','غرض مفقود']
+  ];
+  const matches=rules.filter(([re])=>re.test(normalized));return matches.length===1?{label:matches[0][1],query:matches[0][2]}:null;
 }
 let workerPromise=null;
 let last=null;
 let lastHeader=null;
+let lastIdentity=null;
 async function createLocalWorker(){
   const langPath=process.resourcesPath && fs.existsSync(path.join(process.resourcesPath,'tessdata','ara.traineddata.gz'))
     ? path.join(process.resourcesPath,'tessdata') : path.join(__dirname,'..','tessdata');
@@ -113,8 +133,10 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   if(size.width<200 || size.height<200)return {ok:false,error:'كبّر نافذة المتصفح عشان النص يبقى واضح.'};
   const png=crop.toPNG();
   const headerPng=header.toPNG();
+  const identityPng=selected.thumbnail.crop(identityCrop(windowSize,preset)).toPNG();
+  const identityHash=crypto.createHash("sha256").update(identityPng).digest("hex");
   const headerHash=crypto.createHash('sha256').update(headerPng).digest('hex');
-  const hash=crypto.createHash('sha256').update(png).update(headerHash).digest('hex');
+  const hash=crypto.createHash('sha256').update(png).update(headerHash).update(identityHash).digest('hex');
   if(last && last.id===selected.id && last.hash===hash)return last.result;
   if(!workerPromise)workerPromise=createLocalWorker().catch(e=>{workerPromise=null;throw e});
   const worker=await workerPromise;
@@ -123,16 +145,21 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
     const top=await worker.recognize(headerPng,{}, {text:true});
     lastHeader={hash:headerHash,issue:issueFromHeader(top.data.text)};
   }
+  if(!lastIdentity||lastIdentity.hash!==identityHash){
+    const meta=await worker.recognize(identityPng,{}, {text:true});
+    lastIdentity={hash:identityHash,identity:identityFromText(meta.data.text)};
+  }
   // Verify the same eligible window is still present; never reuse an old tab's result.
   const current=chooseWindow(await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false}),selectedId);
   if(!current || current.id!==selected.id || current.name!==selected.name)return {ok:false,error:'نافذة Beehive اتغيّرت أثناء القراءة.'};
   const analysis=analyzeBlocks(data.blocks,size);
   analysis.issue=lastHeader?.issue||null;
+  analysis.identity=lastIdentity?.identity||null;
   const result={ok:analysis.ok,choices,analysis,window:{hwnd:selected.id,title:selected.name,width:size.width,height:size.height},hash,lang:'ar+en',error:analysis.ok?'':'مفيش نص واضح في منطقة المحادثة. جرّب تغيير منطقة القراءة أو البحث اليدوي.'};
   last={id:selected.id,hash,result};
   return result;
 }
-async function closeReader(){last=null;lastHeader=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,issueFromHeader,readWindow,closeReader,createLocalWorker};
+async function closeReader(){last=null;lastHeader=null;lastIdentity=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
+module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,issueFromHeader,readWindow,closeReader,createLocalWorker};
 
 

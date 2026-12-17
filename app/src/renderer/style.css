@@ -342,3 +342,9 @@ button.chip.on,.seg-btn.on{background:var(--accent-soft);color:var(--accent);bor
 .foot{background:#24272d;flex-shrink:0}
 .foot-row,.foot-row .right{flex-wrap:wrap}
 button:focus-visible{outline-color:var(--accent)}
+
+/* Keep the intended recipient visually distinct. */
+#audience [data-audience="customer"].on { background:#223653; color:#c7e1ff; border-color:#4b77ab; }
+#audience [data-audience="driver"].on { background:#493a25; color:#ffe2ad; border-color:#a48146; }
+#audience [data-audience="customer"]:not(.on) { color:#a8c6ef; }
+#audience [data-audience="driver"]:not(.on) { color:#dac39d; }

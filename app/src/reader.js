@@ -267,84 +267,12 @@ function inlineValue(text) {
   return String(text).slice(idx + 1).trim();
 }
 
-function nameCandidates(analysis, customerText) {
-  const lines = (analysis && Array.isArray(analysis.lines)) ? analysis.lines : [];
-  const found = [];
-  const seen = new Set();
-  const push = (value, source, line) => {
-    const t = String(value || '').replace(/\s+/g, ' ').trim();
-    if (!looksLikeName(t)) return;
-    const key = t.replace(/\s+/g, '');
-    if (seen.has(key)) return;
-    seen.add(key);
-    found.push({ text: t, source, side: line ? line.side : '', tp: line ? line.tp : 0 });
-  };
-  const isLabel = (t) => LABELS.name.test(t) || LABELS.persona.test(t);
-  const partner = (line) => {
-    let best = null;
-    for (const other of lines) {
-      if (other === line || !sameRow(other, line)) continue;
-      if (Math.abs(other.l - line.l) < 8) continue;
-      if (!best || Math.abs(other.l - line.l) < Math.abs(best.l - line.l)) best = other;
-    }
-    return best;
-  };
-
-  for (const line of lines) {
-    if (!isLabel(line.text)) continue;
-    const inline = inlineValue(line.text);
-    if (inline) { push(inline, 'label-inline', line); continue; }
-    const other = partner(line);
-    if (other) push(other.text, 'label-row', other);
-  }
-
-  for (const line of lines) {
-    if (isLabel(line.text)) continue;
-    if (!partner(line)) continue;
-    push(line.text, 'pair', line);
-  }
-
-  const target = String(customerText || '').trim();
-  const customerBlock = target ? lines.find((l) => String(l.text || '').trim() === target) : null;
-  // سطور المحادثة = اللي على نفس حرف رسالة العميل. الباقي (البانل الجانبي) برّه.
-  const chatBlocks = customerBlock
-    ? lines.filter((l) => Math.abs(l.l - customerBlock.l) <= 140)
-    : lines.filter((l) => l.side === 'right');
-  const chatSet = new Set(chatBlocks);
-  const firstMessage = chatBlocks.slice().sort((a, b) => a.tp - b.tp)[0] || null;
-
-  if (firstMessage) {
-    let above = null;
-    for (const line of chatBlocks) {
-      if (line === firstMessage) continue;
-      const gap = firstMessage.tp - (line.tp + line.h);
-      if (gap >= -4 && gap <= 34 && (!above || line.tp > above.tp)) above = line;
-    }
-    if (above) push(above.text, 'above-message', above);
-  }
-
-  if (firstMessage) {
-    const outside = lines
-      .filter((l) => !chatSet.has(l) && l.tp < firstMessage.tp - 6 && !isLabel(l.text))
-      .sort((a, b) => a.tp - b.tp);
-    for (const line of outside) {
-      if (found.length >= 3) break;
-      if (looksLikeName(line.text)) push(line.text, 'sidebar', line);
-    }
-  }
-
-  found.sort((a, b) => {
-    const ao = SOURCE_ORDER[a.source] == null ? 9 : SOURCE_ORDER[a.source];
-    const bo = SOURCE_ORDER[b.source] == null ? 9 : SOURCE_ORDER[b.source];
-    if (ao !== bo) return ao - bo;
-    const ac = COMPANY_WORDS.test(a.text) ? 1 : 0;
-    const bc = COMPANY_WORDS.test(b.text) ? 1 : 0;
-    if (ac !== bc) return ac - bc;
-    return a.tp - b.tp;
-  });
-  // اسم شركة مش اسم عميل: بنستبعده نهائيًا لو فيه بديل من شخص
-  const people = found.filter((c) => !COMPANY_WORDS.test(c.text));
-  return people.slice(0, 3);
+// Names are identity metadata, never conversation content. No guesses from a short message.
+// OCR only passes the separate case-details crop here.
+function nameCandidates(analysis) {
+  const p=analysis?.identity;
+  if(!p || !p.name || !looksLikeName(p.name))return [];
+  return [{text:p.name,source:p.label||'case-details'}];
 }
 
 function personaGender(analysis) {

@@ -136,3 +136,30 @@ test('only positively identified public reply can close a turn; later customer r
  const later={text:'لم تنته حتى الآن',role:'customer',tp:3};
  assert.equal(pendingReply([...lines,later]).contextText,later.text);
 });
+
+test('identity is read only from the separate explicit case metadata',()=>{
+  const {identityFromText,identityCrop}=require('../src/screen-ocr');
+  const {nameCandidates}=require('../src/reader');
+  assert.deepEqual(identityFromText('Rider Name\nSample Person\nRider'),{name:'Sample Person',label:'Rider Name',audience:'customer'});
+  assert.equal(identityFromText('Driver Name: مازلت احتاج للمساعدة'),null);
+  assert.equal(identityFromText('Rider Name\nRider\nStatus'),null);
+  assert.deepEqual(nameCandidates({lines:[{text:'مازلت احتاج للمساعدة',side:'left'}]}),[]);
+  assert.equal(nameCandidates({identity:identityFromText('Driver Name: Example Driver')})[0].text,'Example Driver');
+  const crop=identityCrop({width:1920,height:1080});assert.ok(crop.x>=1500 && crop.y>=0);
+});
+test('a follow-up uses actual visible complaint; conflicting or absent tag never injects a reply',()=>{
+  const {complaintQuery,rankEvidence}=require('../src/matcher');
+  const lines=[{role:'customer',text:'السائق اتخذ طريق مختلف'},{role:'internal',text:'تهديد'},{role:'customer',text:'مازلت احتاج للمساعدة'}];
+  assert.equal(complaintQuery('مازلت احتاج للمساعدة',lines),'السائق اتخذ طريق مختلف');
+  assert.equal(complaintQuery('مازلت احتاج للمساعدة',[]),'');
+  const chat=[{id:'route',percent:72},{id:'other',percent:42}],tag=[{id:'wrong',percent:95}];
+  assert.deepEqual(rankEvidence(chat,tag).map(c=>c.id),['route']);
+  assert.deepEqual(rankEvidence([],tag),[]);
+  assert.equal(rankEvidence(chat,[])[0].id,'route');
+  assert.equal(rankEvidence(chat,[{id:'route',percent:100}])[0].tagAgrees,true);
+});
+test('visible issue tags are optional cues, including poor route',()=>{
+  const {issueFromHeader}=require('../src/screen-ocr');
+  assert.equal(issueFromHeader('Select Issues'),null);
+  assert.equal(issueFromHeader('Select Issues My driver took a poor route').label,'My driver took a poor route');
+});
