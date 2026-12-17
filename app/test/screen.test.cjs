@@ -70,3 +70,12 @@ test('related replies keep both stages, isolate audiences and require reviewed E
  assert.equal(en.choices[1].card,null);
  assert.equal(manual.browse(lib,{audience:'customer'}).cards[0].rawM,'AR0');
 });
+test('window selection only resolves an eligible Beehive window, never unrelated windows',()=>{
+ const {chooseWindow}=require('../src/screen-ocr');
+ const a={id:'window:1:0',name:'Beehive - Google Chrome'}, b={id:'window:2:0',name:'Beehive - Microsoft Edge'}, c={id:'window:3:0',name:'Personal - Chrome'};
+ assert.equal(chooseWindow([a,b,c]),null);
+ assert.equal(chooseWindow([a,b,c],b.id),b);
+ assert.equal(chooseWindow([a,b,c],c.id),null);
+ assert.equal(chooseWindow([a,b,c],'window:99:0'),null);
+ assert.equal(chooseWindow([{id:'window:4:0',name:'Beehive - Case 123'}]).id,'window:4:0');
+});

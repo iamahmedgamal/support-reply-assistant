@@ -242,9 +242,11 @@ function cleanStore(input) {
         f: String(r.f || r.body || "").slice(0, 8e3),
         en: String(r.en || "").slice(0, 8e3),
         enf: String(r.enf || "").slice(0, 8e3),
-        orig: c.parentId ? "" : String(r.orig || r.body || "").slice(0, 8e3),
-        prov: c.parentId ? "draft" : "",
-        draft: !!c.parentId,
+        orig: c.parentId && !r.sourceVerified ? "" : String(r.orig || r.body || "").slice(0, 8e3),
+        prov: c.parentId ? (r.sourceVerified ? "src" : "draft") : "",
+        sourceVerified: !!c.parentId && r.sourceVerified === true,
+        sourceRef: String(r.sourceRef || "").slice(0, 500),
+        draft: !!c.parentId && !r.sourceVerified,
         fields: [],
         comp: null,
         full: true,
@@ -548,4 +550,5 @@ export {
   worker_default as default
 };
 //# sourceMappingURL=worker.js.map
+
 

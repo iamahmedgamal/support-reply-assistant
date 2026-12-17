@@ -1,7 +1,7 @@
 {
   "name": "beehive-reader",
   "productName": "BeehiveReply",
-  "version": "3.0.19",
+  "version": "3.0.20",
   "description": "مساعد الردود - بيقرا المحادثة من صورة النافذة ويقترح 3 ردود",
   "main": "src/main.js",
   "author": "Ahmed Gamal",
@@ -23,3 +23,4 @@
     "@tesseract.js-data/eng": "1.0.0"
   }
 }
+

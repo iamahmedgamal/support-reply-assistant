@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('app', {
   login: (password) => ipcRenderer.invoke('login', password),
   setSide: (side) => ipcRenderer.invoke('set-side', side),
   readNow: () => ipcRenderer.invoke('read-now'),
+  chooseWindow: value => ipcRenderer.invoke('choose-window',value),
   cropPreset: value => ipcRenderer.invoke('crop-preset',value),
   diagnose: () => ipcRenderer.invoke('diagnose'),
   stop: () => ipcRenderer.invoke('stop'),
@@ -29,3 +30,4 @@ contextBridge.exposeInMainWorld('app', {
   openRelease: () => ipcRenderer.invoke('open-release'),
   onState: (cb) => { ipcRenderer.on('state', (event, payload) => cb(payload)); }
 });
+

@@ -136,6 +136,20 @@ function renderCards() {
   wrap.innerHTML = '';
   const list = visibleCards();
   if (state.selected >= list.length) state.selected = 0;
+  if(!list.length){
+    const empty=document.createElement('section');empty.className='empty-workbench';
+    const h=document.createElement('h2');h.textContent=state.manual?'ابحث عن رد':state.reading?'جارٍ قراءة المحادثة':state.stopped?'القراءة متوقفة':'ابدأ من المحادثة';
+    const p=document.createElement('p');p.textContent=state.manual?'اكتب كلمة أو الصق رسالة، أو تصفّح الردود الموجودة.':state.reading?'سيظهر الرد هنا بعد قراءة الرسالة.':'اختر نافذة Beehive أو استخدم البحث اليدوي إذا كانت القراءة غير متاحة.';
+    empty.append(h,p);
+    if(!state.manual&&!state.reading){
+      const actions=document.createElement('div');actions.className='empty-actions';
+      const read=document.createElement('button');read.className='primary';read.textContent=state.stopped?'تشغيل القراءة':'إعادة قراءة الشاشة';read.onclick=()=>state.stopped?$('stop').click():window.app.readNow();
+      const search=document.createElement('button');search.textContent='بحث يدوي';search.onclick=()=>$('manual-toggle').click();
+      const browse=document.createElement('button');browse.textContent='تصفّح المكتبة';browse.onclick=()=>{$('manual-toggle').click();$('manual-browse').click()};
+      actions.append(read,search,browse);empty.append(actions);
+    }
+    wrap.append(empty);
+  }
   list.forEach((card, index) => {
     const composed = compose(card);
     const el = document.createElement('div');
@@ -402,8 +416,8 @@ function render(next) {
 
   const statusText = $('status-text');
   if (statusText) {
-    let label = 'شغال';
-    if (state.stopped) label = 'واقف';
+    let label = state.customerText ? 'تمت القراءة' : 'في انتظار رسالة';
+    if (state.stopped) label = 'متوقف';
     else if (state.reading) label = 'بيقرأ الصورة…';
     else if (state.setup) label = 'مستني المتصفح';
     else if (state.libraryStatus && state.libraryStatus.state === 'empty') label = 'المكتبة مش محمّلة';
@@ -420,6 +434,12 @@ function render(next) {
   const nameField = $('name');
   if (document.activeElement !== nameField) nameField.value = state.name || '';
 
+  const picker=$('window-choice');
+  const candidates=state.windowChoices||[];
+  const signature=JSON.stringify(candidates);
+  if(picker.dataset.signature!==signature){picker.dataset.signature=signature;picker.replaceChildren(new Option('اختيار تلقائي',''),...candidates.map((x,i)=>new Option((x.title||'Beehive')+' · '+(i+1),x.id)));}
+  picker.value=state.selectedWindow||'';
+  if(candidates.length>1&&!state.selectedWindow)$('capture-settings').open=true;
   const notice = $('notice');
   $("crop-preset").value=state.cropPreset||"standard";
   const showNotice = Boolean(state.message) && !state.needsSide;
@@ -484,6 +504,7 @@ function render(next) {
   renderCards();
 }
 
+$('window-choice').onchange=()=>window.app.chooseWindow($('window-choice').value);
 window.app.onState(render);
 
 $('login').onclick = async () => {
@@ -762,3 +783,4 @@ if (typeof document !== 'undefined' && document.body) {
 }
 
 $("crop-preset").onchange=()=>window.app.cropPreset($("crop-preset").value);
+

@@ -424,7 +424,7 @@ if (typeof document !== 'undefined' && document.body) {
       if(!parent||parent.internal)continue;
       for(const r of draft.replies||[]){
         const ov=state.store.overrides[parent.id+"|"+r.id];
-        parent.replies.push({...r,prov:"draft",draft:true,orig:"",review:!ov?.draftApproved});
+        parent.replies.push(r.sourceVerified ? {...r,prov:"src",review:!!r.review} : {...r,prov:"draft",draft:true,orig:"",review:!ov?.draftApproved});
       }
     }
     const seenReply = new Set();
@@ -456,6 +456,7 @@ if (typeof document !== 'undefined' && document.body) {
       }
       for(const r of c.replies){
         const qnote=overrideFor(c,r)?.note||"";
+        if(qnote.startsWith("QA_FRAGMENT:")){r.fragment=true;r.review=true;}
         if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
         if(qnote.startsWith("QA_APPROVED:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en&&!r.missing){r.review=false;r.enNew=false;}
         if(!c.custom && !r.missing && !overrideFor(c,r)?.body && r.prov==="src"){
@@ -561,6 +562,7 @@ if (typeof document !== 'undefined' && document.body) {
     let src = 0, ours = 0, edit = 0, rev = 0, miss = 0;
     for (const c of state.cases || []) {
       for (const r of c.replies || []) {
+        if(r.fragment)continue;
         if (r.prov === "ours" || r.prov==="draft") ours++; else if (r.prov === "edit") edit++; else src++;
         const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
         if (r.missing && !hasText) { miss++; continue; }
@@ -578,9 +580,28 @@ if (typeof document !== 'undefined' && document.body) {
       const el = $("#view-" + id);
       if (el) el.hidden = id !== name;
     }
+    renderWorkspaceNav();
     window.scrollTo({ top: 0 });
   }
 
+  function renderWorkspaceNav(){
+    const nav=$("#workspace-nav");if(!nav)return;
+    nav.replaceChildren();
+    const home=document.createElement("button");home.className="nav-home";home.textContent="مكتبة الحالات";home.onclick=()=>{state.kase=null;state.hub=null;state.section=null;showView("home")};home.setAttribute("aria-current",state.view==="home"?"page":"false");nav.append(home);
+    const actual=state.view==="tpl"?state.sections.find(s=>s.id===state.kase?.section):null;
+    const currentHub=actual?.hub||state.hub,currentSec=actual?.id||state.section;
+    for(const h of state.hubs){
+      const details=document.createElement("details");details.open=h.id===currentHub||state.view==="home";
+      const summary=document.createElement("summary");summary.textContent=h.name;
+      const count=document.createElement("span");count.textContent=fmtNum(hubCount(h));summary.append(count);details.append(summary);
+      for(const sc of state.sections.filter(s=>s.hub===h.id)){
+        const b=document.createElement("button");b.className="nav-section";b.textContent=sc.name;b.title=sc.name;
+        if(currentSec===sc.id && ["section","tpl"].includes(state.view))b.setAttribute("aria-current","page");
+        b.onclick=()=>openSection(sc.id);details.append(b);
+      }
+      nav.append(details);
+    }
+  }
   function hubCount(h) {
     return groupedCases(state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
   }
@@ -699,7 +720,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function reviewDesk() {
-    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم"].map(k=>[k,[]]));
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
     for (const c of state.cases) {
@@ -707,6 +728,7 @@ if (typeof document !== 'undefined' && document.body) {
       if(hub!=="hub-lost" && /مفقود|غرض متروك|العثور على الغرض/.test(c.title+" "+c.sectionName)) groups.get("راجع تصنيف المفقودات").push({c});
       if (!sections.has(c.section)) groups.get("من غير قسم").push({c});
       for (const r of c.replies) {
+        if(r.fragment){groups.get("أجزاء مكررة من المصدر").push({c,r});continue;}
         count++;
         const ov=overrideFor(c,r);
         if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
@@ -749,7 +771,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function renderCards() {
-    reviewDesk();
+    reviewDesk();renderWorkspaceNav();
     const wrap = $("#cards");
     wrap.innerHTML = "";
     for (const h of state.hubs) {
@@ -954,6 +976,7 @@ if (typeof document !== 'undefined' && document.body) {
       state.comp=null;
     }
     state.kase = c;
+    state.section=c.section;state.hub=state.sections.find(s=>s.id===c.section)?.hub||state.hub;
     state.stage=null;
     state.editing = false;
     state.fieldVals = {};
@@ -1253,7 +1276,7 @@ if (typeof document !== 'undefined' && document.body) {
     el.className = "reply-block";
     el.dataset.rid = r.id;
     const role = r.stage || r.title || ROLE_LABEL[r.kind] || "الرد";
-    const sub = r.stage && r.title && r.title!==r.stage ? r.title : "";
+    const sub = r.stage && r.title && r.title!==r.stage && r.title!==c.title ? r.title : "";
     el.innerHTML =
       '<div class="reply-head"><span class="reply-role">' + esc(role) + "</span>" +
       (sub ? '<span class="reply-sub">' + esc(sub) + "</span>" : "") +
@@ -1269,7 +1292,7 @@ if (typeof document !== 'undefined' && document.body) {
 
     const ref=document.createElement("small");
     ref.className="reply-ref";
-    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":"نسخة المكتبة",r.id].join(" · ");
+    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?"من نسخة الويكي الأصلية":"نسخة المكتبة",r.id].join(" · ");
     if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
       const source=bodyFor(c,r,"");
       if(source!==refineCourtesy(source,r.kind))ref.textContent+=" · صياغة محسّنة";
@@ -1315,12 +1338,12 @@ if (typeof document !== 'undefined' && document.body) {
       };
       el.querySelector(".block-actions").prepend(approve);
     }
-    if(r.qualityHold&&state.role==="owner"&&ov?.body&&ov?.en){
+    if((r.qualityHold&&ov?.body&&ov?.en||r.sourceVerified&&r.review&&r.body&&r.en)&&state.role==="owner"){
       const approve=document.createElement("button");approve.className="btn btn-quiet btn-sm";approve.textContent="اعتماد بعد التحقق من المصدر";
       approve.onclick=async()=>{
         if(!confirm("هل تحققت من النص والإجراء والسياسة الحالية من المصدر؟ لا تعتمد العروض المنتهية أو المعلومات غير المؤكدة."))return;
         const key=c.id+"|"+r.id,previous=state.store.overrides[key];
-        state.store.overrides[key]={...previous,note:"QA_APPROVED: راجعه المالك",by:"owner",at:new Date().toISOString()};
+        state.store.overrides[key]={...previous,body:previous?.body||r.body,en:previous?.en||r.en,note:"QA_APPROVED: راجعه المالك",by:"owner",at:new Date().toISOString()};
         try{await persist();buildIndex();renderCards();openCase(c.id);toast("تم الاعتماد بعد تحقق المالك")}
         catch{state.store.overrides[key]=previous;toast("تعذّر الاعتماد")}
       };
@@ -1407,7 +1430,7 @@ if (typeof document !== 'undefined' && document.body) {
     const routes=family.flatMap(c=>c.replies.map(r=>({c,r})));
     list.replaceChildren();
     for(const kind of KINDS){
-      const items=routes.filter(x=>x.r.kind===kind.id);
+      const items=routes.filter(x=>x.r.kind===kind.id && !x.r.fragment);
       if(!items.length&&(state.kase.internal||!["rider","captain"].includes(kind.id)))continue;
       const section=document.createElement("section");section.className="party-section";section.dataset.kind=kind.id;
       const head=document.createElement("header");head.className="party-heading";
@@ -1416,9 +1439,11 @@ if (typeof document !== 'undefined' && document.body) {
         const p=party(kind.id),controls=document.createElement("div");controls.className="party-controls";
         const name=document.createElement("input");name.type="text";name.placeholder="الاسم (اختياري)";name.setAttribute("aria-label","اسم "+h.textContent);name.value=p.name;name.autocomplete="off";
         name.oninput=()=>{p.name=name.value;for(const {c,r} of items){const block=[...section.querySelectorAll("[data-rid]")].find(x=>x.dataset.rid===r.id);if(block)withCard(c,r,n=>fillBlock(block,c,r,n))}};
-        const gender=document.createElement("select");gender.setAttribute("aria-label","صيغة "+h.textContent);
-        for(const [v,t] of [["","الصيغة الافتراضية"],["m","مذكر"],["f","مؤنث"]])gender.add(new Option(t,v));
-        gender.value=p.gender;gender.onchange=()=>{p.gender=gender.value;renderReply()};
+        const gender=document.createElement("div");gender.className="party-gender";gender.setAttribute("role","group");gender.setAttribute("aria-label","صيغة "+h.textContent);
+        for(const [v,t] of [["m","مذكر"],["f","مؤنث"]]){
+          const choice=document.createElement("button");choice.type="button";choice.className="chip";choice.textContent=t;
+          choice.setAttribute("aria-pressed",String((p.gender||state.gender)===v));choice.onclick=()=>{p.gender=v;renderReply()};gender.append(choice);
+        }
         controls.append(name,gender);head.append(controls);
       }
       section.append(head);
@@ -1448,6 +1473,13 @@ if (typeof document !== 'undefined' && document.body) {
         section.append(el);
       }
       list.append(section);
+    }
+    const fragments=routes.filter(x=>x.r.fragment);
+    if(fragments.length){
+      const d=document.createElement("details");d.className="source-fragments";
+      const h=document.createElement("summary");h.textContent="أجزاء المصدر المكررة ("+fragments.length+")";d.append(h);
+      for(const {r} of fragments){const pre=document.createElement("pre");pre.textContent=r.orig||r.body||r.id;d.append(pre);}
+      list.append(d);
     }
   }
 
@@ -1623,9 +1655,10 @@ if (typeof document !== 'undefined' && document.body) {
       try { await enBusy; } catch (e) {} finally { enBusy = null; }
     }
     if (!state.editing || session !== enSession || body !== $("#ed-body").value.trim()) return;
-    if (!enManual && enSrc !== body && $("#ed-en").value.trim()) {
-      toast("راجع النسخة الإنجليزية القديمة وعدّلها قبل الحفظ"); return;
+    if (!enManual && enSrc !== body) {
+      toast("لم تكتمل مزامنة الإنجليزي. أعد الترجمة أو اكتب النسخة المقابلة يدويًا."); return;
     }
+    if(body!==enSrc && !$("#ed-en").value.trim()){toast("الترجمة لم تكتمل. أعد المحاولة أو أدخل النسخة الإنجليزية.");return;}
     if($("#ed-en").value.trim() && protectedValues(body)!==protectedValues($("#ed-en").value.trim()))return toast("راجع الأرقام والحقول والروابط قبل الحفظ");
     if (enDraft && !enManual && !window.confirm("راجعت الترجمة وتأكدت إن الإجراء والمدة والمبلغ مطابقين للأصل؟")) return;
     try {
@@ -1647,7 +1680,7 @@ if (typeof document !== 'undefined' && document.body) {
         const c = state.kase, r = state.reply;
         const en = $("#ed-en").value.trim();
         state.store.overrides[`${c.id}|${r.id}`] = { ...state.store.overrides[`${c.id}|${r.id}`], body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
-        if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; }
+        if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; } else { delete state.store.overrides[`${c.id}|${r.id}`].en; }
         await persist();
         closeEditor();
         buildIndex();renderCards();openCase(c.id);
@@ -1798,7 +1831,7 @@ if (typeof document !== 'undefined' && document.body) {
     const before=structuredClone(state.store);
     try {
       const data = JSON.parse(await file.text());
-      if(Array.isArray(data.translations)||Array.isArray(data.supplements)||Array.isArray(data.repairs)){
+      if(Array.isArray(data.translations)||Array.isArray(data.supplements)||Array.isArray(data.repairs)||Array.isArray(data.sourceReview)){
         const fresh=await api("/api/store");
         if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
         let applied=0,skipped=0,added=0;
@@ -1824,7 +1857,35 @@ if (typeof document !== 'undefined' && document.body) {
           state.store.overrides[key]={body,en,note,at:new Date().toISOString(),by:"owner"};
           applied++;repaired++;if(note.startsWith("QA_HOLD:"))held++;
         }
+        let archived=0,moved=0,sourceAdded=0;
+        if(Array.isArray(data.sourceReview)&&state.role==="owner"){
+          for(const v of data.sourceReview){
+            const c=state.cases.find(x=>x.id===v.caseId)||state.cases.find(x=>x.replies.some(r=>r.id===v.replyId));
+            if(!c||c.internal)continue;
+            if(v.moveTo && state.sections.some(sc=>sc.id===v.moveTo) && c.section===v.expectedSection){
+              state.store.layout=state.store.layout||{};state.store.layout.moves=state.store.layout.moves||{};state.store.layout.moves[c.id]=v.moveTo;moved++;continue;
+            }
+            const r=c.replies.find(x=>x.id===v.replyId),key=r?c.id+"|"+r.id:"",old=state.store.overrides[key];
+            if(!r||r.fragment||r.prov!=="src"||String(r.orig||"").trim()!==String(v.expectedOriginal||"").trim())continue;
+            if(old?.body||old?.en)continue;
+            if(v.body?.trim()&&v.en?.trim()&&protectedValues(v.body)===protectedValues(v.en)&&String(r.body||"").trim()===String(v.expectedBody||"").trim()){
+              state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_HOLD: تصحيح مطابق للنص المرفق؛ تحقق من الإجراء قبل الاستخدام",at:new Date().toISOString(),by:"owner"};applied++;repaired++;held++;continue;
+            }
+            if(v.archive===true && (r.missing||r.gap?.includes("ترحيب فقط")) && c.replies.some(x=>x!==r&&!x.missing&&String(overrideFor(c,x)?.body||x.body||"").trim())){
+              state.store.overrides[key]={body:r.body||"",note:"QA_FRAGMENT: جزء مكرر أو ترحيب مفصول عن الرد في الاستخراج السابق",at:new Date().toISOString(),by:"owner"};archived++;
+            }
+          }
+        }
         const ids=new Set((state.store.custom||[]).map(c=>c.id));
+        if(Array.isArray(data.verifiedSupplements)&&state.role==="owner"){
+          for(const v of data.verifiedSupplements){
+            const c=state.cases.find(x=>x.id===v.parentId);
+            if(!c||c.internal||ids.has(v.id)||!Array.isArray(v.replies))continue;
+            const replies=v.replies.filter(r=>["rider","captain"].includes(r.kind)&&r.body?.trim()&&r.en?.trim()&&r.orig?.trim()&&/^http:\/\/wiki\.boltksa\.team\//.test(r.sourceRef||"")&&protectedValues(r.body)===protectedValues(r.en)).map(r=>({...r,prov:"src",sourceVerified:true,review:true}));
+            if(!replies.length)continue;
+            state.store.custom.push({id:v.id,parentId:c.id,title:c.title,section:c.section,sectionName:c.sectionName,replies});ids.add(v.id);sourceAdded+=replies.length;
+          }
+        }
         for(const v of data.supplements||[]){
           const c=state.cases.find(x=>x.id===v.parentId)||state.cases.find(x=>x.replies.some(r=>r.id.startsWith(v.parentId+"-")));
           if(!c||c.internal||ids.has(v.id)||!Array.isArray(v.replies)||!v.replies.length)continue;
@@ -1832,9 +1893,9 @@ if (typeof document !== 'undefined' && document.body) {
           if(!replies.length)continue;
           state.store.custom.push({id:v.id,parentId:c.id,title:c.title,section:c.section,sectionName:c.sectionName,replies});ids.add(v.id);added+=replies.length;
         }
-        if(!applied&&!added){toast("لا توجد إضافات جديدة مطابقة للمصدر");return}
+        if(!applied&&!added&&!archived&&!moved&&!sourceAdded){toast("لا توجد إضافات جديدة مطابقة للمصدر");return}
         await persist();buildIndex();renderCards();showView("home");
-        const status=$("#sync-status");status.textContent="تم حفظ "+applied+" ترجمة مراجعة و"+added+" صياغة مقترحة · إصلاح "+repaired+" قالب · موقوف للمراجعة "+held+" · تم تجاوز "+skipped+" رد موجود أو مختلف المصدر";
+        const status=$("#sync-status");status.textContent="تم حفظ "+applied+" ترجمة مراجعة و"+added+" صياغة مقترحة · إصلاح "+repaired+" قالب · موقوف للمراجعة "+held+" · تم تجاوز "+skipped+" رد موجود أو مختلف المصدر · أجزاء مكررة "+archived+" · نقل "+moved+" · ردود من الويكي "+sourceAdded;
         toast(status.textContent);return;
       }
       const ov = data.overrides || {};
@@ -1967,7 +2028,7 @@ if (typeof document !== 'undefined' && document.body) {
       if (!(c.section in secHub)) continue;
       const replies = [];
       for (const r of c.replies || []) {
-        if (r.kind === "staff") continue;
+        if (r.kind === "staff" || r.fragment) continue;
         if (r.missing && !(r.body || "").trim()) {
           replies.push({ id: r.id, kind: r.kind || "rider", stage: r.stage || "", title: r.title || "",
             review: true, missing: true, fields: [],
@@ -2321,3 +2382,4 @@ if (typeof document !== 'undefined' && document.body) {
     boot();
   });
 })();
+

@@ -313,3 +313,32 @@ button:focus-visible{outline:2px solid #7fe5bd;outline-offset:2px}
 
 .capture-settings{margin:0 12px 8px;font-size:12px;color:var(--muted,#abb4b1);border-bottom:1px solid #84938b38;padding:7px 0}
 .capture-settings summary{cursor:pointer}.capture-settings select{margin:10px 8px;background:#22302b;color:#e8f0ed;padding:5px;border:1px solid #577066;border-radius:4px}.capture-settings span{display:block;line-height:1.6}
+
+
+/* Compact task-focused companion, matches the dashboard without brand green. */
+:root{--bg:#1b1d21;--surface:#25282d;--surface-2:#2c3037;--line:#41454c;--line-soft:#35383e;--text:#f2f0ed;--muted:#c4c5c8;--faint:#a1a5ad;--accent:#ecc18c;--accent-soft:#41382e;--ok:#79cba5;--warn:#edbf86;--bad:#efaaa5}
+html,body{font-size:14px;color-scheme:dark}
+.bar{background:#24272d;padding:10px 9px;gap:6px;flex-wrap:wrap}
+.title{font-size:14px;gap:5px}.status-text{font-size:12px;margin-inline-start:2px}.tools{gap:4px;flex-wrap:wrap}
+button,.chip,button.mini,button.link{font-size:12px;min-height:29px;border-radius:5px}
+button.primary{color:#271e15;background:var(--accent);border-color:var(--accent)}
+button.primary:hover{background:#f4d4ad}
+button.chip.on,.seg-btn.on{background:var(--accent-soft);color:var(--accent);border-color:#a07a55}
+#copy{background:var(--accent);color:#251b12;min-height:43px;font-size:15px}
+#copy:disabled{background:#30333a;color:#aaaeb5;opacity:.75}
+#cards .card{border-radius:6px;background:var(--surface);border-color:var(--line)}
+#cards .card.sel{border-inline-start:4px solid var(--accent);background:#2f2d2b}
+#cards .pct{color:var(--accent)}#cards .card.sel .body{font-size:15px;line-height:1.85}
+#cards{padding:9px 0;min-height:0}
+.empty-workbench{border:1px solid var(--line);background:var(--surface);padding:17px 14px;margin:4px 0;border-radius:6px}
+.empty-workbench h2{font-size:17px;margin:0 0 8px;font-weight:600}
+.empty-workbench p{font-size:14px;margin:0 0 14px;color:var(--muted);line-height:1.7}
+.empty-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.empty-actions .primary{grid-column:1/-1;padding:9px}
+.empty-actions button{min-height:38px}
+.capture-settings select,#reply-language{background:var(--surface);color:var(--text);border-color:var(--line);font-size:13px;max-width:100%}
+.capture-settings label{display:inline-block;margin-inline-end:4px}
+.capture-settings #window-choice{min-width:160px}
+.foot{background:#24272d;flex-shrink:0}
+.foot-row,.foot-row .right{flex-wrap:wrap}
+button:focus-visible{outline-color:var(--accent)}

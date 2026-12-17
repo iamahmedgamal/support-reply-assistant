@@ -6,11 +6,15 @@ const path = require('path');
 const crypto = require('crypto');
 const { analyzeUia } = require('./analyze');
 
-function chooseWindow(sources) {
-  const eligible = (sources || []).filter(s => /^window:/.test(s.id || '') &&
+function eligibleWindows(sources) {
+  return (sources || []).filter(s => /^window:/.test(s.id || '') &&
     /\bbeehive\b|بيهايف|بيهيف/i.test(s.name || '') &&
-    (/chrome|chromium|edge|brave/i.test(s.name || '') || /^beehive$/i.test(s.name || '')) &&
+    (/chrome|chromium|edge|brave/i.test(s.name||'') || /^beehive(?:\s*[-–—|:]\s*.+)?$/i.test(s.name||'')) &&
     !/beehivereply|مساعد الردود|ردود beehive/i.test(s.name || ''));
+}
+function chooseWindow(sources, selectedId="") {
+  const eligible=eligibleWindows(sources);
+  if(selectedId)return eligible.find(x=>x.id===selectedId)||null;
   return eligible.length === 1 ? eligible[0] : null;
 }
 function chatCrop(size, preset = 'standard') {
@@ -46,10 +50,12 @@ async function createLocalWorker(){
   await w.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT, preserve_interword_spaces:'1'});
   return w;
 }
-async function readWindow(desktopCapturer, preset) {
+async function readWindow(desktopCapturer, preset, selectedId="") {
   const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:2560,height:1440},fetchWindowIcons:false});
-  const selected=chooseWindow(sources);
-  if(!selected)return {ok:false,error:'افتح حالة Beehive في نافذة متصفح واحدة. لو فيه أكتر من نافذة، اقفل التبويبات المكررة.'};
+  const eligible=eligibleWindows(sources);
+  const choices=eligible.map(s=>({id:s.id,title:String(s.name||'Beehive').slice(0,100)}));
+  const selected=chooseWindow(sources,selectedId);
+  if(!selected)return {ok:false,choices,error:eligible.length>1?'هناك أكثر من نافذة Beehive. اختر واحدة من إعدادات مصدر القراءة.':selectedId?'النافذة المختارة لم تعد متاحة. اختر نافذة أخرى أو الاختيار التلقائي.':'افتح تبويب Beehive واجعله ظاهرًا في المتصفح ثم أعد القراءة.'};
   if(!selected.thumbnail || selected.thumbnail.isEmpty())return {ok:false,error:'صورة النافذة غير متاحة. تأكد إن المتصفح ظاهر ومش مصغّر.'};
   const crop=selected.thumbnail.crop(chatCrop(selected.thumbnail.getSize(),preset));
   const size=crop.getSize();
@@ -61,12 +67,13 @@ async function readWindow(desktopCapturer, preset) {
   const worker=await workerPromise;
   const {data}=await worker.recognize(png,{}, {blocks:true,text:true});
   // Verify the same eligible window is still present; never reuse an old tab's result.
-  const current=chooseWindow(await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false}));
+  const current=chooseWindow(await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false}),selectedId);
   if(!current || current.id!==selected.id || current.name!==selected.name)return {ok:false,error:'نافذة Beehive اتغيّرت أثناء القراءة.'};
   const analysis=analyzeBlocks(data.blocks,size);
-  const result={ok:analysis.ok,analysis,window:{hwnd:selected.id,title:selected.name,width:size.width,height:size.height},hash,lang:'ar+en',error:analysis.ok?'':'مفيش نص واضح في منطقة المحادثة. جرّب تغيير منطقة القراءة أو البحث اليدوي.'};
+  const result={ok:analysis.ok,choices,analysis,window:{hwnd:selected.id,title:selected.name,width:size.width,height:size.height},hash,lang:'ar+en',error:analysis.ok?'':'مفيش نص واضح في منطقة المحادثة. جرّب تغيير منطقة القراءة أو البحث اليدوي.'};
   last={id:selected.id,hash,result};
   return result;
 }
 async function closeReader(){last=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,chatCrop,linesFromBlocks,analyzeBlocks,readWindow,closeReader,createLocalWorker};
+module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,readWindow,closeReader,createLocalWorker};
+

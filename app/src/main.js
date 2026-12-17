@@ -41,6 +41,7 @@ let configDir = '';
 let store = null;
 let matcher = null;
 let targetWindow = null;
+let selectedWindow='';let windowChoices=[];
 let pollTimer = null;
 let busy = false;
 let stopped = false;
@@ -105,7 +106,7 @@ function pushState(extra) {
   const s = Object.assign({
     view: hasPassword() ? 'panel' : 'gate',
     reading: false,
-    cropPreset:config.cropPreset||"standard",
+    cropPreset:config.cropPreset||"standard", selectedWindow, windowChoices,
     update: updateState,
     languageChoice,
     screenRevision,
@@ -203,8 +204,10 @@ async function readOnce() {
   try {
     const epoch = readEpoch;
     if(!screenKey)pushState({reading:true,source:'image',detail:'قراءة محلية',canCopy:false});
-    const ocr = await readWindow(desktopCapturer,config.cropPreset);
+    const ocr = await readWindow(desktopCapturer,config.cropPreset,selectedWindow);
     if (epoch !== readEpoch || stopped) return;
+    windowChoices=ocr.choices||windowChoices;
+    if(selectedWindow&&!windowChoices.some(x=>x.id===selectedWindow))selectedWindow="";
     const win=ocr.window;
     targetWindow=win || null;
     setupNeeded=false;
@@ -697,11 +700,15 @@ ipcMain.handle('diagnose', async () => {
   if(busy)return {lines:[...lines,'جاري القراءة. انتظر النتيجة.']};
   busy=true;
   try{
-    const result=await readWindow(desktopCapturer,config.cropPreset);
+    const result=await readWindow(desktopCapturer,config.cropPreset,selectedWindow);
     lines.push(result.ok?'عدد سطور المحادثة '+result.analysis.lines.length:result.error);
   }catch(e){lines.push('تعذّر تهيئة محرّك OCR المحلي. تأكد من اكتمال التثبيت.')}
   finally{busy=false}
   return {lines};
+});
+ipcMain.handle('choose-window', async (_,value)=>{
+  if(typeof value!=="string"||value&&!windowChoices.some(x=>x.id===value))return false;
+  selectedWindow=value;readEpoch++;resetScreen();pushState({canCopy:false});readOnce().catch(()=>{});return true;
 });
 ipcMain.handle('crop-preset', async(event,value)=>{
   if(!['standard','wide','compact'].includes(value))return false;
@@ -808,3 +815,4 @@ ipcMain.handle('pin', async (event, pinned) => {
 });
 
 ipcMain.handle('quit', async () => { app.quit(); return true; });
+

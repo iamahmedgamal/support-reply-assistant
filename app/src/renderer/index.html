@@ -60,14 +60,14 @@
 
     <div class="seg" id="audience">
       <select id="reply-language" aria-label="لغة الاقتراح"><option value="auto">لغة الرسالة</option><option value="ar">عربي</option><option value="en">English</option></select>
-      <button class="seg-btn" data-audience="customer">رد على عميل</button>
-      <button class="seg-btn" data-audience="driver">رد على كابتن</button>
+      <button class="seg-btn" data-audience="customer">العميل</button>
+      <button class="seg-btn" data-audience="driver">الكابتن</button>
     </div>
 
     <div class="fields">
       <div class="field">
         <label for="name">الاسم</label>
-        <input id="name" type="text" placeholder="غير ظاهر في الصفحة" autocomplete="off" spellcheck="false">
+        <input id="name" type="text" placeholder="الاسم (اختياري)" autocomplete="off" spellcheck="false">
         <button id="name-more" class="mini hidden" title="أسماء أخرى من الصفحة">▾</button>
       </div>
       <div class="field">
@@ -82,7 +82,7 @@
     <div id="name-choices" class="choices hidden"></div>
 
     <div id="notice" class="notice hidden"></div>
-    <details class="capture-settings"><summary>إعدادات قراءة الشاشة</summary><label for="crop-preset">منطقة المحادثة</label><select id="crop-preset"><option value="standard">عادية</option><option value="wide">صندوق جانبي مطوي</option><option value="compact">صندوق جانبي واسع</option></select><span>القراءة من صورة نافذة Beehive فقط. لا تُرسل المحادثة خارج الجهاز.</span></details>
+    <details class="capture-settings" id="capture-settings"><summary>مصدر القراءة وإعدادات الشاشة</summary><label for="window-choice">نافذة Beehive</label><select id="window-choice"><option value="">اختيار تلقائي</option></select><label for="crop-preset">منطقة المحادثة</label><select id="crop-preset"><option value="standard">عادية</option><option value="wide">صندوق جانبي مطوي</option><option value="compact">صندوق جانبي واسع</option></select><span>القراءة من صورة نافذة Beehive فقط. لا تُرسل المحادثة خارج الجهاز.</span></details>
 
     <div id="teach" class="teach hidden">
       <div class="teach-title">أي عمود يعود للعميل؟</div>
@@ -91,7 +91,7 @@
     </div>
 
     <div id="customer-wrap" class="customer hidden">
-      <div class="label"><span>الرسالة اللي بترد عليها</span><span id="answer-time" class="muted"></span><span id="source" class="badge"></span></div>
+      <div class="label"><span>الرسالة المستهدفة</span><span id="answer-time" class="muted"></span><span id="source" class="badge"></span></div>
       <div id="customer" class="bubble" dir="auto"></div>
     </div>
     <div id="read-warning" class="note hidden"></div>
@@ -136,3 +136,4 @@
   <script src="app.js"></script>
 </body>
 </html>
+
