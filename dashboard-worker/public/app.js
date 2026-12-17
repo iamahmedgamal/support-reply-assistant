@@ -2024,7 +2024,7 @@ if (typeof document !== 'undefined' && document.body) {
             }
             const r=c.replies.find(x=>x.id===v.replyId),key=r?c.id+"|"+r.id:"",old=state.store.overrides[key];
             if(!r||r.fragment)continue;
-            if(v.archive===true && v.caseId==="p301" && v.replyId==="p301-rider" && r.missing && !String(old?.body??r.body??"").trim() && !old?.en && c.replies.filter(x=>x!==r&&!x.missing&&String(overrideFor(c,x)?.body||x.body||"").trim()).length>=2){
+            if(v.archive===true && v.caseId==="p301" && v.replyId==="p301-rider" && r.missing && r.prov==="ours" && !old?.body && !old?.en && c.replies.some(x=>x.id==="p301-rider-s2"&&!x.missing&&x.prov==="src"&&String(overrideFor(c,x)?.body||x.body||"").trim())){
               state.store.overrides[key]={body:"",note:"QA_FRAGMENT: صفحة متعددة الفروع؛ العنوان الفارغ ليس ردًا",at:new Date().toISOString(),by:"owner"};archived++;continue;
             }
             const sourceNorm=x=>String(x||"").normalize("NFKC").replace(/[\s\p{P}\p{M}]+/gu,"");
