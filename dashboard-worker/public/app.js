@@ -459,6 +459,15 @@ if (typeof document !== 'undefined' && document.body) {
         if(qnote.startsWith("QA_FRAGMENT:")){r.fragment=true;r.review=true;}
         if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
         if(qnote.startsWith("QA_APPROVED:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en&&!r.missing){r.review=false;r.enNew=false;}
+        const activeOverride=overrideFor(c,r);
+        // An explicit edited body is authoritative; stale original option texts must not leak into copies.
+        if(activeOverride?.body){
+          r.comp=null;
+          if(activeOverride.en){
+            const ar=protectedValues(normName(activeOverride.body)),en=protectedValues(normName(activeOverride.en));
+            r.enNew=ar!==en;
+          }else if(r.en && protectedValues(normName(activeOverride.body))!==protectedValues(normName(r.en)))r.enNew=true;
+        }
         if(!c.custom && !r.missing && !overrideFor(c,r)?.body && r.prov==="src"){
           if(c.legacy || /^p[0-9]/.test(r.id)){
             const prepared=explicitFields(r.body);
@@ -1299,8 +1308,9 @@ if (typeof document !== 'undefined' && document.body) {
     }
     el.prepend(ref);
     const fw = el.querySelector(".reply-fields");
-    const fields = new Set(r.fields || []);
-    const templates = [r.body,r.f,r.en,r.enf,r.orig,overrideFor(c,r)?.body,overrideFor(c,r)?.en];
+    const activeOverride=overrideFor(c,r);
+    const fields = new Set(activeOverride?.body?[]:r.fields||[]);
+    const templates = state.mode==="orig"?[r.orig]:activeOverride?.body?[activeOverride.body,activeOverride.en || r.en]:[r.body,r.f,r.en,r.enf];
     for (const value of templates) for (const hit of String(value || "").matchAll(/\{\{([^}]+)\}\}/g)) {
       const token = hit[1].trim();
       if (!/^(اسم العميل|name|customer_?name)$/i.test(token)) fields.add(token);
@@ -1867,6 +1877,9 @@ if (typeof document !== 'undefined' && document.body) {
             }
             const r=c.replies.find(x=>x.id===v.replyId),key=r?c.id+"|"+r.id:"",old=state.store.overrides[key];
             if(!r||r.fragment||r.prov!=="src"||String(r.orig||"").trim()!==String(v.expectedOriginal||"").trim())continue;
+            if(v.enOnly?.trim() && old?.body && !old?.en && String(old.body).replace(/\s+/g," ").trim()===String(v.expectedBody||"").replace(/\s+/g," ").trim() && protectedValues(normName(old.body))===protectedValues(normName(v.enOnly))){
+              state.store.overrides[key]={...old,en:latinDigits(v.enOnly),at:new Date().toISOString(),by:"owner"};applied++;continue;
+            }
             if(old?.body||old?.en)continue;
             if(v.body?.trim()&&v.en?.trim()&&protectedValues(v.body)===protectedValues(v.en)&&String(r.body||"").trim()===String(v.expectedBody||"").trim()){
               state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_HOLD: تصحيح مطابق للنص المرفق؛ تحقق من الإجراء قبل الاستخدام",at:new Date().toISOString(),by:"owner"};applied++;repaired++;held++;continue;
@@ -2050,7 +2063,7 @@ if (typeof document !== 'undefined' && document.body) {
           title: r.prov==="draft" ? "صياغة مقترحة · "+(r.title||"") : r.alternative ? r.stage : r.title || "",
           review: !!r.review || r.prov === "ours", prov:r.prov || "",
           fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
-          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
+          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: ovr?.en ? normName(ovr.en) : r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
           original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,
           compensation: (() => {
