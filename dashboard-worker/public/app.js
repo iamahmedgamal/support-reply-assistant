@@ -2074,6 +2074,12 @@ if (typeof document !== 'undefined' && document.body) {
             const sourceNorm=x=>String(x||"").normalize("NFKC").replace(/[\s\p{P}\p{M}]+/gu,"");
             if(sourceNorm(r.orig)!==sourceNorm(v.expectedOriginal))continue;
             const matchesExpectedActive=String(old?.body??r.body??"").trim()===String(v.expectedActiveBody??v.expectedBody??"").trim()&&String(old?.en||"").trim()===String(v.expectedOverrideEn||"").trim()&&String(old?.at||"")===String(v.expectedOverrideAt||"");
+            // Archive a combined reply only when the original and active version match,
+            // and all three independent source branches remain available.
+            if(v.archiveComposite===true && r.id==="p310-rider" && c.id==="p310" && matchesExpectedActive &&
+               ["p310-rider-s3","p310-rider-s5","p310-rider-s6"].every(id=>c.replies.some(x=>x.id===id&&!x.fragment&&!x.missing&&x.prov==="src"&&x.body?.trim()&&x.en?.trim()))){
+              state.store.overrides[key]={...old,note:"QA_FRAGMENT: تجميع 3 ردود منفصلة؛ كل رد محفوظ في فرعه الأصلي",at:new Date().toISOString(),by:"owner"};archived++;continue;
+            }
             if(v.reviewDraft===true && r.prov==="draft" && r.review && !r.qualityHold && matchesExpectedActive &&
                String(old?.en??r.en??"").trim()===String(v.expectedEnglish||"").trim() &&
                String(old?.body??r.body??"").trim() && String(old?.en??r.en??"").trim() &&
