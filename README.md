@@ -1,6 +1,6 @@
 # BeehiveReply — مساعد الردود (ويندوز)
 
-الإصدار الحالي: **3.0.25** (`app/package.json`، وآخر إصدار منشور على
+الإصدار الحالي: **3.0.26** (`app/package.json`، وآخر إصدار منشور على
 [صفحة الإصدارات](https://github.com/iamahmedgamal/support-reply-assistant-releases/releases)).
 الرقم واحد في التلاتة: الكود، والملف اللي بيتبني، والريبو اللي بينشر.
 
@@ -39,6 +39,7 @@
 | `app/src/renderer/` | واجهة البانل: `index.html` + `app.js` + `style.css` |
 
 `app/src/cdp.js` كان مسار قراءة قديم من داخل كروم، وكان ميت وغير مستخدم — اتشال.
+ونفس الحكاية لمسار PowerShell/UIA: `reader.js` بقى تصنيف السطور بس، و`src/ps/` اتشال.
 
 ## سلوك البانل
 
