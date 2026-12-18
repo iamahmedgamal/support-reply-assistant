@@ -32,6 +32,7 @@ const { matchScenario } = require('./scenarios');
 
 const LIBRARY_URL = 'https://bolt-support-templates.ahmedgamalhq.workers.dev/api/library.json';
 const POLL_MS = 3000;
+const POLL_IDLE_MS = 12000;
 
 app.setName('BeehiveReply');
 
@@ -171,7 +172,7 @@ function createPanel() {
       nodeIntegration: false
     }
   });
-  panel.setAlwaysOnTop(config.pinned !== false, 'screen-saver');
+  panel.setAlwaysOnTop(config.pinned !== false, 'floating');
   panel.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   panel.on('close', () => {
     if (panel && !panel.isDestroyed()) {
@@ -181,6 +182,9 @@ function createPanel() {
     }
   });
   panel.on('closed', () => { panel = null; });
+  // أول ما البانل يرجع يبان، اقرا فورًا بدل ما تستنى الدورة الجاية
+  panel.on('show', () => { if (!stopped) readOnce().catch(() => {}); });
+  panel.on('restore', () => { if (!stopped) readOnce().catch(() => {}); });
   startUpdateWatch();
 }
 
@@ -222,7 +226,10 @@ async function readOnce() {
       resetScreen();pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});return;
     }
     const key=JSON.stringify([win.hwnd,win.title,analysis.issue?.label,analysis.identity?.name,analysis.identity?.audience,analysis.lines.map(l=>[l.text,l.internalNote,l.confirmedPublic])]);
-    if (screenKey !== key) resetScreen();
+    const unchanged = screenKey === key;
+    // الكيس ما اتغيرش → نبطّأ القراءة بدل ما نعمل OCR كل ٣ ثواني على الفاضي
+    pollDelay = unchanged ? POLL_IDLE_MS : POLL_MS;
+    if (!unchanged) resetScreen();
     screenKey = key;
     firstRead = false;
 
@@ -373,10 +380,14 @@ function setupUpdater() {
     updateState = Object.assign({}, updateState, { status: 'downloading', percent: Math.round(Number(p && p.percent) || 0) });
     pushState({});
   });
-  autoUpdater.on('update-downloaded', () => {
-    updateState = Object.assign({}, updateState, { status: 'installing' });
+  // التحديث مبيتثبتش لوحده: بيتنزّل، والبانل يقول إنه جاهز، والتثبيت (اللي
+  // بيقفل البرنامج ويفتحه تاني) بيحصل بدوسة صريحة من المستخدم.
+  autoUpdater.on('update-downloaded', (info) => {
+    updateState = Object.assign({}, updateState, {
+      status: 'ready',
+      version: String((info && info.version) || updateState.version || '')
+    });
     pushState({});
-    setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch (err) { app.quit(); } }, 600);
   });
   autoUpdater.on('error', (err) => {
     const message = String((err && err.message) || err || 'فشل التحديث');
@@ -426,6 +437,11 @@ async function applyUpdate() {
     return { ok:false,error:'النسخة دي محتاجة تثبيت يدوي من صفحة الإصدار' };
   }
   if (!app.isPackaged) return { ok: false, error: 'التحديث يعمل في النسخة المثبتة فقط' };
+  if (updateState.status === 'ready') {
+    // المستخدم داس «تثبيت الآن» بنفسه — ده التأكيد الوحيد المطلوب
+    setTimeout(() => { try { autoUpdater.quitAndInstall(false, true); } catch (err) { app.quit(); } }, 300);
+    return { ok: true };
+  }
   if (updateState.available) {
     try {
       updateState = Object.assign({}, updateState, { status: 'downloading', error: '' });
@@ -569,14 +585,33 @@ async function buildCards(text) {
   return { ...empty, note, cards: candidates, nextStep:'', nextStepEn:'' };
 }
 
+/*
+  القراءة الدورية: بتقف خالص لما البانل يكون مقفول أو مصغّر (مفيش داعي
+  نقرا شاشة المستخدم من غير ما حد شايف النتيجة)، وبتبطّأ لما الكيس ما بيتغيرش.
+*/
+let pollDelay = POLL_MS;
+
+function panelVisible() {
+  try { return Boolean(panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized()); }
+  catch (err) { return false; }
+}
+
 function startPolling() {
   if (pollTimer) return;
-  pollTimer = setInterval(() => { readOnce().catch(() => {}); }, POLL_MS);
-  readOnce().catch(() => {});
+  pollDelay = POLL_MS;
+  const tick = () => {
+    pollTimer = null;
+    if (stopped) return;
+    if (!panelVisible()) { pollTimer = setTimeout(tick, POLL_IDLE_MS); return; }
+    readOnce().catch(() => {}).then(() => {
+      if (!stopped && !pollTimer) pollTimer = setTimeout(tick, pollDelay);
+    });
+  };
+  tick();
 }
 
 function stopPolling() {
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
 }
 
 /*
@@ -588,8 +623,10 @@ function registerShortcuts() {
     try { return globalShortcut.register(accelerator, handler) === true; } catch (err) { return false; }
   };
   shortcutStatus = {
-    read: tryRegister('CommandOrControl+Shift+R', () => { readOnce().catch(() => {}); }),
-    copy: tryRegister('CommandOrControl+Shift+C', () => {
+    // Ctrl+Shift+R و Ctrl+Shift+C محجوزين لكروم (هارد ريلود + أداة العنصر)،
+    // وكان البرنامج بيسرقهم من غير ما المستخدم يقصد. Ctrl+Alt مش مستخدم في كروم.
+    read: tryRegister('CommandOrControl+Alt+R', () => { readOnce().catch(() => {}); }),
+    copy: tryRegister('CommandOrControl+Alt+C', () => {
       if (panel && !panel.isDestroyed()) {
         panel.webContents.executeJavaScript('window.__copySelected && window.__copySelected()').catch(() => {});
       }
@@ -811,7 +848,7 @@ ipcMain.handle('minimize', async () => { if (panel && !panel.isDestroyed()) pane
 ipcMain.handle('pin', async (event, pinned) => {
   config.pinned = Boolean(pinned);
   settings.save(configDir, config);
-  if (panel) panel.setAlwaysOnTop(Boolean(pinned), 'screen-saver');
+  if (panel) panel.setAlwaysOnTop(Boolean(pinned), 'floating');
   return config.pinned;
 });
 
