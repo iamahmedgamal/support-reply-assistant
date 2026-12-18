@@ -655,14 +655,15 @@ if (typeof document !== 'undefined' && document.body) {
     }
 
     /* تسمية واحدة لكل رقم: عائلة / كيس / رد. أرقام المكتبة هي المرجع، وإضافات أحمد تظهر لوحدها. */
-    const famN = groupedCases(cases).length;
+    const famN = groupedCases(cases.filter((c) => !c.custom)).length;
     const ownN = cases.filter((c) => c.custom).length;
     const libC = Number(state.libCounts?.cases) || (cases.length - ownN);
     const libR = libraryReplyTotal();
     const bc = $("#brand-count");
     bc.textContent = fmtNum(famN) + " عائلة · " + fmtNum(libC) + " كيس · " + fmtNum(libR) + " رد"
       + (ownN ? " · +" + fmtNum(ownN) + " كيس من عندك" : "");
-    bc.title = "عائلة = حالة واحدة ممكن يكون لها أكتر من نسخة (راكب/كابتن) · كيس = الحالة زي ما هي في المكتبة · رد = نص رد واحد";
+    bc.title = "عائلة = حالة واحدة ممكن يكون لها أكتر من نسخة (راكب/كابتن) · كيس = الحالة زي ما هي في المكتبة · رد = نص رد واحد"
+      + (ownN ? " · +" + fmtNum(ownN) + " كيس من عندك زيادة على المكتبة، مش محسوبين في " + fmtNum(libC) : "");
     renderProvCount();
   }
 
@@ -761,18 +762,21 @@ if (typeof document !== 'undefined' && document.body) {
     }
     panel.scrollTop=scroll;
   }
+  function libCasesOnly() { return (state.cases || []).filter((c) => !c.custom); }
+  function ownCasesIn(sectionId) { return (state.cases || []).filter((c) => c.custom && (sectionId == null || c.section === sectionId)).length; }
   function hubCount(h) {
-    return groupedCases(state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
+    return groupedCases(libCasesOnly().filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
   }
   function hubCaseCount(h) {
-    return state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id)).length;
+    return libCasesOnly().filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id)).length;
   }
 
-  function cardEl(name, desc, count, onClick, icon, cases) {
+  function cardEl(name, desc, count, onClick, icon, cases, own) {
     const b = document.createElement("button");
     b.className = "card";
     b.type = "button";
-    const num = cases == null ? fmtNum(count) + " عائلة" : fmtNum(count) + " عائلة · " + fmtNum(cases) + " كيس";
+    const num = (cases == null ? fmtNum(count) + " عائلة" : fmtNum(count) + " عائلة · " + fmtNum(cases) + " كيس")
+      + (own ? " · +" + fmtNum(own) + " من عندك" : "");
     b.innerHTML = `<span class="card-icon">${icon}</span>
       <span class="card-body"><span class="card-name">${esc(name)}</span><span class="card-desc">${esc(desc || "")}</span></span>
       <span class="card-count">${num}</span><span class="card-arrow">←</span>`;
@@ -966,7 +970,7 @@ if (typeof document !== 'undefined' && document.body) {
     const wrap = $("#cards");
     wrap.innerHTML = "";
     for (const h of state.hubs) {
-      wrap.appendChild(cardEl(h.name, h.desc, hubCount(h), () => openHub(h.id), ICONS[h.id] || ICONS.default, hubCaseCount(h)));
+      wrap.appendChild(cardEl(h.name, h.desc, hubCount(h), () => openHub(h.id), ICONS[h.id] || ICONS.default, hubCaseCount(h), libCasesOnly().filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id)&&c.custom).length));
     }
   }
 
@@ -996,8 +1000,8 @@ if (typeof document !== 'undefined' && document.body) {
     }
     const secs = ranked(state.sections.filter((s) => s.hub === h.id && (s.count > 0 || s.customSection)),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
     for (const sc of secs) {
-      const inSec = state.cases.filter((c) => c.section === sc.id).length;
-      wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default, inSec));
+      const inSec = libCasesOnly().filter((c) => c.section === sc.id).length;
+      wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default, inSec, ownCasesIn(sc.id)));
     }
     if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات هنا لسه.</div>';
   }
@@ -1021,7 +1025,10 @@ if (typeof document !== 'undefined' && document.body) {
     $("#sec-title").textContent = s.name;
     $("#sec-sub").textContent = s.desc || "";
     const items = visibleCases();
-    $("#sec-count").textContent = fmtNum(groupedCases(items).length);
+    $("#sec-count").textContent = fmtNum(groupedCases(items.filter((c) => !c.custom)).length) + " عائلة"
+      + (ownCasesIn(state.section) ? " · +" + fmtNum(ownCasesIn(state.section)) + " من عندك" : "");
+    $("#sec-count").title = "عائلة = حالة واحدة · الكيسات: " + fmtNum(items.filter((c) => !c.custom).length) + " من المكتبة"
+      + (ownCasesIn(state.section) ? " + " + fmtNum(ownCasesIn(state.section)) + " من عندك" : "");
     renderList(items);
   }
 
