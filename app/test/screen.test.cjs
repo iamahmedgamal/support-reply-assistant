@@ -187,3 +187,19 @@ test('reply eligibility blocks incomplete and unreviewed variants consistently',
  const choices=stageChoices({id:'sample',title:'Example',replies:[valid,locked]},{language:'en'});
  assert.ok(choices[0].card);assert.equal(choices[1].card,null);
 });
+
+test('updates never self-install and shortcuts stay off Chrome keys',()=>{
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.doesNotMatch(main,/quitAndInstall\(true/);
+  assert.doesNotMatch(main,/CommandOrControl\+Shift\+[RC]/);
+  assert.match(main,/CommandOrControl\+Alt\+R/);
+  assert.match(main,/CommandOrControl\+Alt\+C/);
+  assert.doesNotMatch(main,/'screen-saver'/);
+  const html=fs.readFileSync(path.join(__dirname,'../src/renderer/index.html'),'utf8');
+  assert.doesNotMatch(html,/Alfred/);
+});
+test('ai module is language detection only',()=>{
+  const ai=require('../src/ai');
+  assert.deepEqual(Object.keys(ai),['detectLanguage']);
+  assert.equal(ai.detectLanguage('مرحبا hello'),'ar');
+});
