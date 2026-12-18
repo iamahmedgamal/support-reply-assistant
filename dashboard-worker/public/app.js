@@ -403,6 +403,8 @@ if (typeof document !== 'undefined' && document.body) {
     const data = window.CASES_DATA || { sections: [], cases: [] };
     const legacy = (window.TEMPLATE_DATA && window.TEMPLATE_DATA.templates) || [];
     state.libCounts = data.counts || null;
+    state.hubCases = data.hub_cases || null;
+    state.sectionCases = data.section_cases || null;
     const cases = data.cases.map((c) => ({ ...c, replies:c.replies.map(r=>({...r})), _hay: arNorm([c.title, c.sectionName,
       ...c.replies.map((r) => r.title + " " + r.body)].join(" ")),
       _tt: tok([c.title, c.sectionName, c.caseLabel || ""].join(" ")),
@@ -768,6 +770,7 @@ if (typeof document !== 'undefined' && document.body) {
     return groupedCases(libCasesOnly().filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
   }
   function hubCaseCount(h) {
+    if (state.hubCases && Number.isFinite(state.hubCases[h.id])) return state.hubCases[h.id];
     return libCasesOnly().filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id)).length;
   }
 
@@ -1000,7 +1003,7 @@ if (typeof document !== 'undefined' && document.body) {
     }
     const secs = ranked(state.sections.filter((s) => s.hub === h.id && (s.count > 0 || s.customSection)),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
     for (const sc of secs) {
-      const inSec = libCasesOnly().filter((c) => c.section === sc.id).length;
+      const inSec = (state.sectionCases && Number.isFinite(state.sectionCases[sc.id])) ? state.sectionCases[sc.id] : libCasesOnly().filter((c) => c.section === sc.id).length;
       wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default, inSec, ownCasesIn(sc.id)));
     }
     if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات هنا لسه.</div>';
