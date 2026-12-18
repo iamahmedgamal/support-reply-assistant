@@ -402,6 +402,7 @@ if (typeof document !== 'undefined' && document.body) {
   function buildIndex() {
     const data = window.CASES_DATA || { sections: [], cases: [] };
     const legacy = (window.TEMPLATE_DATA && window.TEMPLATE_DATA.templates) || [];
+    state.libCounts = data.counts || null;
     const cases = data.cases.map((c) => ({ ...c, replies:c.replies.map(r=>({...r})), _hay: arNorm([c.title, c.sectionName,
       ...c.replies.map((r) => r.title + " " + r.body)].join(" ")),
       _tt: tok([c.title, c.sectionName, c.caseLabel || ""].join(" ")),
@@ -653,27 +654,54 @@ if (typeof document !== 'undefined' && document.body) {
         "</optgroup>").join("");
     }
 
-    $("#brand-count").textContent = fmtNum(groupedCases(cases).length) + " حالة" + " · " + fmtNum(cases.length) + " مرجع";
+    /* تسمية واحدة لكل رقم: عائلة / كيس / رد. أرقام المكتبة هي المرجع، وإضافات أحمد تظهر لوحدها. */
+    const famN = groupedCases(cases).length;
+    const ownN = cases.filter((c) => c.custom).length;
+    const libC = Number(state.libCounts?.cases) || (cases.length - ownN);
+    const libR = libraryReplyTotal();
+    const bc = $("#brand-count");
+    bc.textContent = fmtNum(famN) + " عائلة · " + fmtNum(libC) + " كيس · " + fmtNum(libR) + " رد"
+      + (ownN ? " · +" + fmtNum(ownN) + " كيس من عندك" : "");
+    bc.title = "عائلة = حالة واحدة ممكن يكون لها أكتر من نسخة (راكب/كابتن) · كيس = الحالة زي ما هي في المكتبة · رد = نص رد واحد";
     renderProvCount();
   }
 
 
+  /* فحص واحد للمراجعة: نفس الشرط بيحسب رقم الهيدر وشريحة مكتب المراجعة، عشان مايبقوش رقمين. */
+  function reviewReply(c, r) {
+    const ov = overrideFor(c, r);
+    return !!(r.review || r.enNew || r.prov === "edit" ||
+      (ov?.body && !/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT):/.test(ov.note || "") && !ov.draftApproved));
+  }
+  function libraryReplyTotal() {
+    return Number(state.libCounts?.replies) || (state.cases || []).filter((c) => !c.custom).reduce((n, c) => n + (c.replies || []).length, 0);
+  }
+  function reviewQueueCount() {
+    let n = 0;
+    for (const c of state.cases || []) for (const r of c.replies || []) {
+      if (r.fragment) continue;
+      if (reviewReply(c, r)) n++;
+    }
+    return n;
+  }
   function renderProvCount() {
     const el = $("#prov-count");
     if (!el) return;
-    let src = 0, ours = 0, edit = 0, rev = 0, miss = 0;
+    let src = 0, ours = 0, edit = 0, miss = 0;
     for (const c of state.cases || []) {
+      if (c.custom) continue; /* إضافاتك بتتحسب لوحدها في العنوان */
       for (const r of c.replies || []) {
         if(r.fragment)continue;
         if (r.prov === "ours" || r.prov==="draft") ours++; else if (r.prov === "edit") edit++; else src++;
         const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
-        if (r.missing && !hasText) { miss++; continue; }
-        /* «محتاج مراجعتك» = رد فيه نص فعلاً ومحتاج عين أحمد: مكتوب جديد أو إنجليزي جديد */
-        if (hasText && (r.review || r.enNew)) rev++;
+        if (r.missing && !hasText) miss++;
       }
     }
-    el.textContent = `الإجمالي ${fmtNum(src+ours+edit)} · من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
-      + ` · محتاج مراجعتك ${fmtNum(rev)}` + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
+    const rest = Math.max(libraryReplyTotal() - (src + ours + edit), 0);
+    el.textContent = `من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
+      + (rest ? ` · بدون مصدر ${fmtNum(rest)}` : "")
+      + ` · محتاج مراجعتك ${fmtNum(reviewQueueCount())}` + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
+    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = نفس رقم «محتاج مراجعة» في مكتب المراجعة تحت";
   }
   /* ---------- views ---------- */
   function showView(name) {
@@ -682,6 +710,7 @@ if (typeof document !== 'undefined' && document.body) {
       const el = $("#view-" + id);
       if (el) el.hidden = id !== name;
     }
+    document.body.classList.toggle("in-case", name === "tpl"); /* صفحة الكيس: من غير شريط بحث فوق، الرد هو اللي يبان */
     if(name==="home")reviewDesk();
     renderWorkspaceNav();
     window.scrollTo({ top: 0 });
@@ -704,8 +733,8 @@ if (typeof document !== 'undefined' && document.body) {
       const details=document.createElement("details");details.open=(!navClosed.has(h.id)&&(h.id===currentHub||state.view==="home"))||navExpanded.has(h.id)||arrangingSections;
       details.ontoggle=()=>{if(details.open){navExpanded.add(h.id);navClosed.delete(h.id)}else{navExpanded.delete(h.id);navClosed.add(h.id)}};
       const summary=document.createElement("summary");summary.textContent=h.name;
-      const count=document.createElement("span");count.textContent=fmtNum(hubCount(h));summary.append(count);details.append(summary);
-      const secs=ranked(state.sections.filter(s=>s.hub===h.id),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
+      const count=document.createElement("span");count.textContent=fmtNum(hubCount(h));count.title=fmtNum(hubCount(h))+" عائلة · "+fmtNum(hubCaseCount(h))+" كيس";summary.append(count);details.append(summary);
+      const secs=ranked(state.sections.filter(s=>s.hub===h.id&&(s.count>0||s.customSection)),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
       for(const [index,sc] of secs.entries()){
         const b=document.createElement("button");b.className="nav-section";b.textContent=sc.name;b.title=sc.desc||sc.name;
         if(currentSec===sc.id && ["section","tpl"].includes(state.view))b.setAttribute("aria-current","page");
@@ -735,14 +764,18 @@ if (typeof document !== 'undefined' && document.body) {
   function hubCount(h) {
     return groupedCases(state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id))).length;
   }
+  function hubCaseCount(h) {
+    return state.cases.filter(c=>state.sections.some(s=>s.id===c.section && s.hub===h.id)).length;
+  }
 
-  function cardEl(name, desc, count, onClick, icon) {
+  function cardEl(name, desc, count, onClick, icon, cases) {
     const b = document.createElement("button");
     b.className = "card";
     b.type = "button";
+    const num = cases == null ? fmtNum(count) + " عائلة" : fmtNum(count) + " عائلة · " + fmtNum(cases) + " كيس";
     b.innerHTML = `<span class="card-icon">${icon}</span>
       <span class="card-body"><span class="card-name">${esc(name)}</span><span class="card-desc">${esc(desc || "")}</span></span>
-      <span class="card-count">${fmtNum(count)}</span><span class="card-arrow">←</span>`;
+      <span class="card-count">${num}</span><span class="card-arrow">←</span>`;
     b.onclick = onClick;
     return b;
   }
@@ -768,6 +801,7 @@ if (typeof document !== 'undefined' && document.body) {
       if(cls)el.className=cls;
       parent.append(el);return el;
     };
+    host.hidden=!eligible.length; /* مفيش شرط صفري على الشاشة */
     const launch=make(host,"button","مراجعة الترجمة جنب الأصل · "+fmtNum(eligible.length),"btn btn-quiet btn-sm");
     launch.disabled=!eligible.length;
     let page=0,busy=false;
@@ -878,7 +912,7 @@ if (typeof document !== 'undefined' && document.body) {
         count++;
         const ov=overrideFor(c,r);
         if (!(ov?.body ?? r.body ?? "").trim() || (r.missing && !ov?.body) || r.prov==="ours") groups.get("محتاج مصدر").push({c,r});
-        if (r.review || r.enNew || r.prov==="edit" || (ov?.body&&!/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT):/.test(ov.note||"")&&!ov.draftApproved)) groups.get("محتاج مراجعة").push({c,r});
+        if (reviewReply(c,r)) groups.get("محتاج مراجعة").push({c,r});
         if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
         if(r.auditNumbers||r.auditGenderNumbers)groups.get("اختلاف الأرقام بين اللغات").push({c,r});
         if(r.auditSourceNumbers)groups.get("مراجعة الأرقام مع الأصل").push({c,r});
@@ -892,11 +926,12 @@ if (typeof document !== 'undefined' && document.body) {
       if(usage[familyKey(c)]?.copies>0)groups.get("الأكثر استخدامًا").push({c});
     }
     groups.get("الأكثر استخدامًا").sort((a,b)=>(usage[familyKey(b.c)]?.copies||0)-(usage[familyKey(a.c)]?.copies||0));
-    $("#desk-total").textContent = fmtNum(count)+" رد · الفئات ممكن تتداخل";
+    $("#desk-total").textContent = fmtNum(libraryReplyTotal())+" رد في المكتبة · الفئات ممكن تتداخل";
     translationDesk(groups.get("ناقص إنجليزي"));
     const checks=$("#checks"), list=$("#check-list");
     checks.replaceChildren(); list.replaceChildren();
     for (const [label, rows] of groups) {
+      if (!rows.length) continue; /* الشرائح الصفرية كانت بتاخد نص الشاشة */
       const b=document.createElement("button");
       b.type="button"; b.disabled=!rows.length;
       b.textContent=label+"  ·  "+fmtNum(rows.length);
@@ -931,7 +966,7 @@ if (typeof document !== 'undefined' && document.body) {
     const wrap = $("#cards");
     wrap.innerHTML = "";
     for (const h of state.hubs) {
-      wrap.appendChild(cardEl(h.name, h.desc, hubCount(h), () => openHub(h.id), ICONS[h.id] || ICONS.default));
+      wrap.appendChild(cardEl(h.name, h.desc, hubCount(h), () => openHub(h.id), ICONS[h.id] || ICONS.default, hubCaseCount(h)));
     }
   }
 
@@ -959,9 +994,10 @@ if (typeof document !== 'undefined' && document.body) {
       all.querySelector(".card-count")?.remove();
       wrap.appendChild(all);
     }
-    const secs = ranked(state.sections.filter((s) => s.hub === h.id),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
+    const secs = ranked(state.sections.filter((s) => s.hub === h.id && (s.count > 0 || s.customSection)),state.store.layout?.sectionOrder?.[h.id],x=>x.id);
     for (const sc of secs) {
-      wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default));
+      const inSec = state.cases.filter((c) => c.section === sc.id).length;
+      wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default, inSec));
     }
     if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات هنا لسه.</div>';
   }
@@ -1500,7 +1536,8 @@ if (typeof document !== 'undefined' && document.body) {
 
     const ref=document.createElement("small");
     ref.className="reply-ref";
-    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?(overrideFor(c,r)?.note?.startsWith("QA_SOURCE_CONFIRMED:")?"من ملف ردود السلامة":"من نسخة الويكي الأصلية"):"نسخة المكتبة",r.id].join(" · ");
+    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?(overrideFor(c,r)?.note?.startsWith("QA_SOURCE_CONFIRMED:")?"من ملف ردود السلامة":"من نسخة الويكي الأصلية"):"نسخة المكتبة"].join(" · ");
+    ref.title=r.id;
     if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
       const source=bodyFor(c,r,"");
       if(source!==refineCourtesy(source,r.kind))ref.textContent+=" · صياغة محسّنة";

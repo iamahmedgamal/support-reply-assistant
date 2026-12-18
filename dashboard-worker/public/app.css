@@ -900,3 +900,16 @@ body{font-size:16px;color-scheme:dark}
 .quick-access h2{font-size:14px;margin:0 0 6px;color:var(--ink)}
 .quick-case{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;text-align:start;padding:8px;cursor:pointer}
 .quick-case:hover,.quick-case:focus-visible{background:var(--bg-2);outline:1px solid var(--line)}
+
+/* ---- تسمية الأرقام: عائلة / كيس / رد ---- */
+.card-count{white-space:nowrap}
+/* ---- صفحة الكيس: الرد فوق الطية (كان فيه ~180px فراغ فوق العنوان) ---- */
+#view-tpl .back{margin-bottom:4px}
+#view-tpl .pane-head{margin-top:0;padding-top:0}
+#view-tpl .pane-title h1{margin-top:0}
+/* صفحة الكيس: تقليل الفراغ فوق العنوان عشان الرد يبقى فوق الطية */
+body.in-case .searchbar{display:none}
+#view-tpl .pane-head{margin-bottom:6px}
+#view-tpl .controls{margin-bottom:8px}
+#view-tpl .reply-list{margin-top:0}
+#view-tpl .back{padding:3px 9px;font-size:13px}
