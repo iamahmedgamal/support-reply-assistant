@@ -164,6 +164,11 @@ function renderCards() {
     right.className = 'pct';
     right.title = 'درجة تشابه نصي تقديرية، وليست تأكيدًا لصحة الإجراء';
     right.textContent = (card.percent === null || card.percent === undefined) ? '' : 'تشابه ' + card.percent + '%';
+    /* عرض بس: الرد الأول لكل حالة هو الموصى به، والباقي بدائل — من غير أي تعديل في النص. */
+    const badge = document.createElement('span');
+    badge.className = index === 0 ? 'rec-badge' : 'alt-badge';
+    badge.textContent = index === 0 ? 'موصى به' : 'بديل';
+    head.appendChild(badge);
     head.appendChild(left);
     head.appendChild(right);
 

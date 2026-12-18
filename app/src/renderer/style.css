@@ -348,3 +348,15 @@ button:focus-visible{outline-color:var(--accent)}
 #audience [data-audience="driver"].on { background:#493a25; color:#ffe2ad; border-color:#a48146; }
 #audience [data-audience="customer"]:not(.on) { color:#a8c6ef; }
 #audience [data-audience="driver"]:not(.on) { color:#dac39d; }
+
+/* وسم «موصى به» / «بديل»: عرض فقط، مفيش أي تغيير في نص الرد */
+.card .head .rec-badge,
+.card .head .alt-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-inline-end: 8px;
+  white-space: nowrap;
+}
+.card .head .rec-badge { background: #1f7a4d; color: #fff; }
+.card .head .alt-badge { background: #2a2f36; color: #9aa4b2; }
