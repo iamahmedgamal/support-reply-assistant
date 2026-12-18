@@ -98,7 +98,8 @@ function replyText(r, old = {}) {
   let body = text(ready.m ?? old.body ?? "");
   let fem = text(ready.f ?? old.f ?? body);
   let en = text(ready.en ?? old.en ?? "");
-  let enf = text(ready.enf ?? old.enf ?? en);
+  // المكتبة بتخزّن الإنجليزي المؤنث في ready.en_f؛ ready.enf اسم قديم بيتقرا كاحتياطي
+  let enf = text(ready.en_f ?? ready.enf ?? old.enf ?? en);
   const orig = text(original.m ?? old.orig ?? "");
   if (r.edited) {
     const em = text(r.edited.m ?? "");
