@@ -203,3 +203,9 @@ test('ai module is language detection only',()=>{
   assert.deepEqual(Object.keys(ai),['detectLanguage']);
   assert.equal(ai.detectLanguage('مرحبا hello'),'ar');
 });
+
+test('reader module never shells out',()=>{
+  const reader=fs.readFileSync(path.join(__dirname,'../src/reader.js'),'utf8');
+  assert.doesNotMatch(reader,/powershell\.exe|child_process|spawn\(/);
+  assert.equal(fs.existsSync(path.join(__dirname,'../src/ps')),false);
+});
