@@ -1,6 +1,6 @@
 # BeehiveReply — مساعد الردود (ويندوز)
 
-الإصدار الحالي: **3.0.26** (`app/package.json`، وآخر إصدار منشور على
+الإصدار الحالي: **3.0.27** (`app/package.json`، وآخر إصدار منشور على
 [صفحة الإصدارات](https://github.com/iamahmedgamal/support-reply-assistant-releases/releases)).
 الرقم واحد في التلاتة: الكود، والملف اللي بيتبني، والريبو اللي بينشر.
 
@@ -35,7 +35,7 @@
 | `app/src/gender.js` | تخمين جنس الطرف من كلامه، وبس لما الإشارة واضحة |
 | `app/src/settings.js` | الإعدادات + كلمة السر مشفّرة بـDPAPI (`safeStorage`) |
 | `app/src/ai.js` | كشف اللغة بس — مفيش أي نداء شبكة |
-| `app/src/updater.js` | فحص الإصدار من GitHub (مسار احتياطي للبناء غير المثبت) |
+| `app/src/updater.js` | فحص الإصدار من GitHub بس — مفيش تنزيل ولا سكربت |
 | `app/src/renderer/` | واجهة البانل: `index.html` + `app.js` + `style.css` |
 
 `app/src/cdp.js` كان مسار قراءة قديم من داخل كروم، وكان ميت وغير مستخدم — اتشال.
