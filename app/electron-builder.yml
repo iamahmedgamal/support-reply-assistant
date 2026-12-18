@@ -11,13 +11,18 @@
 appId: com.electron.beehive-reader
 productName: BeehiveReply
 
+# البرنامج عربي/إنجليزي بس: من غير ملفات ترجمة كروم الباقية (٤٧ ميجا
+# غير مضغوطة جوه الحزمة).
+electronLanguages:
+  - ar
+  - en-US
+
 directories:
   output: dist
   buildResources: build
 
 files:
   - src/**/*
-  - "!src/ps/**"
   - "!node_modules/@tesseract.js-data/**"
   - package.json
 
