@@ -209,3 +209,9 @@ test('reader module never shells out',()=>{
   assert.doesNotMatch(reader,/powershell\.exe|child_process|spawn\(/);
   assert.equal(fs.existsSync(path.join(__dirname,'../src/ps')),false);
 });
+
+test('updater module only checks the version, it never downloads or shells out',()=>{
+  const u=fs.readFileSync(path.join(__dirname,'../src/updater.js'),'utf8');
+  assert.doesNotMatch(u,/powershell\.exe|\.zip|createWriteStream|child_process|spawn\(/i);
+  assert.match(u,/checkForUpdate/);
+});
