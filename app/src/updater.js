@@ -1,16 +1,18 @@
 'use strict';
 
 /*
-  تحديث ذاتي بسيط: بيسأل GitHub عن آخر إصدار منشور، يقارن بالأرقام،
-  ولو فيه أحدث بينزّل الـ zip ويشغّل سكريبت PowerShell يستنى البرنامج يقفل،
-  يفك الضغط فوق مجلد التثبيت، ويرجع يفتحه.
-  مفيش أي مفتاح ولا حساب: الريبو عام والقراءة من غير توكن.
+  فحص الإصدار: بيسأل GitHub عن آخر إصدار منشور، ويقارن أرقام النسخ.
+
+  ده فحص فقط. التنزيل والتثبيت مسؤولية electron-updater عن طريق
+  resources/app-update.yml اللي electron-builder بيطلعه، واللي بيستخدم
+  latest.yml في الإصدار. مفيش هنا أي تنزيل ولا أي سكربت ولا PowerShell:
+  الملف ده بيقول للبانل «فيه إصدار أحدث» وخلاص.
+
+  الريبو عام والقراءة من غير توكن.
 */
 
 const https = require('https');
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
 
 const RELEASES_API = 'https://api.github.com/repos/iamahmedgamal/support-reply-assistant-releases/releases/latest';
 const USER_AGENT = 'BeehiveReply-updater';
@@ -66,37 +68,13 @@ async function checkForUpdate(options) {
   }
   const tag = String((release && release.tag_name) || '');
   if (!tag) return { ok: false, error: 'لا يوجد إصدار منشور' };
-  const newer = compareVersions(tag, current) > 0;
-  const assets = Array.isArray(release.assets) ? release.assets : [];
-  const zip = assets.find((a) => /\.zip$/i.test(String(a.name || '')));
   return {
     ok: true,
-    hasUpdate: newer,
+    hasUpdate: compareVersions(tag, current) > 0,
     version: tag.replace(/^v/i, ''),
     tag,
-    notes: String(release.body || '').slice(0, 400),
-    assetUrl: zip ? String(zip.browser_download_url || '') : '',
-    assetName: zip ? String(zip.name || '') : '',
-    assetSize: zip ? Number(zip.size) || 0 : 0
+    notes: String(release.body || '').slice(0, 400)
   };
 }
 
-function download(url, destPath, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const out = fs.createWriteStream(destPath);
-    const req = clientFor(url).get(url, { headers: { 'user-agent': USER_AGENT } }, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume();
-        out.close();
-        reject(new Error('HTTP ' + res.statusCode));
-        return;
-      }
-      res.pipe(out);
-      out.on('finish', () => out.close(() => resolve(destPath)));
-    });
-    req.setTimeout(timeoutMs || 120000, () => req.destroy(new Error('انتهت مهلة التنزيل')));
-    req.on('error', (err) => { try { out.close(); } catch (e) {} reject(err); });
-  });
-}
-
-module.exports = { checkForUpdate, download, compareVersions, parseVersion, RELEASES_API };
+module.exports = { checkForUpdate, compareVersions, parseVersion, RELEASES_API };
