@@ -671,9 +671,14 @@ if (typeof document !== 'undefined' && document.body) {
 
 
   /* فحص واحد للمراجعة: نفس الشرط بيحسب رقم الهيدر وشريحة مكتب المراجعة، عشان مايبقوش رقمين. */
+  /* «اتعدّل» مش «محتاج مراجعة»: التعديل اللي عليه ملاحظة موافقة خلص. */
+  function approvedNote(note) {
+    return /^(QA_APPROVED|QA_SOURCE_CONFIRMED):/.test(String(note || ""));
+  }
   function reviewReply(c, r) {
     const ov = overrideFor(c, r);
-    return !!(r.review || r.enNew || r.prov === "edit" ||
+    const approved = approvedNote(ov?.note);
+    return !!(r.review || r.enNew || (r.prov === "edit" && !approved) ||
       (ov?.body && !/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT):/.test(ov.note || "") && !ov.draftApproved));
   }
   function libraryReplyTotal() {
@@ -690,21 +695,24 @@ if (typeof document !== 'undefined' && document.body) {
   function renderProvCount() {
     const el = $("#prov-count");
     if (!el) return;
-    let src = 0, ours = 0, edit = 0, miss = 0;
+    let src = 0, ours = 0, edit = 0, miss = 0, shown = 0;
     for (const c of state.cases || []) {
-      if (c.custom) continue; /* إضافاتك بتتحسب لوحدها في العنوان */
+      const counted = !c.custom; /* إضافاتك بتتحسب لوحدها في العنوان */
       for (const r of c.replies || []) {
         if(r.fragment)continue;
+        shown++;
+        if (!counted) continue;
         if (r.prov === "ours" || r.prov==="draft") ours++; else if (r.prov === "edit") edit++; else src++;
         const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
         if (r.missing && !hasText) miss++;
       }
     }
-    const rest = Math.max(libraryReplyTotal() - (src + ours + edit), 0);
+    /* الرقم ده مش «بدون مصدر»: هو ردود موجودة في المكتبة والعرض بيوري نسخة واحدة لكل طرف. */
+    const rest = Math.max(libraryReplyTotal() - shown, 0);
     el.textContent = `من ملفك ${fmtNum(src)} · من عندنا ${fmtNum(ours)} · معدّل ${fmtNum(edit)}`
-      + (rest ? ` · بدون مصدر ${fmtNum(rest)}` : "")
+      + (rest ? ` · مش معروض ${fmtNum(rest)} (في المكتبة ومش في العرض)` : "")
       + ` · محتاج مراجعتك ${fmtNum(reviewQueueCount())}` + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
-    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = نفس رقم «محتاج مراجعة» في مكتب المراجعة تحت";
+    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · مش معروض = ردود في المكتبة بيوري منها العرض نسخة واحدة لكل طرف · محتاج مراجعتك = نفس رقم «محتاج مراجعة» في مكتب المراجعة تحت";
   }
   /* ---------- views ---------- */
   function showView(name) {
