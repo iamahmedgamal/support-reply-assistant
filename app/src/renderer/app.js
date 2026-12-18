@@ -304,8 +304,15 @@ function renderUpdate() {
   if (info.status === 'downloading') {
     $('update-text').textContent = 'جارٍ تنزيل التحديث…';
     btn.classList.add('hidden');
+  } else if (info.status === 'ready') {
+    // التثبيت مش تلقائي: البرنامج بيقفل ويفتح تاني، فالمستخدم هو اللي يقرر امتى
+    $('update-text').textContent = 'التحديث اتنزّل' + (info.version ? ' (' + info.version + ')' : '') + '. التثبيت بيقفل البرنامج ويفتحه تاني — خلّص الكيس المفتوح الأول، وبعدين دوس «تثبيت الآن».';
+    btn.classList.remove('hidden');
+    btn.textContent = 'تثبيت الآن';
+    $('update-log').classList.add('hidden');
+    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
   } else if (info.status === 'installing') {
-    $('update-text').textContent = 'سيُغلق البرنامج لتثبيت التحديث ثم يُفتح تلقائيًا';
+    $('update-text').textContent = 'جارٍ تثبيت التحديث…';
     btn.classList.add('hidden');
   } else if (info.status === 'error') {
     $('update-text').textContent = (info.error || 'تعذّر إكمال التحديث') + (info.logPath ? ' — ملف السجل: ' + info.logPath : '');
@@ -503,7 +510,7 @@ function render(next) {
   $('library').textContent = (lib.message || '') + (lib.count ? ' · ' + lib.count + ' حالة' : '');
   const sc = state.shortcuts || {};
   const shortcutsNote = (sc.read === false || sc.copy === false)
-    ? ' · الاختصارات: ' + (sc.read === false ? 'Ctrl+Shift+R ' : '') + (sc.copy === false ? 'Ctrl+Shift+C ' : '') + 'مش متاحة'
+    ? ' · الاختصارات: ' + (sc.read === false ? 'Ctrl+Alt+R ' : '') + (sc.copy === false ? 'Ctrl+Alt+C ' : '') + 'مش متاحة'
     : '';
   $('details').textContent = (state.detail || '') + shortcutsNote;
   // النقطة: خضرا لما شغال، حمرا لما واقف أو مفيش عميل
@@ -575,7 +582,7 @@ for (const btn of document.querySelectorAll('.seg-btn')) {
   btn.onclick = () => window.app.setAudience(btn.dataset.audience);
 }
 
-/* الاختصار Ctrl+Shift+C بينده الدالة دي من البرنامج نفسه */
+/* الاختصار Ctrl+Alt+C بينده الدالة دي من البرنامج نفسه */
 window.__copySelected = () => $('copy').click();
 
 
