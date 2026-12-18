@@ -17,7 +17,6 @@ directories:
 
 files:
   - src/**/*
-  - "!src/cdp.js"
   - "!src/ps/**"
   - "!node_modules/@tesseract.js-data/**"
   - package.json
