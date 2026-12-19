@@ -24,6 +24,7 @@ const { classifyLines, pendingReply, nameCandidates, personaGender } = require('
 const {readWindow,closeReader}=require('./screen-ocr');
 const { detectLanguage } = require('./ai');
 const { buildTranscript, panelMeta } = require('./context');
+const { firstName, detectAgentName, fillAgentName } = require('./names');
 
 const updater = require('./updater');
 const manual = require('./manual');
@@ -138,6 +139,9 @@ function pushState(extra) {
     audience,
     language: currentLanguage(lastCustomerText || ''),
     name: customerName,
+    customerFirstName: firstName(customerName),
+    agentName: agentName(),
+    libraryAgentName: libraryAgentName(),
     nameChoices: nameChoices.map((n) => ({ text: n.text, source: n.source })),
     gender,
     genderReason,
@@ -347,6 +351,23 @@ function appVersion() {
   try { return app.getVersion(); } catch (err) { return '0.0.0'; }
 }
 
+/*
+  اسم الموظف: اللي في المكتبة هو الأصل («أحمد»)، واللي في الإعدادات بيلغي.
+  المكتبة نفسها ما بتتعدلش: الاستبدال بيحصل وقت عرض الرد.
+*/
+function libraryAgentName() {
+  const lib = store && store.library;
+  const declared = String((lib && lib.agentName) || '').replace(/\s+/g, ' ').trim();
+  if (declared) return declared;
+  const first = (cards && cards[0] && (cards[0].rawM || cards[0].rawF)) || '';
+  return detectAgentName(first);
+}
+
+function agentName() {
+  const saved = String(config.agentName || '').replace(/\s+/g, ' ').trim();
+  return saved || libraryAgentName() || 'أحمد';
+}
+
 // التحديث الذاتي الحقيقي محتاج app-update.yml اللي electron-builder بيطلعه.
 // لو مش موجود (بناء فولدر عادي) بنرجع للفحص القديم اللي بيقارن الإصدار من GitHub.
 function canAutoUpdate() {
@@ -358,15 +379,16 @@ function canAutoUpdate() {
 }
 
 function setupUpdater() {
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
+  // أوتو أبديت حقيقي: بينزّل لوحده، وبيتثبت لما البرنامج يقفل. مفيش تنزيل يدوي.
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-available', (info) => {
     updateState = {
       available: true,
       version: String((info && info.version) || ''),
       pageUrl: 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest',
       failures: Number(config.updateFailures || 0),
-      status: 'idle',
+      status: 'downloading',
       error: ''
     };
     pushState({});
@@ -763,6 +785,15 @@ ipcMain.handle('set-name', async (event, value) => {
   customerName = String(value || '').slice(0, 60);
   pushState({});
   return customerName;
+});
+
+ipcMain.handle('set-agent-name', async (event, value) => {
+  const name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (name) config.agentName = name;
+  else delete config.agentName;
+  settings.save(configDir, config);
+  pushState({});
+  return agentName();
 });
 
 ipcMain.handle('set-gender', async (event, value) => {
