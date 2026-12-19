@@ -26,9 +26,9 @@ function setView(view) {
 */
 // Only vary courtesy phrases. All operational text stays verbatim.
 const courtesy = [
-  [/شكرًا لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
-  [/شكراً لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
-  [/نشكرك على تواصلك معنا/u,'شكرًا لتواصلك معنا'],
+  [/شكرًا لتواصلك معنا/u,'نشكرك على تواصلك معي'],
+  [/شكراً لتواصلك معنا/u,'نشكرك على تواصلك معي'],
+  [/نشكرك على تواصلك معي/u,'شكرًا لتواصلك معي'],
   [/حياك الله/u,'أهلًا وسهلًا'],
   [/من فضلك/u,'لو سمحت'],
   [/Thank you for contacting us/i,'Thanks for getting in touch with us'],
@@ -95,9 +95,38 @@ function drawFields(preview) {
     label.append(box);host.append(label);
   }
 }
+/*
+  المتكلم في الرد هو الموظف، مش الشركة: «تواصلك معنا» بتبقى «تواصلك معي».
+  (حكم أحمد، ١٩ ديسمبر ٢٠٢٦: «لازم تبقى إن أنا اللي بتواصل معاه».)
+*/
+function employeeVoice(text) {
+  return String(text == null ? '' : text)
+    .replace(/شكرًا لتواصلك معنا/g, 'شكرًا لتواصلك معي')
+    .replace(/شكراً لتواصلك معنا/g, 'شكراً لتواصلك معي')
+    .replace(/نشكرك على تواصلك معنا/g, 'نشكرك على تواصلك معي')
+    .replace(/Thank you for contacting us/gi, 'Thank you for contacting me')
+    .replace(/Thank you for reaching out to us/gi, 'Thank you for reaching out to me')
+    .replace(/Thanks for getting in touch with us/gi, 'Thanks for getting in touch with me')
+    .replace(/We appreciate your patience/gi, 'I appreciate your patience');
+}
 function reword(raw) {
   const rule = courtesy.find(([pattern]) => pattern.test(raw));
   return rule ? raw.replace(...rule) : raw;
+}
+/*
+  سطر فاضي أو قيمة بلانك مش بتوصل للرد المنسوخ:
+  مسافات زيادة وأقواس فاضية بتتشال، والسطور اللي فيها ترقيم لوحده بتتشال،
+  والسطر الفاضي اللي بيفصل فقرات حقيقية بيفضل زي ما هو.
+*/
+function tidyReply(text) {
+  const lines = String(text || '')
+    .replace(/[ \t]+([،,.!؟:])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[ \t]+$/gm, '')
+    .split('\n')
+    .filter((line) => line.trim() === '' || !/^[\s،,.!؟:\-–—]+$/.test(line));
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').trim();
 }
 function keyFor(card,body) {
   return JSON.stringify([state.manual,state.customerText,state.gender,card.id,card.replyId,body]);
@@ -139,8 +168,9 @@ function compose(card) {
     return value?String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)&15)):"("+fieldLabel(key,!arabicBody)+")";
   });
   body=fill(body);
+  body=tidyReply(employeeVoice(body));
   const original = body;
-  const alternate = fill(reword(beforeFields));
+  const alternate = tidyReply(employeeVoice(fill(reword(beforeFields))));
   const key = keyFor(card,body);
   const changed = rewriteKey === key && alternate !== body;
   return {tokens,fieldKey,body: changed ? alternate : body, original, key, changed, alternate, missing};

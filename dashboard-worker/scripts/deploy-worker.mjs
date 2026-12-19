@@ -7,7 +7,8 @@
 // save afterwards. Any failure exits non-zero and prints FAILED.
 //
 // Usage: npm run deploy:worker        (from dashboard-worker/)
-// Env:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+//        VERIFY_ONLY=1 npm run deploy:worker   (فحص الحي بدون نشر)
+// Env:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, BOLT_PASSWORD
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -52,11 +53,16 @@ const value = /^\d+\s*\*\s*\d+\s*\*\s*\d+$/.test(expr) ? expr.split("*").map((x)
 if (!(value >= MIN_LIMIT)) fail(`حد الحفظ في الكود ${value} بايت، لازم ${MIN_LIMIT} على الأقل (${expr})`);
 
 // 3) deploy
-console.log(`deploying ${branch} · MAX_STORE_BYTES=${expr}`);
-try {
-  execFileSync("npx", ["--yes", "wrangler@4", "deploy"], { stdio: "inherit", env: process.env });
-} catch {
-  fail("wrangler deploy فشل");
+const verifyOnly = String(process.env.VERIFY_ONLY || "") === "1";
+if (verifyOnly) {
+  console.log(`VERIFY_ONLY: مش بنشر · بنفحص الحي بس · ${branch} · MAX_STORE_BYTES=${expr}`);
+} else {
+  console.log(`deploying ${branch} · MAX_STORE_BYTES=${expr}`);
+  try {
+    execFileSync("npx", ["--yes", "wrangler@4", "deploy"], { stdio: "inherit", env: process.env });
+  } catch {
+    fail("wrangler deploy فشل");
+  }
 }
 
 const cf = (path) =>
@@ -69,6 +75,7 @@ const dm = deployed.match(/MAX_STORE_BYTES\s*=\s*([^;]+);/);
 if (!dm) fail("مش لاقي MAX_STORE_BYTES في السكربت المنشور");
 const dval = /^\d+\s*\*\s*\d+\s*\*\s*\d+$/.test(dm[1].trim()) ? dm[1].split("*").map((x) => Number(x.trim())).reduce((a, b) => a * b, 1) : Number(dm[1].trim());
 if (!(dval >= MIN_LIMIT)) fail(`السكربت المنشور حدّه ${dval} بايت مش ${MIN_LIMIT}`);
+if (!/limit:\s*MAX_STORE_BYTES/.test(deployed)) fail("السكربت المنشور بيرجع 413 من غير size/limit — الواجهة مش هتقدر تقول السبب");
 console.log(`deployed limit ok: ${dm[1].trim()}`);
 
 // 5) a real save must come back 200
@@ -84,4 +91,14 @@ store.baseUpdated = store.updated;
 const put = await fetch(BASE + "/api/store", { method: "PUT", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(store) });
 if (put.status !== 200) fail("الحفظ التجريبي رجع " + put.status + " " + (await put.text()).slice(0, 120));
 
-console.log("OK: deployed, limit verified, test save returned 200");
+// 6) the published library the Windows app downloads must read back
+const lib = await fetch(BASE + "/api/library.json", { headers: { cookie } });
+if (lib.status !== 200) fail("مكتبة ويندوز المنشورة مش مقروءة: " + lib.status);
+const libJson = await lib.json().catch(() => null);
+const libReplies = libJson && Array.isArray(libJson.cases) ? libJson.cases.reduce((a, c) => a + (c.replies || []).length, 0) : 0;
+if (!libReplies) fail("مكتبة ويندوز المنشورة فاضية");
+console.log(`published library ok: ${libJson.cases.length} كيس · ${libReplies} رد`);
+
+console.log(verifyOnly
+  ? "OK: live limit verified, test save returned 200, published library readable (no deploy)"
+  : "OK: deployed, limit verified, test save returned 200, published library readable");

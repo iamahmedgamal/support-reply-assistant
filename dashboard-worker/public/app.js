@@ -67,6 +67,18 @@ function displayCaseTitle(c) {
   const members=familyMembers(c);
   return (members.length>1 ? members[0].title.replace(/\s*[-–]\s*عميل$/,"") : c.title).replace(/^\s*[0-9]+\s*[-–]\s*/,"").replace(/\s*\.\s*$/,"");
 }
+// المتكلم في الرد هو الموظف، مش الشركة: «تواصلك معنا» بتبقى «تواصلك معي».
+// (حكم أحمد، ١٩ ديسمبر ٢٠٢٦: «لازم تبقى إن أنا اللي بتواصل معاه».)
+function employeeVoice(value) {
+  return String(value == null ? "" : value)
+    .replace(/شكرًا لتواصلك معنا/g, "شكرًا لتواصلك معي")
+    .replace(/شكراً لتواصلك معنا/g, "شكراً لتواصلك معي")
+    .replace(/نشكرك على تواصلك معنا/g, "نشكرك على تواصلك معي")
+    .replace(/Thank you for contacting us/gi, "Thank you for contacting me")
+    .replace(/Thank you for reaching out to us/gi, "Thank you for reaching out to me")
+    .replace(/Thanks for getting in touch with us/gi, "Thanks for getting in touch with me")
+    .replace(/We appreciate your patience/gi, "I appreciate your patience");
+}
 function refineCourtesy(value,kind) {
   const text=String(value||'');
   const pieces=text.split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g);
@@ -101,9 +113,7 @@ function refineCourtesy(value,kind) {
       .replace(/يوم سعيد(?=[.،]|$)/g,"يومًا سعيدًا")
       .replace(/نأسف على تصرف/g,"نأسف لتصرف")
       .replace(/(^|\s)لايمكن(?=\s)/g,"$1لا يمكن").replace(/عن ما حدث/g,"عمّا حدث");
-    if(kind==="rider")s=s.replace(/نعتذر لك عن تصرف الكابتن،/,"نأسف لما تعرّضت له، ونعتذر لك عن تصرف الكابتن،")
-      .replace(/نرجو توضيح ما حدث بالتفصيل من بداية الرحلة/,"حتى نفهم ما حدث، نرجو مشاركة التفاصيل من بداية الرحلة")
-      .replace(/نأسف لما حدث لك من تجربة غير مرضية/,"نأسف لأن تجربتك لم تكن كما توقعت");
+    // مفيش أي جملة بتتضاف من الكود: تصحيح إملائي وصياغة بس، مش إضافة نص مش في المصدر.
     return s;
   }).join('');
 }
@@ -125,15 +135,15 @@ function refineCourtesy(value,kind) {
   const THANKS = "شكرًا لتواصلك معنا.";
   const CLOSING = "تشرفنا بخدمتك،";
   const DEFAULT_COMP = {
-    wallet: "سيتم استرداد المبلغ إلى محفظتك في تطبيق بولت لاستخدامه في رحلاتك القادمة.",
+    wallet: "المبلغ رجع لمحفظة بولت لاستخدامه في رحلاتك القادمة.",
     choose: "هل ترغب باسترداد المبلغ على محفظة بولت أو على طريقة الدفع الأصلية؟",
-    original: "سيتم إرجاع المبلغ إلى طريقة الدفع الأصلية.",
+    original: "المبلغ رجع لطريقة الدفع الأصلية.",
   };
 
   /* جمل الخصم: نفس جمل المكتبة (كيس «اعتذار للعميل مع تعويض») والأرقام متغيّرة */
   const DISC_SENTENCE = {
-    wallet: "تم إرجاع رسوم الإلغاء البالغة {{مبلغ}} {{ريال}} إلى محفظة بولت الخاصة بك. نحن هنا دائمًا لخدمتك.",
-    original: "تم إرجاع المبلغ المحتسب إلى وسيلة الدفع الأصلية، وقد يصل خلال مدة تصل إلى {{مدة}} {{يوم}} بحسب مدة معالجة البنك. نحن هنا دائمًا لخدمتك.",
+    wallet: "تم إرجاع رسوم الإلغاء البالغة {{مبلغ}} {{ريال}} إلى محفظة بولت الخاصة بك.",
+    original: "تم إرجاع المبلغ المحتسب إلى وسيلة الدفع الأصلية، والبنك بياخد {{مدة}} {{يوم}}.",
     choose: "هل تفضل استرجاع رسوم الإلغاء البالغة {{مبلغ}} {{ريال}} إلى محفظة بولت أو إلى حسابك البنكي، مع العلم أن التحويل البنكي يستغرق {{مدة}} {{يوم}}؟",
   };
   const DISC_METHODS = [["wallet", "محفظة بولت"], ["original", "طريقة الدفع الأصلية"], ["choose", "العميل يختار"]];
@@ -308,13 +318,19 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   async function api(path, opts = {}) {
-    const res = await fetch(path, { credentials: "same-origin",
-      headers: opts.body ? { "content-type": "application/json" } : undefined, ...opts });
-    if (res.status === 401) { showGate(); throw new Error("unauthorized"); }
-    if (res.status === 409) { toast("المكتبة اتغيّرت. حدّث الصفحة قبل حفظ تعديلات جديدة"); throw new Error("stale store"); }
-    if (!res.ok) throw new Error((await res.text().catch(() => "")) || res.statusText);
+    let res;
+    try {
+      res = await fetch(path, { credentials: "same-origin",
+        headers: opts.body ? { "content-type": "application/json" } : undefined, ...opts });
+    } catch (netErr) {
+      const err = new Error("network"); err.status = 0; throw err;
+    }
     const ct = res.headers.get("content-type") || "";
-    return ct.includes("json") ? res.json() : res.text();
+    const payload = ct.includes("json") ? await res.json().catch(() => null) : await res.text().catch(() => "");
+    if (res.status === 401) { showGate(); const err = new Error("unauthorized"); err.status = 401; throw err; }
+    if (res.status === 409) { toast("المكتبة اتغيّرت. حدّث الصفحة قبل حفظ تعديلات جديدة"); const err = new Error("stale store"); err.status = 409; err.payload = payload; throw err; }
+    if (!res.ok) { const err = new Error("http " + res.status); err.status = res.status; err.payload = payload; throw err; }
+    return payload;
   }
 
   const settings = () => (state.store.settings ||= {});
@@ -884,7 +900,7 @@ if (typeof document !== 'undefined' && document.body) {
             if(state.store.overrides[key]?.en!==v.en)throw Error("translation not saved");
           }
           for(const e of selected)memory.delete(e.key);buildIndex();renderCards();toast("تم حفظ الترجمات · "+selected.length);
-        }catch{state.store.overrides=before;status.textContent="تعذّر حفظ الترجمة"}
+        }catch(e){state.store.overrides=before;status.textContent=saveErrorText(e)}
         finally{busy=false;save.disabled=false}
       };
     }
@@ -1007,7 +1023,7 @@ if (typeof document !== 'undefined' && document.body) {
       const inSec = (state.sectionCases && Number.isFinite(state.sectionCases[sc.id])) ? state.sectionCases[sc.id] : libCasesOnly().filter((c) => c.section === sc.id).length;
       wrap.appendChild(cardEl(sc.name, sc.desc || "", sc.count, () => openSection(sc.id), ICONS.default, inSec, ownCasesIn(sc.id)));
     }
-    if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات هنا لسه.</div>';
+    if (!secs.length) wrap.innerHTML = '<div class="list-empty">مفيش سيكشنات في القسم ده. أقسام المكتبة بتيجي من ملف المكتبة نفسه، وتقدر تضيف قسم جديد بزر «+ قسم جديد» فوق على اليمين وتبني فيه كيس برد جديد.</div>';
   }
 
   function openSection(id) {
@@ -1142,7 +1158,7 @@ if (typeof document !== 'undefined' && document.body) {
         state.store.layout[scope]={...(state.store.layout[scope]||{}),[bucket]:ids};
         saveOrderBusy=true;refresh();
         try{await persist();toast("تم حفظ الترتيب")}
-        catch(e){state.store.layout=old;toast("لم يتم حفظ الترتيب. حدّث الصفحة وحاول مرة أخرى.")}
+        catch(e){state.store.layout=old;toast(saveErrorText(e))}
         finally{saveOrderBusy=false;refresh()}
       };wrap.append(b);
     }return wrap;
@@ -1247,8 +1263,11 @@ if (typeof document !== 'undefined' && document.body) {
     $("#new-badge").hidden = !c.replies.some((r) => r.review);
     $("#internal-badge").hidden = !c.internal;
     const proc = caseProcedure(c);
-    $("#proc-btn").classList.toggle("has", !!(proc && proc.steps && proc.steps.length));
-    $("#proc-btn").textContent = proc && proc.steps && proc.steps.length ? "الإجراء" : "الإجراء —";
+    // كيس مالوش خطوات إجراء: الزر يتخفي خالص بدل ما يفضل مكتوب عليه «الإجراء» وبعده شرطة فاضية
+    const hasProc = !!(proc && proc.steps && proc.steps.length);
+    $("#proc-btn").hidden = !hasProc;
+    $("#proc-btn").classList.toggle("has", hasProc);
+    $("#proc-btn").textContent = "الإجراء";
     $("#del-btn").hidden = !c.custom;
     state.disc = null;
     closeEditor();
@@ -1440,6 +1459,33 @@ if (typeof document !== 'undefined' && document.body) {
     return protectedValues(String(text||"").replace(/\{\{[^{}]+\}\}/g,""));
   }
 
+  // سطر فاضي أو قيمة بلانك مش بتوصل للرد المنسوخ:
+  // مسافات زيادة وأقواس فاضية بتتشال، والسطور اللي فيها ترقيم لوحده بتتشال،
+  // والسطر الفاضي اللي بيفصل فقرات حقيقية بيفضل زي ما هو.
+  function tidyReply(text) {
+    const lines = String(text || "")
+      .replace(/[ \t]+([،,.!؟:])/g, "$1")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\(\s*\)/g, "")
+      .replace(/[ \t]+$/gm, "")
+      .split("\n")
+      .filter((line) => line.trim() === "" || !/^[\s،,.!؟:\-–—]+$/.test(line));
+    return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").trim();
+  }
+
+  // الختام الثابت («تشرفنا بخدمتك، فريق بولت») لازم يفضل آخر سطر:
+  // أي جملة زيادة بتتحط قبله، عشان ميبقاش فيه ختامين أو كلام بعد الختام.
+  function beforeClosing(body, extra) {
+    const text = String(body || "");
+    const line = String(extra || "").trim();
+    if (!line) return text;
+    const m = text.match(/(?:^|\n)[ \t]*تشرفنا بخدمتك[^\n]*\s*$/);
+    if (!m) return text.replace(/\s+$/, "") + "\n\n" + line;
+    const head = text.slice(0, m.index).replace(/\s+$/, "");
+    const closing = text.slice(m.index).trim();
+    return head ? head + "\n\n" + line + "\n" + closing : line + "\n" + closing;
+  }
+
   function textFor(r, name) {
     const c = state.kase;
     if (!c || !r) return "";
@@ -1450,20 +1496,19 @@ if (typeof document !== 'undefined' && document.body) {
       out = fillName(r.orig, name);
     } else {
       const body = bodyFor(c, r, name);
-      const comp = r.comp === true && state.comp ? "\n\n" + compText(state.comp) : "";
       const usePolish=!overrideFor(c,r)?.body && !r.review && !r.missing && r.prov==="src" && r.kind!=="staff" && !c.internal;
-      out = (usePolish?refineCourtesy(body,r.kind):body) + comp;
+      out = usePolish?refineCourtesy(body,r.kind):body;
+      // جملة التعويض أو الخصم تيجي قبل الختام الثابت، مش بعده
+      if (r.comp === true && state.comp) out = beforeClosing(out, compText(state.comp));
       const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
-      if (discReady(dd)) out += "\n\n" + discSentence(dd);
+      if (discReady(dd)) out = beforeClosing(out, discSentence(dd));
     }
     out = fillOptionalFields(out,false);
     out = out.replace(/معك أحمد /g, `معك ${agentName()} `);
-    out = out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ")
-             .replace(/\(\s*\)/g, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
-    out = out.trim();
+    out = employeeVoice(out);
+    out = tidyReply(out);
     return out;
   }
-
   function enFor(r, name) {
     if (!r) return "";
     const ov = state.kase ? overrideFor(state.kase, r) : null;
@@ -1475,7 +1520,7 @@ if (typeof document !== 'undefined' && document.body) {
     out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
     out = fillOptionalFields(out,true);
     if (!name) out = out.replace(/Hello\s*,/g,"Hello,").replace(/Dear\s*,/g, "Dear Customer,");
-    return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/[ \t]+([,.!?])/g, "$1").trim();
+    return tidyReply(employeeVoice(out));
   }
 
   const ROLE_LABEL = { rider: "رد العميل", captain: "رد الكابتن", notice: "تنبيه", staff: "ملاحظة داخلية" };
@@ -1941,9 +1986,9 @@ if (typeof document !== 'undefined' && document.body) {
         if (state.store.overrides[key]?.en !== en) throw Error("not saved");
         if (current === enSession) { closeEditor(); buildIndex(); renderCards(); openCase(c.id); }
         toast("اتحفظت النسخة الإنجليزية");
-      } catch {
+      } catch (e) {
         if (previous) state.store.overrides[key] = previous; else delete state.store.overrides[key];
-        toast("تعذّر حفظ الترجمة");
+        toast(saveErrorText(e));
       } finally { $("#ed-save").disabled = false; }
       return;
     }
@@ -2019,27 +2064,34 @@ if (typeof document !== 'undefined' && document.body) {
       await persist(); buildIndex(); renderCards();
       openSection(c.section);
       toast("تم حذف الكيس");
-    } catch (e) { toast("تعذّر الحذف"); }
+    } catch (e) { toast(saveErrorText(e)); }
   }
 
   function saveErrorText(e) {
-    const m = String((e && e.message) || "");
-    const kb = m.match(/^size:(\d+)/);
-    if (kb) return "الملف أكبر من المسموح (" + fmtNum(Number(kb[1])) + " كيلوبايت) — لم يتم الحفظ. ابلغ الدعم برفع الحد.";
-    return "تعذّر الحفظ — " + (m || "خطأ غير معروف");
+    const st = e && e.status;
+    const body = (e && e.payload) || {};
+    const kb = (n) => fmtNum(Math.round(Number(n || 0) / 1024));
+    if (st === 413) {
+      return body.size && body.limit
+        ? "المكتبة أكبر من المسموح (" + kb(body.size) + " كيلو من " + kb(body.limit) + ") — لم يتم الحفظ"
+        : "المكتبة أكبر من المسموح — لم يتم الحفظ";
+    }
+    if (st === 401) return "انتهت الجلسة — سجّل الدخول من جديد ثم أعد المحاولة";
+    if (st === 409) return body.error === "store unreadable"
+      ? "المخزن على السيرفر غير مقروء — لم يتم الحفظ، أبلغ الدعم"
+      : "المكتبة اتغيّرت من مكان تاني — حدّث الصفحة (F5) وجرّب تاني";
+    if (st === 500) return "السيرفر رفض الحفظ (خطأ داخلي " + (body.error || "") + ") — جرّب تاني بعد لحظة";
+    if (st === 400) return "البيانات اترفضت من السيرفر (" + (body.error || "طلب غير صالح") + ") — لم يتم الحفظ";
+    if (st === 0 || st === undefined) return "تعذّر الاتصال بالسيرفر — راجع النت وجرّب تاني (لم يتم الحفظ)";
+    return "تعذّر الحفظ (كود " + st + ")";
   }
   async function persist() {
     const payload = { v: 1, baseUpdated: state.store.updated || null, overrides: state.store.overrides, settings: state.store.settings || {},
       custom: state.store.custom || [], layout: state.store.layout || {},
       discounts: state.store.discounts || [], discs: state.store.discs || {} };
     const body = JSON.stringify(payload);
-    let out;
-    try {
-      out = await api("/api/store", { method: "PUT", body });
-    } catch (e) {
-      if (/too large|413/i.test(String((e && e.message) || ""))) throw new Error("size:" + Math.round(body.length / 1024));
-      throw e;
-    }
+    // الخطأ بيمر زي ما هو: api() بيرفع status + payload، و saveErrorText بتحوّلهم لرسالة واضحة
+    const out = await api("/api/store", { method: "PUT", body });
     state.store = { ...state.store, ...out };
     libSent = "";
     setTimeout(pushLibrary,0);
@@ -2092,7 +2144,7 @@ if (typeof document !== 'undefined' && document.body) {
       state.hub = hub;
       renderHub(); showView("hub");
       toast("تم حذف القسم");
-    } catch (e) { $("#sec-msg").textContent = "تعذّر الحذف — تحقق من الاتصال."; }
+    } catch (e) { $("#sec-msg").textContent = saveErrorText(e); }
   }
 
   function openMoveDialog() {
@@ -2298,7 +2350,7 @@ if (typeof document !== 'undefined' && document.body) {
       await persist(); buildIndex(); renderCards();
       if (state.view === "section") renderSection();
       toast("تم الاستيراد");
-    } catch (e) { state.store=before;toast("تعذّر الاستيراد. حدّث الصفحة وراجع الملف"); }
+    } catch (e) { state.store=before;toast("تعذّر الاستيراد — " + saveErrorText(e)); }
   }
 
   /* ---------- theme / gate ---------- */
@@ -2506,13 +2558,24 @@ if (typeof document !== 'undefined' && document.body) {
   async function pushLibrary() {
     try {
       const stamp = (state.store && state.store.updated) || "none";
-      if (stamp === libSent) return;
+      if (stamp === libSent) return true;
+      const status = $("#sync-status");
       const text = JSON.stringify(buildLibraryExport(), null, 2);
-      if (text.length > 12 * 1024 * 1024) return;
+      if (text.length > 12 * 1024 * 1024) {
+        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: الملف أكبر من ١٢ ميجا";
+        return false;
+      }
       const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" }, body: text });
-      if (res.ok) libSent = stamp;
-    } catch (e) { /* the library push never blocks editing */ }
+      if (res.ok) { libSent = stamp; return true; }
+      // A save that reached the store but not the Windows library must say so.
+      if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز فشل (كود " + res.status + ") — اضغط «مزامنة مكتبة ويندوز»";
+      return false;
+    } catch (e) {
+      const status = $("#sync-status");
+      if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز فشل (مفيش اتصال) — اضغط «مزامنة مكتبة ويندوز»";
+      return false;
+    }
   }
 
   /* ---------- wiring ---------- */
@@ -2551,7 +2614,7 @@ if (typeof document !== 'undefined' && document.body) {
         if (state.view === "hub") renderHub();
         if (state.view === "section") renderSection();
         toast(id ? "تم حفظ بيانات القسم" : "تمت إضافة القسم");
-      } catch (e) { state.store.layout=previous;buildIndex();renderCards();toast("تعذّر الحفظ — تحقق من الاتصال"); }
+      } catch (e) { state.store.layout=previous;buildIndex();renderCards();toast(saveErrorText(e)); }
     });
 
     $("#move-dialog").addEventListener("close", async () => {
@@ -2568,7 +2631,7 @@ if (typeof document !== 'undefined' && document.body) {
         renderSection();
         openCase(c.id);
         toast("تم نقل الكيس");
-      } catch (e) { state.store.layout=previous;buildIndex();renderCards();toast("تعذّر النقل — تحقق من الاتصال"); }
+      } catch (e) { state.store.layout=previous;buildIndex();renderCards();toast(saveErrorText(e)); }
     });
     $("#proc-close").onclick = closeProc;
     $("#proc-backdrop").onclick = closeProc;
@@ -2643,7 +2706,7 @@ if (typeof document !== 'undefined' && document.body) {
         const payload=JSON.stringify(data);
         await api("/api/library",{method:"POST",body:payload});
         msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(next.size)+" رد";
-      }catch{msg.textContent="تعذّرت المزامنة. حدّث الصفحة وراجع المكتبة."}
+      }catch(e){msg.textContent = e && e.status === 409 ? "المكتبة اتغيّرت — حدّث الصفحة وجرّب تاني (مفيش نشر)" : "تعذّرت المزامنة — " + saveErrorText(e).replace("تعذّر الحفظ", "لم يتم النشر");}
       finally{btn.disabled=false}
     };
     $("#export-btn").onclick = exportJson;
@@ -2692,7 +2755,7 @@ if (typeof document !== 'undefined' && document.body) {
         del.onclick = async () => {
           state.store.discounts = (state.store.discounts || []).filter((x) => x.id !== d.id);
           try { await persist(); renderDiscList(); renderDiscounts(); toast("تم حذف الخصم"); }
-          catch (e) { toast("تعذّر الحذف"); }
+          catch (e) { toast(saveErrorText(e)); }
         };
         row.appendChild(t);
         row.appendChild(del);
