@@ -368,3 +368,54 @@ test('the OCR engine gets explicit unpacked paths and a real failure reason',()=
   assert.match(main,/logLine\('read #' \+ readCount \+ ' start'\)/);
   assert.match(main,/القراءة وقفت: ' \+ reason/);
 });
+
+/*
+  من شاشة حقيقية (ديسمبر ١٩): اللوحة الجانبية بتقرا الاسم والدور، لكن
+  القيمة «Arabic» بتطلع قبل لافتة «Language» في ترتيب القراءة، والاسم بيطلع
+  تحته سطر أوليات مش اسم. الكود القديم طلّع الاسم «با» واللغة «High».
+  الاسم هنا مستبدل — بنختبر الشكل، مش بيانات عميل.
+*/
+test('the case panel reads the real name, role and language, not the avatar initials or the safety level',()=>{
+  const {identityFromText}=require('../src/screen-ocr');
+  const panel=[
+    'با',' ذاه >-','سارة العتيبي','Rider','CONTACT DETAILS','+','319529842 2 2','ID',
+    'x@privaterelay... [J','Email','+966500000000 ©','Phone','Bolt','Brand','Rider app','Source',
+    'Reputation','No','Business User','©.262.0 ©','App Version','COMPENSATION GUIDE','Result',
+    'Updated 53 minutes ago','ORDER DETAILS','3221300254 2 [J','Order ID.','Taxi','Order system',
+    'Riyadh City','City','Saudi Arabia','Country','Arabic','Language','High','Safety level','Tier','I'
+  ].join('\n');
+  assert.deepEqual(identityFromText(panel),{name:'سارة العتيبي',role:'customer',audience:'customer',language:'Arabic'});
+  assert.equal(identityFromText(['سارة العتيبي','Rider','CONTACT DETAILS','Language: English'].join('\n')).language,'English');
+  assert.equal(identityFromText(['سارة العتيبي','Rider','CONTACT DETAILS','High','Language'].join('\n')).language,'');
+});
+
+test('a greeting alone is not the complaint, and the query is the customer lines only',()=>{
+  const M=require('../src/matcher');
+  const R=require('../src/reader');
+  assert.equal(M.isFollowup('السلام عليكم'),true);
+  assert.equal(M.isFollowup('السلامعليكم'),true);
+  assert.equal(M.isFollowup('السايق تحرشفيني'),false);
+  const analysis={ok:true,screenOnly:true,lines:[
+    {text:'السلام عليكم',side:'left',l:94,tp:481},
+    {text:'السايق تحرشفيني',side:'left',l:94,tp:527},
+    {text:'Reports harassment and early dropoff',side:'right',l:978,tp:656}
+  ]};
+  const classified=R.classifyLines(analysis,'left',[]);
+  const query=M.complaintQuery('السلام عليكم السايق تحرشفيني Reports harassment',classified);
+  assert.equal(query,'السايق تحرشفيني');
+});
+
+test('a complaint with a greeting still finds the safety case, and an unrelated question does not',()=>{
+  const M=require('../src/matcher');
+  const cases=[
+    {id:'s1',title:'تحرش السايق بالعميل',sectionName:'Safety',replies:[{id:'r1',ready:{m:'نرجو تفاصيل',f:'نرجو تفاصيل'}}]},
+    {id:'s2',title:'الكابتن اتأخر عن الوصول',sectionName:'Delay',replies:[{id:'r2',ready:{m:'نعتذر',f:'نعتذر'}}]},
+    {id:'s3',title:'تم رفع طلب الحذف والكابتن محظور',sectionName:'Account',replies:[{id:'r3',ready:{m:'تم',f:'تم'}}]}
+  ];
+  const matcher=M.createMatcher(cases);
+  const hit=matcher.match('السايق تحرشفيني',1);
+  assert.equal(hit[0] && hit[0].id,'s1');
+  assert.ok(hit[0].percent>=65);
+  const miss=matcher.match('فين طلبي',1);
+  assert.ok(!miss.length || miss[0].percent<65);
+});
