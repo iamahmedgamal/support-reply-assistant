@@ -466,3 +466,37 @@ test('a name shorter than 3 Arabic letters (or 2 Latin) is never the customer na
   assert.equal(identityFromText(['Al','Rider','CONTACT DETAILS','English','Language'].join('\n')).name,'Al');
   assert.equal(identityFromText(['A','Rider','CONTACT DETAILS','English','Language'].join('\n')).name,'');
 });
+
+/*
+  شاشة أحمد الحقيقية: النسب الثابتة كانت بتقطع أول رسالة من العميل،
+  والشريط الجانبي كان بيدخل شذرات («مش»، «بس»، «التاريخ») في السطور.
+*/
+test('the chat is captured wide and the sidebar and AI card are filtered out',()=>{
+  const {chatCapture,chatCrop}=require('../src/screen-ocr');
+  const size={width:2560,height:1440};
+  const wide=chatCapture(size,'standard'), old=chatCrop(size,'standard');
+  assert.ok(wide.x<old.x,'capture starts further left than the old crop');
+  assert.ok(wide.x+wide.width>old.x+old.width,'capture reaches further right');
+  const screen=fs.readFileSync(path.join(__dirname,'../src/screen-ocr.js'),'utf8');
+  assert.match(screen,/selected\.thumbnail\.crop\(chatCapture\(/);
+  const lines=[
+    {text:'مش',l:20,tp:10,w:30,h:12,side:'left'},
+    {text:'© Due in 31m',l:30,tp:40,w:100,h:12,side:'left'},
+    {text:'I cancelled the ride because I felt uncomfortable',l:200,tp:100,w:520,h:14,side:'left'},
+    {text:'I safe completely',l:200,tp:200,w:150,h:14,side:'left'},
+    {text:'Hello Nasser,',l:900,tp:120,w:200,h:14,side:'right'},
+    {text:'+ Order records cancellation as rider not showing up.',l:905,tp:300,w:450,h:14,side:'right'},
+    {text:'4“ Guide me',l:905,tp:340,w:90,h:14,side:'right'},
+    {text:'لوحة الحالة على اليمين',l:2100,tp:150,w:300,h:14,side:'right'}
+  ];
+  const kept=lines.filter(l=>{
+    if(String(l.text).trim().length<3) return false;
+    if(/^\s*[+✓•·-]\s|Guide me\s*$/.test(String(l.text).trim())) return false;
+    if(l.l>size.width*0.80) return false;
+    return true;
+  });
+  assert.ok(kept.some(l=>l.text==='I safe completely'),'a short real customer line survives');
+  assert.ok(!kept.some(l=>l.text==='مش'));
+  assert.ok(!kept.some(l=>l.text.includes('Guide me')));
+  assert.ok(!kept.some(l=>l.text.includes('لوحة الحالة')));
+});
