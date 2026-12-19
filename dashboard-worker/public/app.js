@@ -1820,7 +1820,7 @@ if (typeof document !== 'undefined' && document.body) {
     $("#ed-title-wrap").hidden = !isNew;
     $("#ed-cat-wrap").hidden = !isNew;
     $("#ed-title").value = isNew ? "" : c.title;
-    $("#ed-cat").value = isNew ? "general" : c.section;
+    $("#ed-cat").value = isNew ? (state.sections.some((s) => s.id === state.section) ? state.section : (($("#ed-cat").options[0] || {}).value || "")) : c.section;
     for (const el of $$(".locked-line")) el.hidden = true;
     $("#ed-reset").hidden = isNew || !overrideFor(c, r);
     $("#ed-save").textContent = isNew ? "إضافة الكيس" : "حفظ التعديل";
@@ -1993,7 +1993,7 @@ if (typeof document !== 'undefined' && document.body) {
         buildIndex();renderCards();openCase(c.id);
         toast("تم حفظ التعديل");
       }
-    } catch (e) { toast("تعذّر الحفظ — تحقق من الاتصال"); }
+    } catch (e) { toast(saveErrorText(e)); }
   }
 
   async function resetEdit() {
@@ -2007,7 +2007,7 @@ if (typeof document !== 'undefined' && document.body) {
       closeEditor();
       openCase(id);
       toast("رجعت للنسخة الأصلية");
-    } catch (e) { toast("تعذّر الحفظ"); }
+    } catch (e) { toast(saveErrorText(e)); }
   }
 
   async function deleteCustom() {
@@ -2021,11 +2021,24 @@ if (typeof document !== 'undefined' && document.body) {
     } catch (e) { toast("تعذّر الحذف"); }
   }
 
+  function saveErrorText(e) {
+    const m = String((e && e.message) || "");
+    const kb = m.match(/^size:(\d+)/);
+    if (kb) return "الملف أكبر من المسموح (" + fmtNum(Number(kb[1])) + " كيلوبايت) — لم يتم الحفظ. ابلغ الدعم برفع الحد.";
+    return "تعذّر الحفظ — " + (m || "خطأ غير معروف");
+  }
   async function persist() {
     const payload = { v: 1, baseUpdated: state.store.updated || null, overrides: state.store.overrides, settings: state.store.settings || {},
       custom: state.store.custom || [], layout: state.store.layout || {},
       discounts: state.store.discounts || [], discs: state.store.discs || {} };
-    const out = await api("/api/store", { method: "PUT", body: JSON.stringify(payload) });
+    const body = JSON.stringify(payload);
+    let out;
+    try {
+      out = await api("/api/store", { method: "PUT", body });
+    } catch (e) {
+      if (/too large|413/i.test(String((e && e.message) || ""))) throw new Error("size:" + Math.round(body.length / 1024));
+      throw e;
+    }
     state.store = { ...state.store, ...out };
     libSent = "";
     setTimeout(pushLibrary,0);
@@ -2650,7 +2663,7 @@ if (typeof document !== 'undefined' && document.body) {
       state.store.settings = { ...(state.store.settings || {}),
         agentName: $("#set-name").value.trim() || "أحمد",
         comp: { wallet: $("#set-wallet").value.trim(), choose: $("#set-choose").value.trim(), original: $("#set-original").value.trim() } };
-      try { await persist(); renderReply(); toast("تم حفظ الإعدادات"); } catch (e) { toast("تعذّر الحفظ"); }
+      try { await persist(); renderReply(); toast("تم حفظ الإعدادات"); } catch (e) { toast(saveErrorText(e)); }
     });
 
     /* ---------- الخصومات: إضافة / حذف ---------- */
@@ -2737,7 +2750,7 @@ if (typeof document !== 'undefined' && document.body) {
       state.store.discounts = [...(state.store.discounts || []),
         { id: "d" + Date.now().toString(36), name: d.name, amount: d.amount, eta: d.eta, method: d.method }];
       try { await persist(); renderDiscList(); renderDiscounts(); toast("تم حفظ الخصم"); if (discDialog && discDialog.open) discDialog.close(); }
-      catch (e) { toast("تعذّر الحفظ"); }
+      catch (e) { toast(saveErrorText(e)); }
     }
     const discSaveBtn = $("#disc-save");
     if (discSaveBtn) discSaveBtn.addEventListener("click", (e) => { e.preventDefault(); saveDiscount(); });
