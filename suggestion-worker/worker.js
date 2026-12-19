@@ -244,7 +244,7 @@ export default {
       return json({
         ok: true,
         service: 'bolt-ai',
-        version: 'auth-4-reason-arabic',
+        version: 'auth-5-name-ar',
         passwordHashConfigured: Boolean(env && env.PASSWORD_SHA256),
         model: (env && env.MODEL) || DEFAULT_MODEL
       });
@@ -270,7 +270,7 @@ export default {
         hash_configured: Boolean(env && env.PASSWORD_SHA256)
       }, gate.ok ? 200 : 401);
     }
-    if (url.pathname !== '/api/suggest') return json({ ok: false, error: 'not found' }, 404);
+    if (url.pathname !== '/api/suggest' && url.pathname !== '/api/name') return json({ ok: false, error: 'not found' }, 404);
     if (request.method !== 'POST') return json({ ok: false, error: 'method not allowed' }, 405);
 
     let body = null;
@@ -293,6 +293,34 @@ export default {
     }
 
     if (!body) return json({ ok: false, error: 'bad json' }, 400);
+    // تحويل اسم لاتيني لعربي: الاسم بس بيوصل هنا، من غير أي محادثة.
+    if (url.pathname === '/api/name') {
+      const name = String(body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return json({ ok: false, error: 'missing_name' }, 400);
+      const modelName = env.MODEL || DEFAULT_MODEL;
+      const startedName = Date.now();
+      const nameMessages = [
+        { role: 'system', content: [
+          'مهمتك تحوّل اسم شخص مكتوب بحروف لاتينية إلى كتابته العربية الشائعة.',
+          'قواعد:',
+          '1) رجّع الاسم الأول بس، من غير لقب العيلة.',
+          '2) الكتابة العربية المتعارف عليها: Ahmed → أحمد، Mohamed → محمد، Nazli → نازلي.',
+          '3) ممنوع تترجم معنى الاسم؛ ده تحويل حروف مش ترجمة، وبحروف عربية بس (ممنوع أي حرف لاتيني أو سيريلي).',
+          '4) لو النص مش اسم شخص، أو حرف واحد، أو اختصار، أو مش متأكد: رجّع سلسلة فاضية.',
+          '5) الإجابة JSON بس: {"ar":"..."}'
+        ].join('\n') },
+        { role: 'user', content: name }
+      ];
+      const nameRun = await runModel(env, modelName, nameMessages, { maxTokens: 60, temperature: 0.1 });
+      const nameParsed = parseLoose(nameRun.text);
+      const ar = String((nameParsed && nameParsed.ar) || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      const letters = ar.match(/\p{L}/gu) || [];
+      const allArabic = letters.length > 0 && letters.every((ch) => /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(ch));
+      if (!allArabic) {
+        return json({ ok: true, ar: '', reason: 'not_a_name', model: modelName, ms: Date.now() - startedName });
+      }
+      return json({ ok: true, ar, model: modelName, attempt: nameRun.tag, ms: Date.now() - startedName });
+    }
     if (String(body.mode || '') === 'rephrase') {
       const model0 = env.MODEL || DEFAULT_MODEL;
       const started0 = Date.now();

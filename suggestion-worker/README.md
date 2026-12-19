@@ -1,5 +1,14 @@
 # bolt-ai
 
+Routes:
+- `POST /api/suggest` — pick a reply from the library (unchanged).
+- `POST /api/name` — transliterate a Latin first name to Arabic (`{"name":"Nazli"}` →
+  `{"ar":"نازلي"}`). Arabic letters only; returns `ar:""` for anything that is not a
+  person's name. Same `x-bolt-password` gate. The app sends only the first name.
+- `GET /health` — version and model.
+
+
+
 Cloudflare Worker behind the BeehiveReply suggestion endpoint (`/api/suggest`).
 
 - `worker.js` — the worker. Model and prompt live here; `MODEL` comes from the `vars` binding.
