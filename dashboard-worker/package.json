@@ -1,0 +1,9 @@
+{
+  "name": "bolt-support-templates-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:worker": "node scripts/deploy-worker.mjs",
+    "build:data": "node scripts/build-dashboard-data.mjs"
+  }
+}
