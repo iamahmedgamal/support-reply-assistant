@@ -137,15 +137,50 @@ test('only positively identified public reply can close a turn; later customer r
  assert.equal(pendingReply([...lines,later]).contextText,later.text);
 });
 
-test('identity is read only from the separate explicit case metadata',()=>{
+test('identity comes from the case panel header, Persona and ORDER DETAILS',()=>{
   const {identityFromText,identityCrop}=require('../src/screen-ocr');
   const {nameCandidates}=require('../src/reader');
-  assert.deepEqual(identityFromText('Rider Name\nSample Person\nRider'),{name:'Sample Person',label:'Rider Name',audience:'customer'});
+  const panel=[
+    'NQ','Nazli Quliyeva','Rider','CONTACT DETAILS','Persona','Rider','ID 340852368',
+    'Email nazliquliyeva454@icloud.com','Phone +966538538944','Brand Bolt','Source Trip anomaly detection',
+    'Reputation Trusted (70)','Business User No','ORDER DETAILS','Order ID 3218625000','Order system Taxi',
+    'City Riyadh City','Country Saudi Arabia','Language','English, American','Safety level Significant','Tier Safety'
+  ].join('\n');
+  assert.deepEqual(identityFromText(panel),{name:'Nazli Quliyeva',role:'customer',audience:'customer',language:'English, American'});
+  const captain=identityFromText(['AH','Ahmed Ali','Driver','Persona','Driver','Language','Arabic'].join('\n'));
+  assert.equal(captain.name,'Ahmed Ali');
+  assert.equal(captain.role,'driver');
+  assert.equal(captain.language,'Arabic');
+  // الأوليات مش اسم، والدور لوحده من غير اسم مش اسم
+  assert.equal(identityFromText(['NQ','Rider','Persona','Rider'].join('\n')).name,'');
   assert.equal(identityFromText('Driver Name: مازلت احتاج للمساعدة'),null);
   assert.equal(identityFromText('Rider Name\nRider\nStatus'),null);
   assert.deepEqual(nameCandidates({lines:[{text:'مازلت احتاج للمساعدة',side:'left'}]}),[]);
-  assert.equal(nameCandidates({identity:identityFromText('Driver Name: Example Driver')})[0].text,'Example Driver');
-  const crop=identityCrop({width:1920,height:1080});assert.ok(crop.x>=1500 && crop.y>=0);
+  assert.equal(nameCandidates({identity:identityFromText('Driver Name: Example Person')})[0].text,'Example Person');
+  const crop=identityCrop({width:1920,height:1080});assert.ok(crop.x>=1500 && crop.y>=0 && crop.height>600);
+});
+
+test('the customer name in the reply follows the customer language, never a guess',()=>{
+  const {firstName}=require('../src/names');
+  const {acceptArabic}=require('../src/translit');
+  assert.equal(firstName('Nazli Quliyeva'),'Nazli');
+  // التحويل المقبول: عربي ومفيهوش حروف لاتينية ومش جملة
+  assert.equal(acceptArabic('نازلي'),'نازلي');
+  assert.equal(acceptArabic(''),'');
+  assert.equal(acceptArabic('Nazli'),'');
+  assert.equal(acceptArabic('نازلي Quliyeva'),'');
+  assert.equal(acceptArabic('اسم غير معروف'),'');
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  // اللغة من ORDER DETAILS، والاسم الأول بس، والفشل بيرجع مفيش اسم
+  assert.match(main,/function customerLanguage\(\)/);
+  assert.match(main,/arabic\|عربي/);
+  assert.match(main,/if \(lang === 'en'\) return first;/);
+  assert.match(main,/if \(lang !== 'ar'\) return '';/);
+  assert.match(main,/await translit\.toArabic\(first/);
+  // مفيش «حضرتك» كبديل للاسم
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+  assert.doesNotMatch(renderer,/حضرتك/);
+  assert.match(renderer,/dropNameToken\(body, token\)/);
 });
 test('a follow-up uses actual visible complaint; conflicting or absent tag never injects a reply',()=>{
   const {complaintQuery,rankEvidence}=require('../src/matcher');
