@@ -188,8 +188,11 @@ test('reply eligibility blocks incomplete and unreviewed variants consistently',
  assert.ok(choices[0].card);assert.equal(choices[1].card,null);
 });
 
-test('updates never self-install and shortcuts stay off Chrome keys',()=>{
+test('updates download and install on quit without a hidden restart, and shortcuts stay off Chrome keys',()=>{
   const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  // أوتو أبديت حقيقي: تنزيل تلقائي + تثبيت عند القفل. مفيش إعادة تشغيل صامتة أثناء الشغل.
+  assert.match(main,/autoUpdater\.autoDownload = true/);
+  assert.match(main,/autoUpdater\.autoInstallOnAppQuit = true/);
   assert.doesNotMatch(main,/quitAndInstall\(true/);
   assert.doesNotMatch(main,/CommandOrControl\+Shift\+[RC]/);
   assert.match(main,/CommandOrControl\+Alt\+R/);
@@ -214,4 +217,60 @@ test('updater module only checks the version, it never downloads or shells out',
   const u=fs.readFileSync(path.join(__dirname,'../src/updater.js'),'utf8');
   assert.doesNotMatch(u,/powershell\.exe|\.zip|createWriteStream|child_process|spawn\(/i);
   assert.match(u,/checkForUpdate/);
+});
+
+test('customer name goes into the reply as a first name only',()=>{
+  const {firstName}=require('../src/names');
+  assert.equal(firstName('محمد أحمد علي'),'محمد');
+  assert.equal(firstName('  سارة   عبدالله '),'سارة');
+  assert.equal(firstName('عبد الله محمد'),'عبد الله');
+  assert.equal(firstName('أبو بكر سالم'),'أبو بكر');
+  assert.equal(firstName('Mohamed Ali Hassan'),'Mohamed');
+  assert.equal(firstName(''),'');
+  // الاسم الأول هو اللي بيتحط في {{اسم العميل}}، مش الاسم بالكامل
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+  assert.match(renderer,/const name = firstName\(String\(state\.name \|\| state\.customerFirstName/);
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.match(main,/customerFirstName: firstName\(customerName\)/);
+});
+
+test('employee name is replaced at display time only, inside the greeting frame',()=>{
+  const {detectAgentName,fillAgentName}=require('../src/names');
+  const body='حياك الله عزيزي محمد، شكرًا لتواصلك معنا. معك أحمد من فريق السلامة.';
+  assert.equal(detectAgentName(body),'أحمد');
+  assert.equal(fillAgentName(body,'أحمد','خالد'),'حياك الله عزيزي محمد، شكرًا لتواصلك معنا. معك خالد من فريق السلامة.');
+  // اسم عميل اسمه أحمد ما يتلمسش
+  const customer='العميل أحمد قال إنه استلم الطلب. معك أحمد من فريق بولت.';
+  assert.equal(fillAgentName(customer,'أحمد','خالد'),'العميل أحمد قال إنه استلم الطلب. معك خالد من فريق بولت.');
+  assert.equal(fillAgentName('Hi, I am Ahmed from the Bolt team.','Ahmed','Khaled'),'Hi, I am Khaled from the Bolt team.');
+  assert.equal(fillAgentName(body,'أحمد','أحمد'),body);
+  assert.equal(fillAgentName(body,'','خالد'),body);
+  assert.equal(detectAgentName('This is Khaled from the Bolt team'),'Khaled');
+  // نفس الدالة في الواجهة: مفيش نسختين مختلفتين
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+  const pick=(src,name)=>{
+    const start=src.indexOf('function '+name+'(');
+    assert.ok(start>=0,'missing '+name);
+    let depth=0,i=src.indexOf('{',start);
+    for(let j=i;j<src.length;j++){ if(src[j]==='{')depth++; else if(src[j]==='}'){depth--; if(!depth)return src.slice(start,j+1).replace(/\/\/[^\n]*/g,'').replace(/\s+/g,' ');} }
+    return '';
+  };
+  for(const fn of ['firstName','fillAgentName']) assert.equal(pick(renderer,fn),pick(fs.readFileSync(path.join(__dirname,'../src/names.js'),'utf8'),fn),fn);
+});
+
+test('the employee name has a saved setting that survives a restart',()=>{
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.match(main,/ipcMain\.handle\('set-agent-name'/);
+  assert.match(main,/config\.agentName = name/);
+  assert.match(main,/settings\.save\(configDir, config\)/);
+  assert.match(main,/return saved \|\| libraryAgentName\(\) \|\| 'أحمد'/);
+  assert.match(main,/agentName: agentName\(\)/);
+  assert.match(main,/libraryAgentName: libraryAgentName\(\)/);
+  const preload=fs.readFileSync(path.join(__dirname,'../src/preload.js'),'utf8');
+  assert.match(preload,/setAgentName: \(value\) => ipcRenderer\.invoke\('set-agent-name', value\)/);
+  const html=fs.readFileSync(path.join(__dirname,'../src/renderer/index.html'),'utf8');
+  assert.match(html,/id="agent-name"/);
+  const lib=require('../src/library');
+  const normalized=lib.normalizeLibrary({agent_name:'أحمد',cases:[{id:'x',title:'t',replies:[{id:'r',kind:'rider',ready:{m:'م'}}]}]});
+  assert.equal(normalized.agentName,'أحمد');
 });
