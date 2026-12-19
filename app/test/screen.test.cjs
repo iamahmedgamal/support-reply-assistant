@@ -351,3 +351,20 @@ test('a safety report never opens with an apology, and the match gate needs real
   assert.match(renderer,/تطابق قوي/);
   assert.doesNotMatch(renderer,/'تشابه ' \+ card\.percent/);
 });
+
+test('the OCR engine gets explicit unpacked paths and a real failure reason',()=>{
+  const fs2=require('fs');
+  const screen=fs2.readFileSync(path.join(__dirname,'../src/screen-ocr.js'),'utf8');
+  assert.match(screen,/workerPath: paths\.workerPath/);
+  assert.match(screen,/corePath: paths\.corePath/);
+  assert.match(screen,/app\.asar\.unpacked/);
+  // مفيش fallback على مسار السورس في النسخة المثبتة
+  assert.match(screen,/if \(!process\.resourcesPath\)/);
+  assert.match(screen,/محرك القراءة المحلي مش مكتمل في التثبيت\. الملفات الناقصة/);
+  const main=fs2.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.match(main,/process\.argv\.includes\('--selftest'\)/);
+  assert.match(main,/SELFTEST ' \+ status/);
+  assert.match(main,/readCount \+= 1/);
+  assert.match(main,/logLine\('read #' \+ readCount \+ ' start'\)/);
+  assert.match(main,/القراءة وقفت: ' \+ reason/);
+});
