@@ -38,3 +38,29 @@ test('missing English counts only cases without an eligible reviewed translation
   assert.equal(result.englishMissing, 1);
   assert.deepEqual(result.cards.map(c => c.replyId), ['a2']);
 });
+
+/*
+  الفهرس الإنجليزي: التست بيتحقق إن الفحص نفسه بيكشف النقص (مش بس بيقول
+  «كله تمام»)، وإن كل عبارة إنجليزية بتتحول لكلمات عربية فعلية.
+  المكتبة نفسها بكلمة سر، فالفحص على المكتبة الحقيقية بيشتغل جوه الأداة
+  وبيظهر في التشخيص.
+*/
+test('the English index turns English complaints into Arabic terms and reports library gaps', () => {
+  const { queryFor, coverage, ENTRIES } = require('../src/lexicon');
+  const real = 'I cancelled the ride because, upon seeing the customer, I felt uncomfortable and concerned about my personal safety due to his suspicious appearance and inappropriate behaviour.';
+  assert.equal(queryFor(real), 'سلوك غير مؤدب سوء');
+  assert.equal(queryFor('my driver was impolite'), 'سلوك غير مؤدب سوء');
+  assert.equal(queryFor('the driver was on the phone'), 'الهاتف الجوال الموبايل');
+  // شكوى عربي ما تتغيرش
+  assert.equal(queryFor('الكابتن كان غير مؤذب'), 'الكابتن كان غير مؤذب');
+  // المكتبة فيها «سلوك» بس مش فيها «تحرش» — لازم يبلّغ عن الناقص
+  const lib = [{ title: 'سوء سلوك الكابتن' }, { title: 'تأخير الوصول' }];
+  const result = coverage(lib, (x) => String(x));
+  assert.equal(result.entries, ENTRIES.length);
+  assert.ok(result.missing.length > 0, 'missing entries are reported');
+  assert.ok(result.missing.some((m) => m.startsWith('harassment')), 'harassment reported missing');
+  assert.ok(!result.missing.some((m) => m.startsWith('inappropriate behaviour')), 'behaviour is covered');
+  // ومكتبة مغطية بالكامل = صفر ناقص
+  const full = [{ title: ENTRIES.map((e) => e.ar.join(' ')).join(' ') }];
+  assert.deepEqual(coverage(full, (x) => String(x)).missing, []);
+});
