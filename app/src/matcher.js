@@ -261,10 +261,30 @@ const TUNING = {
   weightQueryCoverage: 0.4,
   weightMaxBest: 0.3,
   weightTitleCoverage: 0.3,
-  replyTextWeight: 0,
+  replyTextWeight: 0.25,
   minScore: 0.3,
-  minBestMatch: 0.66
+  minBestMatch: 0.8,
+  minQueryCoverage: 0.5
 };
+
+/*
+  بلاغات السلامة: تحرش/تهديد/اعتداء. أول رد لازم يسأل عن التفاصيل،
+  وممنوع اعتذار أو إغلاق كأول اقتراح.
+*/
+const SAFETY_CASE = /سلامة|تحرش|تهديد|اعتداء|سلوك/i;
+const SAFETY_TEXT = /تحرش|تهرش|تحرش\s*جنسي|اعتداء|تهديد|ضرب|تحقيق|بلاغ/i;
+const APOLOGY = /نأسف|ناسف|نعتذر|نعتذر|اعتذار/;
+const ASKS_DETAILS = /(نرجو|يرجى|نحتاج|زودنا|بلغنا|وضّح|وضح|اشرح|تفاصيل|متى|أين|اين|ماذا|إيه|ايه|كيف|من قام|اسم)/;
+
+function isSafetyCase(caseItem) {
+  const hay = [caseItem && caseItem.title, caseItem && caseItem.sectionName, caseItem && caseItem.hubName].join(' ');
+  return SAFETY_CASE.test(hay) || SAFETY_TEXT.test(String((caseItem && caseItem.title) || ''));
+}
+
+function isApologyFirst(text) {
+  const body = String(text || '');
+  return APOLOGY.test(body) && !ASKS_DETAILS.test(body);
+}
 
 function idf(token, index) {
   const seen = index.df.get(token) || 0;
@@ -362,7 +382,8 @@ function runMatch(text, list, index, limit = 3, boost = null) {
     // الأكياس اللي استخدمها قبل كده بتاخد دفعة صغيرة، مش بتغلب تطابق واضح
     const usageBoost = boost && typeof boost === 'function' ? Number(boost(caseItem.id)) || 0 : 0;
     if (usageBoost > 0) score = Math.min(1, score + 0.06 * usageBoost);
-    const accepted = score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch && (result.titleCoverage > 0 || (/^[\x00-\x7F]+$/.test(text) && queryTokens.length >= 3 && result.weightedCoverage >= 0.75));
+    // كلمة واحدة في العنوان مش دليل: لازم تطابق فعلي في الرسالة نفسها
+    const accepted = score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch && result.weightedCoverage >= TUNING.minQueryCoverage;
     if (accepted) scored.push({ caseItem, score, maxBest: result.maxBest });
   }
   scored.sort((a, b) => b.score - a.score || b.maxBest - a.maxBest || String(a.caseItem.title).localeCompare(String(b.caseItem.title), 'ar'));
@@ -415,7 +436,7 @@ function rankEvidence(byChat,byIssue){
   return list.sort((a,b)=>(b.percent+(b.tagAgrees?3:0))-(a.percent+(a.tagAgrees?3:0)))
     .filter(c=>c.percent>=Math.max(35,strongest-20)).slice(0,3);
 }
-module.exports = {
+module.exports = { isSafetyCase, isApologyFirst, TUNING, 
   TUNING, complaintQuery, rankEvidence, isFollowup,
   createMatcher,
   matchCases,

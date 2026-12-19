@@ -134,14 +134,48 @@ function panelValue(rows,label){
   و«Persona» فيه الدور كمان، و«Language» في ORDER DETAILS هي لغة العميل.
   مفيش أي تخمين: اللي مش ظاهر بيرجع فاضي.
 */
+/*
+  اسم من بلوك الهيدر نفسه (فوق «CONTACT DETAILS»): الأوليات مش اسم،
+  واللغة بتحدد نختار السطر العربي ولا اللاتيني. لو السطر فيه الاتنين، بناخد الجزء المطلوب بس.
+*/
+function scriptPart(value, wantArabic){
+  const t=String(value||'').replace(/\s+/g,' ').trim();
+  const hasAr=/[\u0600-\u06FF]/.test(t), hasLa=/[A-Za-z]/.test(t);
+  if(!hasAr||!hasLa) return t;
+  const words=t.split(' ');
+  const ar=words.filter(w=>/[\u0600-\u06FF]/.test(w)).join(' ');
+  const la=words.filter(w=>/[A-Za-z]/.test(w)).join(' ');
+  return wantArabic?ar:la;
+}
+
+function headerName(rows,language){
+  let stop=rows.findIndex(r=>/^(contact details|order details|persona|language|email|phone|id|brand|source|reputation|business user|order id|order system|city|country|safety level|tier|work profile order|app version|recent support cases)$/i.test(r));
+  if(stop<0) stop=Math.min(rows.length,8);
+  const block=rows.slice(0,stop);
+  const names=block.filter(r=>looksLikePersonName(r));
+  if(!names.length) return '';
+  const arabic=names.filter(r=>/[\u0600-\u06FF]/.test(r));
+  const latin=names.filter(r=>/[A-Za-z]/.test(r));
+  const wantArabic=/arabic|عربي|عربية/i.test(String(language||''));
+  const wantEnglish=/english|إنجليز|انجليز/i.test(String(language||''));
+  let pick='';
+  if(wantArabic) pick=arabic[0]||latin[0]||'';
+  else if(wantEnglish) pick=latin[0]||arabic[0]||'';
+  else pick=arabic[0]||latin[0]||names[0];
+  if(!pick) return '';
+  const part=scriptPart(pick,wantArabic||(!wantEnglish&&!!arabic.length));
+  return looksLikePersonName(part)?part:'';
+}
+
 function identityFromText(text){
   const rows=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const persona=panelValue(rows,/^persona\s*[:：]?\s*(.*)$/i);
   const language=panelValue(rows,/^language\s*[:：]?\s*(.*)$/i);
   let role=roleOf(persona);
-  let name='';
-  // الاسم = السطر اللي قبل سطر الدور (أول الصفحة)
-  for(let i=1;i<Math.min(rows.length,9);i++){
+  // الاسم من بلوك الهيدر الأول (بيشتغل حتى لو سطر الدور اتقرا غلط)
+  let name=headerName(rows,language);
+  // وبعدها: السطر اللي قبل سطر الدور
+  for(let i=1;!name&&i<Math.min(rows.length,9);i++){
     const rowRole=roleOf(rows[i]);
     if(!rowRole) continue;
     const candidate=rows[i-1];

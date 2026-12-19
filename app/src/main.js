@@ -18,7 +18,7 @@ const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, glob
 
 const settings = require('./settings');
 const { LibraryStore, pickReply, casesForAudience } = require('./library');
-const { createMatcher, complaintQuery, rankEvidence } = require('./matcher');
+const { createMatcher, complaintQuery, rankEvidence, isSafetyCase, isApologyFirst } = require('./matcher');
 const { detectGender } = require('./gender');
 const { classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
 const {readWindow,closeReader}=require('./screen-ocr');
@@ -33,6 +33,8 @@ const { autoUpdater } = require('electron-updater');
 const { matchScenario } = require('./scenarios');
 
 const LIBRARY_URL = 'https://bolt-support-templates.ahmedgamalhq.workers.dev/api/library.json';
+// أقل نسبة تشابه تسمح باقتراح. تحت كده: «مفيش تطابق كافٍ» + أقرب ٣ بنسبهم.
+const MIN_SUGGEST_PERCENT = 65;
 const POLL_MS = 3000;
 const POLL_IDLE_MS = 12000;
 
@@ -322,6 +324,8 @@ async function readOnce() {
       scenario: lastScenario,
       update: updateState,
       name: customerName,
+      nameNote: customerName ? '' : (nameChoices.length ? 'الاسم مقروء لكن التحويل العربي فشل — تحية عامة' : 'الاسم مش مقروء من لوحة الحالة — تحية عامة'),
+      nearMisses: built.nearMisses || [],
       nameChoices: nameChoices.map((n) => ({ text: n.text, source: n.source })),
       gender,
       genderReason,
@@ -561,6 +565,8 @@ function candidateList(text, language) {
     if (wantEnglish && !hasEnglish) { englishMissing += 1; continue; }
     const source = wantEnglish ? enBody : ready;
     if (reply.missing || reply.review || reply.prov === 'ours' || !(source.m || source.f)) continue;
+    // بلاغ سلامة: ممنوع اعتذار كأول اقتراح — لازم سؤال عن التفاصيل
+    if (isSafetyCase(caseItem) && isApologyFirst(source.m || source.f)) continue;
     out.push({
       id: r.id,
       replyId: reply.id,
@@ -639,6 +645,14 @@ async function buildCards(text) {
     return empty;
   }
 
+  // اقتراح غلط واثق أسوأ من مفيش اقتراح: تحت الحد بنعرض أقرب حالات بأرقامها بس
+  if (candidates[0].percent < MIN_SUGGEST_PERCENT) {
+    return { ...empty,
+      note: 'مفيش تطابق كافٍ في المكتبة (أعلى تشابه ' + candidates[0].percent + '% · الحد الأدنى ' + MIN_SUGGEST_PERCENT + '%). راجع أقرب الحالات أو ابحث يدويًا.',
+      cards: [],
+      nearMisses: candidates.slice(0,3).map(c=>({ title:c.caseTitle||c.title, percent:c.percent, section:c.sectionName||'' }))
+    };
+  }
   const mismatch=issue?.query&&!candidates.some(c=>c.tagAgrees);
   const note=mismatch?'التصنيف الظاهر لا يتفق مع نتائج المحادثة؛ راجع الحالة قبل النسخ.':candidates[0].percent<55?'المطابقة تقريبية؛ اختر الرد بعد مراجعة الحالة.':'';
   return { ...empty, note, cards: candidates, nextStep:'', nextStepEn:'' };
