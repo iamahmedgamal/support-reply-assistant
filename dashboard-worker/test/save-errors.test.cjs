@@ -83,3 +83,22 @@ test('a case with no procedure hides the button instead of showing the lone dash
   assert.doesNotMatch(source, /\u0627\u0644\u0625\u062c\u0631\u0627\u0621 \u2014/);
   assert.match(source, /\$\("#proc-btn"\)\.hidden = !hasProc;/);
 });
+
+test('the retired compensation wording never reaches a customer, even from stored settings', () => {
+  const ctx = { settings: () => ({ comp: {} }) };
+  vm.createContext(ctx);
+  vm.runInContext(pick('  const DEFAULT_COMP = {', '  const DISC_SENTENCE = {') + '\nthis.DEFAULT_COMP = DEFAULT_COMP;', ctx);
+  vm.runInContext(pick('  const RETIRED_COMP = {', '  const FONT_DEF =') + '\nthis.compText = compText;', ctx);
+
+  // المخزن لسه فيه النص القديم بالحرف → بنستخدم النص الجديد
+  ctx.settings = () => ({ comp: {
+    wallet: 'سيتم استرداد المبلغ إلى محفظتك في تطبيق بولت لاستخدامه في رحلاتك القادمة.',
+    original: 'سيتم إرجاع المبلغ إلى طريقة الدفع الأصلية.'
+  } });
+  assert.equal(ctx.compText('wallet'), 'المبلغ رجع لمحفظة بولت لاستخدامه في رحلاتك القادمة.');
+  assert.equal(ctx.compText('original'), 'المبلغ رجع لطريقة الدفع الأصلية.');
+
+  // نص المستخدم بنفسه بيتحترم
+  ctx.settings = () => ({ comp: { wallet: 'المبلغ رجع لمحفظتك.' } });
+  assert.equal(ctx.compText('wallet'), 'المبلغ رجع لمحفظتك.');
+});
