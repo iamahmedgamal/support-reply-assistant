@@ -6,7 +6,7 @@ var __defProp2 = Object.defineProperty;
 var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
 var COOKIE = "tpl_sess";
 var SESSION_DAYS = 7;
-var MAX_STORE_BYTES = 512 * 1024;
+var MAX_STORE_BYTES = 8 * 1024 * 1024; // 750 KB in 19 Dec 2026 — 512 KB blocked every save
 var enc = new TextEncoder();
 var b64 = {
   enc(buf) {
@@ -320,6 +320,16 @@ async function saveLibrary(env, text) {
   await env.STORE.put(LIB_KEY, text);
   return true;
 }
+// Publishing must fail loudly: a rejected or thrown KV write has to reach the
+// dashboard as an error, never as a silent success.
+async function publishLibrary(env, text) {
+  try {
+    const ok = await saveLibrary(env, text);
+    return ok ? { ok: true } : { ok: false, status: 400, error: "bad library" };
+  } catch (e) {
+    return { ok: false, status: 500, error: "library write failed", detail: String((e && e.message) || e).slice(0, 200) };
+  }
+}
 __name(saveLibrary, "saveLibrary");
 __name2(saveLibrary, "saveLibrary");
 var json = /* @__PURE__ */ __name2((data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
@@ -395,8 +405,8 @@ async function handleApi(req, env, url) {
       const next = libReplyCount(text);
       if (cur && next < cur) return json({ error: "editor-cannot-shrink", current: cur, next }, 409);
     }
-    const ok = await saveLibrary(env, text);
-    return ok ? json({ ok: true }) : json({ error: "bad library" }, 400);
+    const published = await publishLibrary(env, text);
+    return published.ok ? json({ ok: true }) : json(published, published.status);
   }
   if (path === "/api/session" && req.method === "GET") return json({ ok: true, role });
   if (path === "/api/invite" && req.method === "POST") {
@@ -414,7 +424,9 @@ async function handleApi(req, env, url) {
   if (path === "/api/store" && req.method === "GET") return json(await readStore(env));
   if (path === "/api/store" && req.method === "PUT") {
     const text = await req.text();
-    if (text.length > MAX_STORE_BYTES) return json({ error: "too large" }, 413);
+    // The size is in the response so the dashboard can name the real cause
+    // ("753 KB of 512 KB") instead of guessing "check your connection".
+    if (text.length > MAX_STORE_BYTES) return json({ error: "too large", size: text.length, limit: MAX_STORE_BYTES }, 413);
     let parsed;
     try {
       parsed = JSON.parse(text);
@@ -438,18 +450,23 @@ async function handleApi(req, env, url) {
       if ((parsed.baseUpdated || null) !== currentUpdated)
         return json({ error: "stale store; reload before saving" }, 409);
     }
-    if (prev) {
-      const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
-      await env.STORE.put(`store:prev:${stamp}`, prev, { expirationTtl: 60 * 60 * 24 * 30 });
-      const idx = JSON.parse(await env.STORE.get("store:prev:index") || "[]");
-      idx.push(stamp);
-      while (idx.length > 20) {
-        const drop = idx.shift();
-        await env.STORE.delete(`store:prev:${drop}`);
+    // A failed KV write must never look like a successful save.
+    try {
+      if (prev) {
+        const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+        await env.STORE.put(`store:prev:${stamp}`, prev, { expirationTtl: 60 * 60 * 24 * 30 });
+        const idx = JSON.parse(await env.STORE.get("store:prev:index") || "[]");
+        idx.push(stamp);
+        while (idx.length > 20) {
+          const drop = idx.shift();
+          await env.STORE.delete(`store:prev:${drop}`);
+        }
+        await env.STORE.put("store:prev:index", JSON.stringify(idx));
       }
-      await env.STORE.put("store:prev:index", JSON.stringify(idx));
+      await env.STORE.put("store:v1", JSON.stringify(clean));
+    } catch (e) {
+      return json({ error: "store write failed", detail: String((e && e.message) || e).slice(0, 200) }, 500);
     }
-    await env.STORE.put("store:v1", JSON.stringify(clean));
     return json(clean);
   }
   if (path === "/api/password" && req.method === "POST") {
