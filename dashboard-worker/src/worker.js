@@ -6,7 +6,7 @@ var __defProp2 = Object.defineProperty;
 var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
 var COOKIE = "tpl_sess";
 var SESSION_DAYS = 7;
-var MAX_STORE_BYTES = 512 * 1024;
+var MAX_STORE_BYTES = 8 * 1024 * 1024; // 750 KB in 19 Dec 2026 — 512 KB blocked every save
 var enc = new TextEncoder();
 var b64 = {
   enc(buf) {
