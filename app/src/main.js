@@ -781,11 +781,11 @@ async function runSelfTest() {
     logLine(line + ' file=' + resultFile);
     return status === 'OK' ? 0 : 1;
   };
-  // فحص بيعلّق مش فحص: لازم يفشل بسبب مكتوب بدل ما البناء يستنى للأبد.
+  // فحص بيعلّق مش فحص: مهلة صريحة ٦٠ ثانية وبعدها فشل بسبب مكتوب.
   const watchdog = setTimeout(() => {
-    const code = finish('FAIL', 'timeout at stage ' + stage.name);
+    const code = finish('FAIL', 'المحرك علّق بعد ٦٠ ثانية (المرحلة: ' + stage.name + ')');
     try { app.exit(code); } catch (err) { process.exit(code); }
-  }, 120000);
+  }, 60000);
   let status = 'FAIL';
   let detail = '';
   try {

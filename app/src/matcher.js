@@ -419,9 +419,11 @@ function isFollowup(text){
   // Negations or "still" followed by specific complaint details remain new evidence.
   return !n || /^(?:(?:ما زلت|مازلت|لا زلت|لسه|لازال|لا زال) (?:احتاج|بحتاج|اريد|ابغى|محتاج|محتاجه) (?:الي )?(?:مساعده|للمساعده|مساعدتك|رد|حل)|(?:احتاج|اريد|ابغى|ابي) (?:الي )?(?:مساعده|للمساعده|مساعدتك)|(?:i )?(?:still )?(?:need|want) (?:your )?(?:help|support)|any update|still waiting|i am waiting|انا منتظر|انتظر الرد|ارجو الرد|ارجو المساعده|hello|hi|اهلا|مرحبا|شكرا|thanks|thank you|نعم|لا|yes|no|تمام|اوكي)(?: (?:please|لو سمحت|من فضلك|شكرا))?$/i.test(n);
 }
+// سطر الوقت/التاريخ («Today, 13:22 · الاسم») مش كلام عميل ولا فريق — بيتشال من الاستعلام.
+const STAMP_LINE=/(?:^|[\s·|,،-])(?:today|yesterday|أمس|اليوم)\s*[,،·]?\s*\d{1,2}[:.]\d{2}|^\d{1,2}[:.]\d{2}(?:\s*[ap]m)?$/i;
 function complaintQuery(text,lines){
   const current=String(text||'').trim();
-  const rows=(lines||[]).filter(l=>l && ['customer','team'].includes(l.role));
+  const rows=(lines||[]).filter(l=>l && ['customer','team'].includes(l.role) && !STAMP_LINE.test(String(l.text||'')));
   const lastTeam=rows.findLastIndex(l=>l.role==='team');
   const run=rows.slice(lastTeam+1).filter(l=>l.role==='customer'&&!isFollowup(l.text)).map(l=>String(l.text).trim()).filter(Boolean);
   // Use the active unanswered turn, not unrelated earlier resolved complaints.

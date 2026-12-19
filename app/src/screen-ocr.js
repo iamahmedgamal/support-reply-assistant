@@ -150,7 +150,14 @@ function scriptPart(value, wantArabic){
 
 function headerName(rows,language){
   const block=headerBlock(rows);
-  const isName=r=>looksLikePersonName(r)&&(String(r).match(/[\p{L}]/gu)||[]).length>=3;
+  // الاسم لازم يكون كلمة حقيقية: ٣ حروف عربية على الأقل، أو حرفين لاتينيين.
+  // «با» (أوليات الأفاتار) مش اسم، زي «ل» مش اسم.
+  const isName=r=>{
+    if(!looksLikePersonName(r)) return false;
+    const arabic=(String(r).match(/[\u0600-\u06FF]/g)||[]).length;
+    const latin=(String(r).match(/[A-Za-z]/g)||[]).length;
+    return arabic>=3||latin>=2;
+  };
   const names=block.filter(isName);
   if(!names.length) return '';
   // السطر الملاصق لسطر الدور هو أقوى دليل على الاسم؛ بعده الأطول.
