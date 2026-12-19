@@ -17,6 +17,17 @@ function chooseWindow(sources, selectedId="") {
   if(selectedId)return eligible.find(x=>x.id===selectedId)||null;
   return eligible.length === 1 ? eligible[0] : null;
 }
+/*
+  منطقة التقاط المحادثة. النسب القديمة (.225–.82) كانت بتقطع رسايل العميل
+  على شاشة أحمد: أول رسالة كانت بتبدأ قبل الحد الشمال. بنلتقط أوسع ونسيب
+  الفلترة للمحتوى (filterToChat) بدل ما نقص النص من الأصل.
+*/
+function chatCapture(size, preset = 'standard') {
+  const p = { standard: [.10, .10, .90, .92], wide: [.06, .10, .93, .93], compact: [.12, .10, .88, .92] }[preset] || [.10, .10, .90, .92];
+  const x = Math.round(size.width * p[0]), y = Math.round(size.height * p[1]);
+  return { x, y, width: Math.max(1, Math.round(size.width * p[2]) - x), height: Math.max(1, Math.round(size.height * p[3]) - y) };
+}
+
 function chatCrop(size, preset = 'standard') {
   // Beehive case layout: inbox on left, case details at right, composer below.
   // Presets cover collapsed and expanded inbox; no capture of other monitors.
@@ -62,6 +73,49 @@ function linesFromBlocks(blocks,size) {
   }
   return all.filter(r=>!r.note&&!r.footer&&!r.chrome);
 }
+/*
+  عمود المحادثة بيتكشف من الصورة نفسها، مش بنسب ثابتة.
+  السبب: على شاشة أحمد النسب الثابتة كانت بتقع على شريط الحالات الجانبي،
+  فالسطور تطلع شذرات («مش»، «بس»، «التاريخ»). الرسائل بتتميز إنها سطور
+  عريضة أو طويلة، وبتقع في عمودين (العميل والفريق). بنجمع السطور دي،
+  بنلاقي مركزين لبداياتها، وبنشيل أي سطر بعيد عنهم.
+*/
+function chatColumns(lines,size){
+  const content=(lines||[]).filter(l=>{
+    const w=Number(l.w)||0, t=String(l.text||'');
+    return w>=size.width*0.12 || t.length>=18;
+  });
+  if(content.length<3) return null;
+  const xs=content.map(l=>Number(l.l)||0).sort((a,b)=>a-b);
+  // مركزين: أول نص الشريط، وبعده التاني — بندوّر على أكبر فراغ بين بدايات السطور
+  let cut=-1,bestGap=0;
+  for(let i=1;i<xs.length;i++){
+    const gap=xs[i]-xs[i-1];
+    if(gap>bestGap){bestGap=gap;cut=i;}
+  }
+  if(cut<0||bestGap<size.width*0.06) return null;
+  const mid=(xs[cut-1]+xs[cut])/2;
+  const near=(v)=>Math.abs(v-mid)<=size.width*0.35;
+  return {min:Math.min(...xs),max:Math.max(...xs),mid,tolerance:size.width*0.06};
+}
+
+// لوحة الذكاء الاصطناعي بتاعة بيهايف: سطور نقط/علامات وملخص إنجليزي — مش كلام العميل ولا رد فريقنا.
+const AI_CARD=/^\s*[+✓•·-]\s|^Reports\b.*\b(concern|issue|problem)|Guide me\s*$|^AI Copilot/i;
+function filterToChat(lines,size){
+  const list=(lines||[]).filter(l=>String(l.text||'').trim().length>=3 && !AI_CARD.test(String(l.text||'').trim()));
+  if(list.length<3) return lines;
+  // عمود المحادثة: أول سطر عريض حقيقي. أي حاجة على شماله (شريط الحالات) بتتشال.
+  const content=list.filter(l=>Number(l.w)>=size.width*0.12);
+  const leftMost=content.length?Math.min(...content.map(l=>Number(l.l)||0)):0;
+  const keep=list.filter(l=>{
+    const l0=Number(l.l)||0;
+    if(content.length && l0<leftMost-size.width*0.02) return false;
+    if(l0>size.width*0.80) return false;   // يمين الصورة: لوحة الحالة/الملخص
+    return true;
+  });
+  return keep.length>=3?keep:list;
+}
+
 function analyzeBlocks(blocks,size) {
   const rows=linesFromBlocks(blocks,size);
   const out=analyzeUia({ok:true,nodes:[{n:'document',t:'ControlType.Document',l:0,tp:0,w:size.width,h:size.height},...rows]}, {ocr:true,chatCrop:true});
@@ -72,6 +126,12 @@ function analyzeBlocks(blocks,size) {
     if(overlaps.some(r=>r.internalNote))b.internalNote=true;
     else if(overlaps.length&&overlaps.every(r=>r.confirmedPublic))b.confirmedPublic=true;
     b.screenOnly=true;
+  }
+  // نقص الشريط الجانبي ولوحة الذكاء الاصطناعي: كلام المحادثة بس
+  const kept=filterToChat(out.lines,size);
+  if(kept.length!==out.lines.length){
+    out.lines=kept;
+    out.chatFiltered=true;
   }
   return out;
 }
@@ -341,7 +401,7 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   if(!selected)return {ok:false,choices,error:eligible.length>1?'هناك أكثر من نافذة Beehive. اختر واحدة من إعدادات مصدر القراءة.':selectedId?'النافذة المختارة لم تعد متاحة. اختر نافذة أخرى أو الاختيار التلقائي.':'افتح تبويب Beehive واجعله ظاهرًا في المتصفح ثم أعد القراءة.'};
   if(!selected.thumbnail || selected.thumbnail.isEmpty())return {ok:false,error:'صورة النافذة غير متاحة. تأكد إن المتصفح ظاهر ومش مصغّر.'};
   const windowSize=selected.thumbnail.getSize();
-  const crop=selected.thumbnail.crop(chatCrop(windowSize,preset));
+  const crop=selected.thumbnail.crop(chatCapture(windowSize,preset));
   const header=selected.thumbnail.crop(headerCrop(windowSize,preset));
   const size=crop.getSize();
   if(size.width<200 || size.height<200)return {ok:false,error:'كبّر نافذة المتصفح عشان النص يبقى واضح.'};
@@ -374,6 +434,6 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   return result;
 }
 async function closeReader(){last=null;lastHeader=null;lastIdentity=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
+module.exports={chooseWindow,eligibleWindows,chatCrop,chatCapture,filterToChat,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
 
 
