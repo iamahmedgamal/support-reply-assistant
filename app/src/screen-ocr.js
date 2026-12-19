@@ -217,15 +217,72 @@ let workerPromise=null;
 let last=null;
 let lastHeader=null;
 let lastIdentity=null;
+/*
+  مسارات المحرك: tesseract.js بيرفع worker من ملف، والـworker ده مش بيتقري
+  من جوه app.asar. فبنديله مسارات صريحة على app.asar.unpacked، وبنرجّع
+  الخطأ الحقيقي بالمسار اللي ناقص بدل «تعذّر التشغيل».
+*/
+function engineRoots() {
+  const roots = [];
+  if (process.resourcesPath) {
+    roots.push({
+      modules: path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules'),
+      tess: path.join(process.resourcesPath, 'tessdata')
+    });
+  }
+  // مسار السورس للتطوير بس. في النسخة المثبتة مفيش fallback:
+  // لو ملفات الحزمة ناقصة، لازم نفشل ونقول السبب — مش ندور على حاجة تانية.
+  if (!process.resourcesPath) {
+    roots.push({
+      modules: path.join(__dirname, '..', 'node_modules'),
+      tess: path.join(__dirname, '..', 'tessdata')
+    });
+  }
+  return roots;
+}
+
+function enginePaths() {
+  const tried = [];
+  for (const root of engineRoots()) {
+    const workerPath = path.join(root.modules, 'tesseract.js', 'src', 'worker-script', 'node', 'index.js');
+    const corePath = path.join(root.modules, 'tesseract.js-core');
+    const langPath = root.tess;
+    const missing = [];
+    if (!fs.existsSync(workerPath)) missing.push(workerPath);
+    if (!fs.existsSync(corePath)) missing.push(corePath);
+    for (const lang of ['ara', 'eng']) {
+      const file = path.join(langPath, lang + '.traineddata.gz');
+      if (!fs.existsSync(file)) missing.push(file);
+    }
+    if (!missing.length) return { ok: true, workerPath, corePath, langPath, tried };
+    tried.push(missing.join(' · '));
+  }
+  return { ok: false, tried };
+}
+
 async function createLocalWorker(){
-  const langPath=process.resourcesPath && fs.existsSync(path.join(process.resourcesPath,'tessdata','ara.traineddata.gz'))
-    ? path.join(process.resourcesPath,'tessdata') : path.join(__dirname,'..','tessdata');
-  for(const lang of ['ara','eng'])if(!fs.existsSync(path.join(langPath,lang+'.traineddata.gz')))throw Error('ملفات القراءة المحلية غير مكتملة. أعد تثبيت البرنامج.');
+  const paths = enginePaths();
+  if (!paths.ok) {
+    throw Error('محرك القراءة المحلي مش مكتمل في التثبيت. الملفات الناقصة: ' + paths.tried.join(' | '));
+  }
   const {createWorker,PSM}=require('tesseract.js');
-  const w=await createWorker(['ara','eng'],1,{langPath,cacheMethod:'none',gzip:true});
+  let w;
+  try {
+    w = await createWorker(['ara','eng'],1,{
+      langPath: paths.langPath,
+      workerPath: paths.workerPath,
+      corePath: paths.corePath,
+      cacheMethod: 'none',
+      gzip: true
+    });
+  } catch (err) {
+    throw Error('محرك القراءة فشل في القيام: ' + String((err && err.message) || err) +
+      ' (worker: ' + paths.workerPath + ')');
+  }
   await w.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT, preserve_interword_spaces:'1'});
   return w;
 }
+
 async function readWindow(desktopCapturer, preset, selectedId="") {
   const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:2560,height:1440},fetchWindowIcons:false});
   const eligible=eligibleWindows(sources);
@@ -267,6 +324,6 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   return result;
 }
 async function closeReader(){last=null;lastHeader=null;lastIdentity=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker};
+module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
 
 

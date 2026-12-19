@@ -71,10 +71,28 @@ let lastScenario = null;
 let noticeOverride = '';
 let lastMatchNote='';
 let updateState = { available: false, version: '', status: 'idle', error: '' };
+let readCount = 0;
 let updateTimer = null;
 
 function dataDir() {
   return app.getPath('userData');
+}
+
+/*
+  لوج التشغيل: كل خطوة للقراءة بتتكتب بوقتها ومدتها. مكانه بيتعرض على
+  الشاشة وفي التشخيص، عشان أي فشل يبقى له سبب مكتوب مش لافتة.
+*/
+function logPath() {
+  return path.join(dataDir(), 'ocr.log');
+}
+
+function logLine(message) {
+  const line = new Date().toISOString() + '  ' + message + '\n';
+  try {
+    fs.mkdirSync(dataDir(), { recursive: true });
+    fs.appendFileSync(logPath(), line, 'utf8');
+  } catch (err) { /* اللوج مش أهم من الشغل */ }
+  return line;
 }
 
 function password() {
@@ -114,6 +132,8 @@ function pushState(extra) {
     reading: false,
     cropPreset:config.cropPreset||"standard", selectedWindow, windowChoices,
     update: updateState,
+    readCount,
+    logPath: logPath(),
     languageChoice,
     screenRevision,
     scenario:lastScenario,
@@ -218,8 +238,13 @@ async function readOnce() {
   busy = true;
   try {
     const epoch = readEpoch;
-    if(!screenKey)pushState({reading:true,source:'image',detail:'قراءة محلية',canCopy:false});
+    const startedAt = Date.now();
+    readCount += 1;
+    // الحالة بتتغير أول ما القراءة تبدأ، مش لما تخلص — عشان تبان إنها شغالة
+    pushState({reading:true,readCount,source:'image',detail:'قراءة محلية',canCopy:false});
+    logLine('read #' + readCount + ' start');
     const ocr = await readWindow(desktopCapturer,config.cropPreset,selectedWindow);
+    logLine('read #' + readCount + ' ocr ' + (ocr.ok ? 'ok' : 'failed: ' + (ocr.error || '')) + ' in ' + (Date.now() - startedAt) + 'ms');
     if (epoch !== readEpoch || stopped) return;
     windowChoices=ocr.choices||windowChoices;
     if(selectedWindow&&!windowChoices.some(x=>x.id===selectedWindow))selectedWindow="";
@@ -339,8 +364,14 @@ async function readOnce() {
       canCopy: cards.length > 0
     });
   } catch (err) {
+    const reason = String((err && err.message) || err || 'خطأ غير معروف');
+    logLine('read #' + readCount + ' threw: ' + reason);
     resetScreen();
-    pushState({message:'تعذّر تشغيل محرّك القراءة المحلي. افتح التشخيص أو استخدم البحث اليدوي.',canCopy:false});
+    pushState({
+      message: 'القراءة وقفت: ' + reason + ' · السجل: ' + logPath(),
+      canCopy: false,
+      reading: false
+    });
   } finally {
     busy = false;
   }
@@ -727,10 +758,43 @@ ipcMain.handle('set-bot-label', async (event, value) => {
   return { ok: true, labels: config.botLabels };
 });
 
-app.whenReady().then(() => {
-  if (canAutoUpdate()) setupUpdater();
+const SELFTEST = process.argv.includes('--selftest');
+
+/*
+  فحص حقيقي للمحرك من النسخة المثبتة: بيقرا صورة فيها عربي وإنجليزي،
+  بيكتب النتيجة في ملف (لأن ويندوز مش بيرجّع stdout من تطبيق واجهة)،
+  وبينهي بكود نجاح/فشل. البناء بيقرا الملف ده ويفشل لو المحرك ما قامش.
+*/
+async function runSelfTest() {
+  const started = Date.now();
+  const resultFile = path.join(os.tmpdir(), 'beehivereply-selftest.txt');
+  let status = 'FAIL';
+  let detail = '';
+  try {
+    const { createLocalWorker } = require('./screen-ocr');
+    const worker = await createLocalWorker();
+    const png = Buffer.from(require('./selftest-image'), 'base64');
+    const { data } = await worker.recognize(png, {}, { text: true });
+    await worker.terminate();
+    const text = String((data && data.text) || '');
+    const arabic = /[\u0600-\u06FF]/.test(text);
+    const latin = /[A-Za-z]{3,}/.test(text);
+    status = arabic && latin ? 'OK' : 'FAIL';
+    detail = 'arabic=' + arabic + ' latin=' + latin + ' chars=' + text.length;
+  } catch (err) {
+    detail = String((err && err.message) || err);
+  }
+  const line = 'SELFTEST ' + status + ' ' + detail + ' ms=' + (Date.now() - started);
+  try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (err) { /* مش هيوقف الفحص */ }
+  logLine(line + ' file=' + resultFile);
+  return status === 'OK' ? 0 : 1;
+}
+
+app.whenReady().then(async () => {
   configDir = dataDir();
   config = settings.load(configDir);
+  if (SELFTEST) { const code = await runSelfTest(); app.exit(code); return; }
+  if (canAutoUpdate()) setupUpdater();
   audience = config.audience === 'driver' ? 'driver' : 'customer';
   makeStore();
   createPanel();
@@ -806,7 +870,11 @@ ipcMain.handle('stop', async () => {
 });
 
 ipcMain.handle('diagnose', async () => {
-  const lines=['قارئ الصور المحلي · '+appVersion(),'لا يعتمد على PowerShell أو المتصفح من الداخل'];
+  const lines=['قارئ الصور المحلي · '+appVersion(),'لا يعتمد على PowerShell أو المتصفح من الداخل','السجل: '+logPath()];
+  try {
+    const engine = require('./screen-ocr').enginePaths();
+    lines.push(engine.ok ? 'مسارات المحرك: سليمة (' + engine.workerPath + ')' : 'مسارات المحرك ناقصة: ' + engine.tried.join(' | '));
+  } catch (err) { lines.push('تعذّر فحص مسارات المحرك: ' + String((err && err.message) || err)); }
   if(stopped)return {lines:[...lines,'القراءة متوقفة']};
   if(busy)return {lines:[...lines,'جاري القراءة. انتظر النتيجة.']};
   busy=true;
