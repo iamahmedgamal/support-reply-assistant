@@ -372,9 +372,9 @@ function fillReply(body, customerName) {
   const token = '\\{\\{\\s*اسم العميل\\s*\\}\\}|\\{\\{\\s*customer(_?name)?\\s*\\}\\}';
   if (name) {
     out = out.replace(new RegExp(token, 'gi'), name);
-  } else if (arabicBody) {
-    out = out.replace(new RegExp(token, 'g'), 'حضرتك');
   } else {
+    // مفيش اسم → تحية عامة: نشيل الفراغ والفاصلة اللي جنبه
+    out = out.replace(new RegExp('([^\\s،,])\\s*(?:' + token + ')\\s*([،,])', 'g'), function (match, before) { return before + match.slice(-1); });
     out = stripPlaceholder(out, token);
   }
   if (name) out = out.replace(/\(\s*الاسم\s*\)/g, name);

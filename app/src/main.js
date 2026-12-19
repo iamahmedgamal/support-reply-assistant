@@ -25,6 +25,7 @@ const {readWindow,closeReader}=require('./screen-ocr');
 const { detectLanguage } = require('./ai');
 const { buildTranscript, panelMeta } = require('./context');
 const { firstName, detectAgentName, fillAgentName } = require('./names');
+const translit = require('./translit');
 
 const updater = require('./updater');
 const manual = require('./manual');
@@ -289,7 +290,7 @@ async function readOnce() {
       method = built.method;
       aiNote = built.note || '';lastMatchNote=aiNote;
       noticeOverride = built.cards.length ? '' : (built.note || '');
-      customerName = built.name || '';
+      customerName = await resolveCustomerName(built.name || '', customerLanguage());
       gender = built.gender || '';
       genderReason = built.genderReason || '';
       lastScenario = {
@@ -366,6 +367,42 @@ function libraryAgentName() {
 function agentName() {
   const saved = String(config.agentName || '').replace(/\s+/g, ' ').trim();
   return saved || libraryAgentName() || 'أحمد';
+}
+
+/*
+  لغة العميل من «Language» في ORDER DETAILS، مش من نص المحادثة ومش تخمين.
+  فاضية = مش معروفة → تحية عامة من غير اسم.
+*/
+function customerLanguage() {
+  const raw = String((lastAnalysis && lastAnalysis.identity && lastAnalysis.identity.language) || '');
+  if (/arabic|عربي|عربية/i.test(raw)) return 'ar';
+  if (/english|إنجليز|انجليز/i.test(raw)) return 'en';
+  return '';
+}
+
+/*
+  اسم العميل اللي بيتحط في الرد:
+  - إنجليزي العميل → الاسم زي ما هو.
+  - عربي والاسم لاتيني → تحويل بالـAI على الـworker؛ فشل التحويل → مفيش اسم.
+  - اللغة مش معروفة → مفيش اسم (تحية عامة).
+  الاسم الأول بس، ومفيش أي تخمين.
+*/
+const translitCache = new Map();
+const TRANSLIT_RETRY_MS = 5 * 60 * 1000;
+
+async function resolveCustomerName(raw, language) {
+  const first = firstName(String(raw || '').trim());
+  if (!first) return '';
+  const lang = String(language || '');
+  if (lang === 'en') return first;
+  if (lang !== 'ar') return '';
+  if (/[\u0600-\u06FF]/.test(first)) return first;
+  const key = 'ar|' + first.toLowerCase();
+  const hit = translitCache.get(key);
+  if (hit && (hit.value || Date.now() - hit.at < TRANSLIT_RETRY_MS)) return hit.value;
+  const value = await translit.toArabic(first, { password: password(), timeoutMs: 4000 });
+  translitCache.set(key, { value, at: Date.now() });
+  return value;
 }
 
 // التحديث الذاتي الحقيقي محتاج app-update.yml اللي electron-builder بيطلعه.

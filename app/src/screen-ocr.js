@@ -79,22 +79,95 @@ function headerCrop(size,preset='standard'){
   const chat=chatCrop(size,preset);
   return {x:chat.x,y:0,width:chat.width,height:Math.max(1,chat.y)};
 }
-// Separate small metadata crop; never use chat lines to infer a name.
+// Separate case-details crop: never use chat lines to infer a name.
+// بيغطي لوحة الحالة على اليمين من فوق (الأوليات والاسم والدور) لحد ORDER DETAILS (اللغة).
 function identityCrop(size,preset='standard'){
-  const chat=chatCrop(size,preset),x=chat.x+chat.width;
-  return {x,y:Math.round(size.height*.10),width:Math.max(1,size.width-x),height:Math.max(1,Math.round(size.height*.48))};
+  const chat=chatCrop(size,preset);
+  const x=Math.min(Math.round(size.width*.795), chat.x+chat.width);
+  const top=Math.round(size.height*.02);
+  return {x,y:top,width:Math.max(1,size.width-x),height:Math.max(1,Math.round(size.height*.70)-top)};
 }
+const ROLE_ROWS = [
+  { re: /^(rider|customer|client|راكب|عميل|العميل)$/i, role: 'customer' },
+  { re: /^(driver|captain|سائق|كابتن|السائق|الكابتن)$/i, role: 'driver' }
+];
+const PANEL_LABELS = /^(contact details|order details|persona|rider|driver|captain|customer|email|phone|id|brand|source|reputation|business user|order id|order system|city|country|language|safety level|tier|work profile order|recent support cases|compensation guide|result|open|closed|pending|yes|no)$/i;
+
+function roleOf(value){
+  const t=String(value||'').trim();
+  for(const r of ROLE_ROWS) if(r.re.test(t)) return r.role;
+  return '';
+}
+
+// كلام مش اسم: جملة، طلب مساعدة، أو تحية. الاسم ١–٤ كلمات ومفيهوش فعل.
+const NOT_A_NAME = /(ما\s*زلت|مازلت|لا\s*زلت|أحتاج|احتاج|تحتاج|مساعد|شكرا|شكرًا|مرحبا|مرحبًا|السلام|عندي|عندى|أريد|اريد|لو\s*سمحت|من\s*فضلك|الرحلة|الطلب|\b(?:need|help|please|thanks|hello|hi|dear|support|issue|problem)\b)/iu;
+
+function looksLikePersonName(value){
+  const t=String(value||'').replace(/\s+/g,' ').trim();
+  if(t.length<2||t.length>40) return false;
+  if(t.split(' ').length>4) return false;
+  if(NOT_A_NAME.test(t)) return false;
+  if(/(^|\s)(name|rider|driver|captain|customer|persona|status|language|city|country|brand|source|email|phone|id|order|tier|safety|details|contact)(\s|$)/i.test(t)) return false;
+  if(/[@\d]/.test(t)) return false;
+  if(/https?:|www\./i.test(t)) return false;
+  if(PANEL_LABELS.test(t)) return false;
+  if(/^[A-Z]{1,3}$/.test(t)) return false;
+  if(/^[^:：]{2,28}[:：]\s*\S/.test(t)) return false;
+  if((t.match(/[\p{L}]/gu)||[]).length<2) return false;
+  return /[\u0600-\u06FFA-Za-z]/.test(t);
+}
+
+// «اللافتة: القيمة» في سطر، أو اللافتة في سطر والقيمة اللي تحتها
+function panelValue(rows,label){
+  for(let i=0;i<rows.length;i++){
+    const m=rows[i].match(label);
+    if(!m) continue;
+    const inline=String(m[1]||'').trim();
+    if(inline) return inline;
+    if(rows[i+1]) return rows[i+1].trim();
+  }
+  return '';
+}
+
+/*
+  صفحة الحالة في بيهايف: الاسم فوق في اللوحة اليمين، وتحته سطر الدور (Rider/Driver)،
+  و«Persona» فيه الدور كمان، و«Language» في ORDER DETAILS هي لغة العميل.
+  مفيش أي تخمين: اللي مش ظاهر بيرجع فاضي.
+*/
 function identityFromText(text){
   const rows=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const label=/^(rider name|driver name|captain name|customer name|اسم الراكب|اسم العميل|اسم السائق|اسم الكابتن)\s*[:：]?\s*(.*)$/i;
-  const names=[];
-  for(let i=0;i<rows.length;i++){
-    const m=rows[i].match(label);if(!m)continue;
-    const value=(m[2]||rows[i+1]||'').trim();
-    if(!/^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+){0,3}$/u.test(value)||value.length>40||/^(?:rider|driver|captain|customer|name|phone|email|status|gender|male|female|unknown|not available|none|ما زلت|مازلت|لا زلت|احتاج|أحتاج|تحتاج|مساعد[ةه]|اسم|العميل|الكابتن)/i.test(value)||/\b(?:need|help|support|case|trip|number)\b/i.test(value))continue;
-    names.push({name:value,label:m[1],audience:/driver|captain|السائق|الكابتن/i.test(m[1])?'driver':'customer'});
+  const persona=panelValue(rows,/^persona\s*[:：]?\s*(.*)$/i);
+  const language=panelValue(rows,/^language\s*[:：]?\s*(.*)$/i);
+  let role=roleOf(persona);
+  let name='';
+  // الاسم = السطر اللي قبل سطر الدور (أول الصفحة)
+  for(let i=1;i<Math.min(rows.length,9);i++){
+    const rowRole=roleOf(rows[i]);
+    if(!rowRole) continue;
+    const candidate=rows[i-1];
+    if(looksLikePersonName(candidate)){ name=candidate; if(!role) role=rowRole; break; }
   }
-  return names.length===1?names[0]:null;
+  // لو الاسم والدور طلعوا في سطر واحد
+  if(!name){
+    for(const row of rows.slice(0,9)){
+      const m=row.match(/^(.+?)\s+(rider|driver|captain|customer)$/i);
+      if(m && looksLikePersonName(m[1])){ name=m[1].trim(); if(!role) role=roleOf(m[2]); break; }
+    }
+  }
+  // احتياطي: لافتة صريحة قديمة
+  if(!name){
+    const label=/^(rider name|driver name|captain name|customer name|اسم الراكب|اسم العميل|اسم السائق|اسم الكابتن)\s*[:：]?\s*(.*)$/i;
+    for(let i=0;i<rows.length;i++){
+      const m=rows[i].match(label); if(!m) continue;
+      const value=(m[2]||rows[i+1]||'').trim();
+      if(!looksLikePersonName(value)) continue;
+      name=value;
+      if(!role) role=/driver|captain|السائق|الكابتن/i.test(m[1])?'driver':'customer';
+      break;
+    }
+  }
+  if(!name && !role && !language) return null;
+  return {name, role, audience:role, language};
 }
 function issueFromHeader(text){
   const normalized=String(text||'').replace(/[’‘]/g,"'").replace(/\s+/g,' ');
@@ -160,6 +233,6 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   return result;
 }
 async function closeReader(){last=null;lastHeader=null;lastIdentity=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,issueFromHeader,readWindow,closeReader,createLocalWorker};
+module.exports={chooseWindow,eligibleWindows,chatCrop,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker};
 
 
