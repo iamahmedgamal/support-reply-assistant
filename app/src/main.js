@@ -309,6 +309,8 @@ async function readOnce() {
     nameChoices = analysis.identity?.audience === audience ? nameCandidates(analysis) : [];
     let method = 'text';
     let aiNote = '';
+    // nearMisses لازم يفضل في السكوب الخارجي: built معرّف جوه بلوك if اللي تحت.
+    let nearMisses = [];
     if (!cards.length || picked.text !== lastCustomerText) {
       lastCustomerText = picked.text;
       const built = await buildCards(picked.text);
@@ -331,6 +333,7 @@ async function readOnce() {
         turns: built.turns || 0,
         truncated: Boolean(built.truncated)
       };
+      nearMisses = built.nearMisses || [];
       selected = 0;
     } else {
       method = cards.length && cards[0].method === 'ai' ? 'ai' : 'text';aiNote=lastMatchNote;
@@ -350,7 +353,7 @@ async function readOnce() {
       update: updateState,
       name: customerName,
       nameNote: customerName ? '' : (nameChoices.length ? 'الاسم مقروء لكن التحويل العربي فشل — تحية عامة' : 'الاسم مش مقروء من لوحة الحالة — تحية عامة'),
-      nearMisses: built.nearMisses || [],
+      nearMisses,
       nameChoices: nameChoices.map((n) => ({ text: n.text, source: n.source })),
       gender,
       genderReason,
