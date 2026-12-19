@@ -23,6 +23,7 @@ directories:
 
 files:
   - src/**/*
+  - scripts/**/*
   - "!node_modules/@tesseract.js-data/**"
   - package.json
 
@@ -50,6 +51,8 @@ publish:
 asarUnpack:
   - node_modules/tesseract.js/**/*
   - node_modules/tesseract.js-core/**/*
+  # سكربت الفحص لازم يبقى ملف حقيقي على القرص: بيتشغّل كعملية نود منفصلة.
+  - scripts/**/*
 extraResources:
   - from: tessdata
     to: tessdata
