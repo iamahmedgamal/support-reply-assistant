@@ -48,10 +48,12 @@ publish:
   repo: support-reply-assistant-releases
   releaseType: release
 
+# المحرك بيقوم من ملف مفرود، فكل require بيعمله بيتحل من الفولدر المفرود.
+# لو أي مكتبة بيحتاجها فضلت جوه asar، الـworker بيقف بـ«Cannot find module».
+# عشان كده كل node_modules مفرودة، مش بس tesseract.js.
 asarUnpack:
-  - node_modules/tesseract.js/**/*
-  - node_modules/tesseract.js-core/**/*
-  # سكربت الفحص لازم يبقى ملف حقيقي على القرص: بيتشغّل كعملية نود منفصلة.
+  - node_modules/**/*
+  # سكربت الفحص بيتشغّل كعملية نود منفصلة، فلازم يبقى ملف حقيقي على القرص.
   - scripts/**/*
 extraResources:
   - from: tessdata
