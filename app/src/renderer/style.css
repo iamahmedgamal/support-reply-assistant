@@ -336,6 +336,10 @@ button.chip.on,.seg-btn.on{background:var(--accent-soft);color:var(--accent);bor
 .empty-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .empty-actions .primary{grid-column:1/-1;padding:9px}
 .empty-actions button{min-height:38px}
+.near-miss{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.near-title{font-size:13px;color:var(--muted);margin-bottom:6px}
+.near-row{font-size:13px;padding:5px 0;border-bottom:1px solid var(--line);line-height:1.6}
+.near-row:last-child{border-bottom:0}
 .capture-settings select,#reply-language{background:var(--surface);color:var(--text);border-color:var(--line);font-size:13px;max-width:100%}
 .capture-settings label{display:inline-block;margin-inline-end:4px}
 .capture-settings #window-choice{min-width:160px}

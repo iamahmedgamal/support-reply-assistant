@@ -187,6 +187,17 @@ function renderCards() {
       const browse=document.createElement('button');browse.textContent='تصفّح المكتبة';browse.onclick=()=>{$('manual-toggle').click();$('manual-browse').click()};
       actions.append(read,search,browse);empty.append(actions);
     }
+    if(!state.manual && (state.nearMisses||[]).length){
+      const box=document.createElement('div');box.className='near-miss';
+      const h=document.createElement('div');h.className='near-title';h.textContent='أقرب حالات — مش اقتراحات، اختار بنفسك:';
+      box.append(h);
+      for(const n of state.nearMisses){
+        const row=document.createElement('div');row.className='near-row';
+        row.textContent=n.percent+'% · '+n.title+(n.section?' · '+n.section:'');
+        box.append(row);
+      }
+      empty.append(box);
+    }
     wrap.append(empty);
   }
   list.forEach((card, index) => {
@@ -202,7 +213,9 @@ function renderCards() {
     const right = document.createElement('span');
     right.className = 'pct';
     right.title = 'درجة تشابه نصي تقديرية، وليست تأكيدًا لصحة الإجراء';
-    right.textContent = (card.percent === null || card.percent === undefined) ? '' : 'تشابه ' + card.percent + '%';
+    // الرقم الخام بيتقري غلط («٥٤٪» = نص تطابق). بنقول الدرجة بكلام.
+    const pct = Number(card.percent);
+    right.textContent = !Number.isFinite(pct) ? '' : (pct >= 85 ? 'تطابق قوي' : pct >= 65 ? 'تطابق متوسط' : 'تطابق ضعيف');
     head.appendChild(left);
     head.appendChild(right);
 
@@ -529,6 +542,7 @@ function render(next) {
     if (state.issueLabel) bits.push('تصنيف ظاهر (استرشادي): '+state.issueLabel);
     if(state.detectedAudience && state.detectedAudience!==state.audience)bits.push('الطرف الظاهر مختلف عن الطرف المختار — تأكد من جهة الرد');
     if(state.aiNote)bits.push(state.aiNote);
+    if(state.nameNote)bits.push(state.nameNote);
     if (state.botWarning && !state.uncertainReply) bits.push('مش متأكد من رسايل البوت — راجع الرد قبل النسخ');
     warn.textContent = bits.join(' · ');
     warn.classList.toggle('hidden', !hasCustomer && !state.botWarning);
