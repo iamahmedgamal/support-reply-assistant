@@ -419,3 +419,42 @@ test('a complaint with a greeting still finds the safety case, and an unrelated 
   const miss=matcher.match('فين طلبي',1);
   assert.ok(!miss.length || miss[0].percent<65);
 });
+
+/*
+  الشاشة مش نص نظيف: تحية وتواريخ ولوحة إنجليزي. التست ده بيقفل الباب على
+  الحاجة اللي ضيّعت المطابقة: الاستعلام لازم يبقى كلام العميل بس.
+  كل البيانات هنا وهمية (اسم/تليفون/إيميل/رقم طلب).
+*/
+test('the query sent to the library never contains the greeting, the dates or the English panel',()=>{
+  const M=require('../src/matcher');
+  const R=require('../src/reader');
+  const screen={
+    ok:true,screenOnly:true,
+    lines:[
+      {text:'السلام عليكم',side:'left',l:94,tp:481},
+      {text:'السايق تحرشفيني',side:'left',l:94,tp:527},
+      {text:'Today, 13:22 · عميل تجريبي',side:'left',l:94,tp:560},
+      {text:'Reports harassment and early dropoff',side:'right',l:978,tp:656},
+      {text:'+ Says the driver harassed them and dropped them off',side:'right',l:982,tp:690},
+      {text:'Order ID 0000000000',side:'right',l:982,tp:720}
+    ],
+    identity:{name:'عميل تجريبي',role:'customer',audience:'customer',language:'Arabic'}
+  };
+  const classified=R.classifyLines(screen,'left',[]);
+  const text=screen.lines.map(l=>l.text).join(' ');
+  const query=M.complaintQuery(text,classified);
+  assert.equal(query,'السايق تحرشفيني');
+  assert.doesNotMatch(query,/Reports|harassment|Today|13:22|السلام عليكم|Order ID/);
+  const greetingOnly=R.classifyLines({ok:true,screenOnly:true,lines:[{text:'السلام عليكم',side:'left',l:94,tp:481}]},'left',[]);
+  assert.equal(M.complaintQuery('السلام عليكم',greetingOnly),'');
+  assert.deepEqual(M.createMatcher([{id:'x',title:'تحرش السايق بالعميل',replies:[]}]).match('',3),[]);
+});
+
+test('a name shorter than 3 Arabic letters (or 2 Latin) is never the customer name',()=>{
+  const {identityFromText}=require('../src/screen-ocr');
+  assert.equal(identityFromText(['با','ل','سارة العتيبي','Rider','CONTACT DETAILS','Arabic','Language'].join('\n')).name,'سارة العتيبي');
+  assert.equal(identityFromText(['ل','Rider','CONTACT DETAILS'].join('\n')),null);
+  // حرفين لاتينيين اسم مقبول («Al»)، وحرف واحد لأ
+  assert.equal(identityFromText(['Al','Rider','CONTACT DETAILS','English','Language'].join('\n')).name,'Al');
+  assert.equal(identityFromText(['A','Rider','CONTACT DETAILS','English','Language'].join('\n')).name,'');
+});
