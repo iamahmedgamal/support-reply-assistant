@@ -149,31 +149,72 @@ function scriptPart(value, wantArabic){
 }
 
 function headerName(rows,language){
-  let stop=rows.findIndex(r=>/^(contact details|order details|persona|language|email|phone|id|brand|source|reputation|business user|order id|order system|city|country|safety level|tier|work profile order|app version|recent support cases)$/i.test(r));
-  if(stop<0) stop=Math.min(rows.length,8);
-  const block=rows.slice(0,stop);
-  const names=block.filter(r=>looksLikePersonName(r));
+  const block=headerBlock(rows);
+  const isName=r=>looksLikePersonName(r)&&(String(r).match(/[\p{L}]/gu)||[]).length>=3;
+  const names=block.filter(isName);
   if(!names.length) return '';
+  // السطر الملاصق لسطر الدور هو أقوى دليل على الاسم؛ بعده الأطول.
+  const roleIdx=block.findIndex(r=>roleOf(r));
+  const adjacent=roleIdx>0&&isName(block[roleIdx-1])?block[roleIdx-1]:'';
   const arabic=names.filter(r=>/[\u0600-\u06FF]/.test(r));
   const latin=names.filter(r=>/[A-Za-z]/.test(r));
   const wantArabic=/arabic|عربي|عربية/i.test(String(language||''));
   const wantEnglish=/english|إنجليز|انجليز/i.test(String(language||''));
-  let pick='';
-  if(wantArabic) pick=arabic[0]||latin[0]||'';
-  else if(wantEnglish) pick=latin[0]||arabic[0]||'';
-  else pick=arabic[0]||latin[0]||names[0];
+  let pool=names;
+  if(wantArabic) pool=arabic.length?arabic:(latin.length?latin:names);
+  else if(wantEnglish) pool=latin.length?latin:(arabic.length?arabic:names);
+  else pool=arabic.length?arabic:(latin.length?latin:names);
+  const pick=(adjacent&&pool.includes(adjacent))?adjacent:pool.slice().sort((a,b)=>b.length-a.length)[0];
   if(!pick) return '';
   const part=scriptPart(pick,wantArabic||(!wantEnglish&&!!arabic.length));
-  return looksLikePersonName(part)?part:'';
+  return isName(part)?part:'';
+}
+
+// بلوك الهيدر: كل اللي فوق أول لافتة في اللوحة (CONTACT DETAILS/ORDER DETAILS/…)
+function headerBlock(rows){
+  let stop=rows.findIndex(r=>/^(contact details|order details|persona|language|email|phone|id|brand|source|reputation|business user|order id|order system|city|country|safety level|tier|work profile order|app version|recent support cases)$/i.test(r));
+  if(stop<0) stop=Math.min(rows.length,8);
+  return rows.slice(0,stop);
+}
+
+/*
+  «Language» في ORDER DETAILS: القيمة ممكن تيجي قبل اللافتة أو بعدها في ترتيب القراءة
+  (الواجهة عربي). ومفيش أي تخمين: لازم تكون كلمة لغة معروفة، وإلا فاضية.
+  كان بياخد السطر اللي بعد اللافتة على طول، فطلع «High» (مستوى السلامة) بدل «Arabic».
+*/
+// اللغة ممكن تكون «Arabic» أو «English, American» — أول كلمة لازم تكون لغة معروفة
+const LANGUAGE_HEAD=/^(?:arabic|english|french|fran[cç]ais|urdu|hindi|spanish|turkish|russian|عربي|عربية|انجليزي|إنجليزي|انجليزيه|إنجليزية)(?:$|[\s,،/–-])/i;
+function languageValue(v){
+  const t=String(v||'').trim().replace(/\s+/g,' ');
+  return LANGUAGE_HEAD.test(t)?t:'';
+}
+function languageFrom(rows){
+  for(let i=0;i<rows.length;i++){
+    const m=rows[i].match(/^language\s*[:：]?\s*(.*)$/i);
+    if(!m) continue;
+    const inline=languageValue(m[1]);
+    if(inline) return inline;
+    for(const j of [i+1,i-1,i+2,i-2]){
+      const v=languageValue(rows[j]);
+      if(v) return v;
+    }
+  }
+  return '';
 }
 
 function identityFromText(text){
   const rows=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const persona=panelValue(rows,/^persona\s*[:：]?\s*(.*)$/i);
-  const language=panelValue(rows,/^language\s*[:：]?\s*(.*)$/i);
+  const language=languageFrom(rows);
   let role=roleOf(persona);
   // الاسم من بلوك الهيدر الأول (بيشتغل حتى لو سطر الدور اتقرا غلط)
   let name=headerName(rows,language);
+  // الدور بيتحدد لوحده من بلوك الهيدر، مش شرط الاسم يطلع منه
+  if(!role){
+    const block=headerBlock(rows);
+    const row=block.find(r=>roleOf(r));
+    if(row) role=roleOf(row);
+  }
   // وبعدها: السطر اللي قبل سطر الدور
   for(let i=1;!name&&i<Math.min(rows.length,9);i++){
     const rowRole=roleOf(rows[i]);
@@ -200,7 +241,9 @@ function identityFromText(text){
       break;
     }
   }
-  if(!name && !role && !language) return null;
+  // سطر Persona الظاهر دليل كافي إن ده بانل حالة، حتى لو الاسم ماتقراش.
+  // لكن سطر دور لوحده مش هوية: مفيش اسم ومفيش لغة ومفيش Persona = مفيش حاجة.
+  if(!name && !language && !persona) return null;
   return {name, role, audience:role, language};
 }
 function issueFromHeader(text){

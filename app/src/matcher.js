@@ -410,8 +410,11 @@ function runMatch(text, list, index, limit = 3, boost = null) {
 }
 
 // Generic follow-ups are not issue evidence. Recover the earlier complaint from visible customer turns.
+const GREETING_ONLY=/^(?:السلامعليكم(?:ورحمةالله)?|عليكالسلام|صباحالخير|صباحالنور|مساءالخير|مساءالنور|اهلا(?:وسهلا)?|هلا|هاي|hi|hello|thanks|thankyou)$/;
 function isFollowup(text){
   const n=normalizeText(text);
+  // تحية لوحدها مش شكوى: لو اتحسبت في الاستعلام بتخفّض التغطية وتضيّع المطابقة.
+  if(GREETING_ONLY.test(String(n).replace(/\s+/g,'').trim())) return true;
   // Only self-contained acknowledgements and generic requests are follow-ups.
   // Negations or "still" followed by specific complaint details remain new evidence.
   return !n || /^(?:(?:ما زلت|مازلت|لا زلت|لسه|لازال|لا زال) (?:احتاج|بحتاج|اريد|ابغى|محتاج|محتاجه) (?:الي )?(?:مساعده|للمساعده|مساعدتك|رد|حل)|(?:احتاج|اريد|ابغى|ابي) (?:الي )?(?:مساعده|للمساعده|مساعدتك)|(?:i )?(?:still )?(?:need|want) (?:your )?(?:help|support)|any update|still waiting|i am waiting|انا منتظر|انتظر الرد|ارجو الرد|ارجو المساعده|hello|hi|اهلا|مرحبا|شكرا|thanks|thank you|نعم|لا|yes|no|تمام|اوكي)(?: (?:please|لو سمحت|من فضلك|شكرا))?$/i.test(n);

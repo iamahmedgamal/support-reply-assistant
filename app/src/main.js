@@ -647,7 +647,10 @@ function contextFor(text, language) {
 
 async function buildCards(text) {
   const language = currentLanguage(text);
-  const query=complaintQuery(text,lastAnalysis?.lines);
+  // سطور القراءة مفيهاش دور (side بس)، وcomplaintQuery بتفلتر على role —
+  // فكانت بترجع نص الشاشة كله (لوحة الإنجليزي والوقت) والمطابقة بتفشل.
+  const classified=lastAnalysis?classifyLines(lastAnalysis,config.taughtSide||'left',config.botLabels):[];
+  const query=complaintQuery(text,classified);
   const built=query?candidateList(query,language):{list:[],englishMissing:0};
   const issue=lastAnalysis?.issue;
   const byIssue=issue?.query?candidateList(issue.query,language):{list:[]};
@@ -768,32 +771,70 @@ const SELFTEST = process.argv.includes('--selftest');
 async function runSelfTest() {
   const started = Date.now();
   const resultFile = path.join(os.tmpdir(), 'beehivereply-selftest.txt');
+  const stage = { name: 'start' };
+  let finished = false;
+  const finish = (status, detail) => {
+    if (finished) return;
+    finished = true;
+    const line = 'SELFTEST ' + status + ' ' + detail + ' stage=' + stage.name + ' ms=' + (Date.now() - started);
+    try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (err) { /* الملف مش أهم من الكود */ }
+    logLine(line + ' file=' + resultFile);
+    return status === 'OK' ? 0 : 1;
+  };
+  // فحص بيعلّق مش فحص: لازم يفشل بسبب مكتوب بدل ما البناء يستنى للأبد.
+  const watchdog = setTimeout(() => {
+    const code = finish('FAIL', 'timeout at stage ' + stage.name);
+    try { app.exit(code); } catch (err) { process.exit(code); }
+  }, 120000);
   let status = 'FAIL';
   let detail = '';
   try {
-    const { createLocalWorker } = require('./screen-ocr');
+    stage.name = 'engine-paths';
+    const { createLocalWorker, enginePaths } = require('./screen-ocr');
+    const paths = enginePaths();
+    logLine('selftest engine paths ok=' + paths.ok + ' ' + (paths.ok ? paths.workerPath : String(paths.tried)));
+    stage.name = 'worker-start';
     const worker = await createLocalWorker();
-    const png = Buffer.from(require('./selftest-image'), 'base64');
-    const { data } = await worker.recognize(png, {}, { text: true });
+    stage.name = 'recognize';
+    // صورة داخلية، أو أي صورة يحددها المستخدم: --selftest <path> [<path>...]
+    const argStart = process.argv.indexOf('--selftest');
+    const files = process.argv.slice(argStart + 1).filter((x) => !x.startsWith('-') && fs.existsSync(x));
+    const inputs = files.length ? files : [Buffer.from(require('./selftest-image'), 'base64')];
+    const texts = [];
+    for (const input of inputs) {
+      const { data } = await worker.recognize(input, {}, { text: true });
+      texts.push(String((data && data.text) || ''));
+    }
+    stage.name = 'terminate';
     await worker.terminate();
-    const text = String((data && data.text) || '');
-    const arabic = /[\u0600-\u06FF]/.test(text);
-    const latin = /[A-Za-z]{3,}/.test(text);
+    stage.name = 'check';
+    const joined = texts.join('\n');
+    const arabic = /[\u0600-\u06FF]/.test(joined);
+    const latin = /[A-Za-z]{3,}/.test(joined);
     status = arabic && latin ? 'OK' : 'FAIL';
-    detail = 'arabic=' + arabic + ' latin=' + latin + ' chars=' + text.length;
+    detail = 'images=' + inputs.length + ' arabic=' + arabic + ' latin=' + latin + ' chars=' + joined.length;
   } catch (err) {
-    detail = String((err && err.message) || err);
+    detail = 'stage=' + stage.name + ' ' + String((err && err.message) || err);
   }
-  const line = 'SELFTEST ' + status + ' ' + detail + ' ms=' + (Date.now() - started);
-  try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (err) { /* مش هيوقف الفحص */ }
-  logLine(line + ' file=' + resultFile);
-  return status === 'OK' ? 0 : 1;
+  clearTimeout(watchdog);
+  const code = finish(status, detail);
+  return code;
 }
 
 app.whenReady().then(async () => {
   configDir = dataDir();
   config = settings.load(configDir);
-  if (SELFTEST) { const code = await runSelfTest(); app.exit(code); return; }
+  if (SELFTEST) {
+    let code = 1;
+    try { code = await runSelfTest(); }
+    catch (err) {
+      // حتى لو الفحص نفسه وقع، لازم يبقى فيه سبب مكتوب
+      try { fs.writeFileSync(path.join(os.tmpdir(), 'beehivereply-selftest.txt'), 'SELFTEST FAIL selftest crashed: ' + String((err && err.message) || err) + '\n', 'utf8'); } catch (e) {}
+      code = 1;
+    }
+    app.exit(code);
+    return;
+  }
   if (canAutoUpdate()) setupUpdater();
   audience = config.audience === 'driver' ? 'driver' : 'customer';
   makeStore();
