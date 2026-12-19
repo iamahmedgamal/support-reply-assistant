@@ -115,11 +115,21 @@ function carryExtra(target, old) {
   return target;
 }
 
-// ---------- data:cases.js (Word safety cases + anything the app treats as a full case) ----------
+// A case with more than one reply for the same audience is a staged flow (first contact,
+// follow-up, outcome). The wiki snapshot shape (variants: one per audience) cannot carry the
+// stages, so those cases are emitted as full cases instead, where the app renders every reply
+// and its stage. Dropping them here is what made the library report replies it never showed.
+function hasStages(c) {
+  const byKind = {};
+  for (const r of c.replies || []) byKind[r.kind] = (byKind[r.kind] || 0) + 1;
+  return Object.values(byKind).some((n) => n > 1);
+}
+
+// ---------- data:cases.js (Word safety cases + staged wiki cases + anything the app treats as a full case) ----------
 const caseSources = new Set(["word", "new", "custom"]);
 const casesOut = [];
 for (const c of library.cases) {
-  if (!caseSources.has(c.source)) continue;
+  if (!caseSources.has(c.source) && !hasStages(c)) continue;
   const old = prevCaseById.get(c.id) || {};
   const out = {
     id: c.id,
@@ -127,6 +137,7 @@ for (const c of library.cases) {
     sectionName: sectionName.get(c.section) || c.family_title || c.title || "",
     order: c.order ?? old.order ?? 0,
     title: c.title ?? old.title ?? "",
+    caseLabel: old.caseLabel ?? (prevTplById.get(c.id) || {}).case ?? "",
     replies: (c.replies || []).map((r) => {
       const prev = prevReply.get(`${c.id}|${r.id}`) || {};
       const t = replyText(r, prev);
@@ -179,6 +190,7 @@ const casesData = {
 const templatesOut = [];
 for (const c of library.cases) {
   if (c.source !== "wiki") continue;
+  if (hasStages(c)) continue; // emitted as a full case above, so its stages survive
   const old = prevTplById.get(c.id) || {};
   const variants = {};
   const kinds = [];
