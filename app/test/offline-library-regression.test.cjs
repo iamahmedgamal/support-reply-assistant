@@ -51,6 +51,10 @@ test('the English index turns English complaints into Arabic terms and reports l
   assert.equal(queryFor(real), 'سلوك غير مؤدب سوء');
   assert.equal(queryFor('my driver was impolite'), 'سلوك غير مؤدب سوء');
   assert.equal(queryFor('the driver was on the phone'), 'الهاتف الجوال الموبايل');
+  // حالة «الحساب مقفول» من شاشته: لازم تروح لحظر بسبب عدم الدفع، مش «تم رفع الحظر»
+  const blocked = 'why my account is blocked What payment? I still need help I pay always by cash how come I will not pay what is your evidence that I did not pay ? you just suspended my account without investigation? This is not fair';
+  assert.equal(queryFor(blocked), 'حظر لم يدفع كاش');
+  assert.equal(queryFor('my account is suspended, please help'), 'حظر');
   // شكوى عربي ما تتغيرش
   assert.equal(queryFor('الكابتن كان غير مؤذب'), 'الكابتن كان غير مؤذب');
   // المكتبة فيها «سلوك» بس مش فيها «تحرش» — لازم يبلّغ عن الناقص
