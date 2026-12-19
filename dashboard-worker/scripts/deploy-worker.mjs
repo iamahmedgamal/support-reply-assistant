@@ -37,7 +37,7 @@ try {
     ? execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim().replace("https://", `https://x-access-token:${token}@`)
     : "origin";
   execFileSync("git", ["fetch", remote, branch], { encoding: "utf8", stdio: "pipe" });
-  const behind = execFileSync("git", ["rev-list", "--count", `HEAD..origin/${branch}`], { encoding: "utf8" }).trim();
+  const behind = execFileSync("git", ["rev-list", "--count", "HEAD..FETCH_HEAD"], { encoding: "utf8" }).trim();
   if (behind !== "0") fail(`الفرع ${branch} متأخر بـ${behind} كوميت عن الريموت — اعمل git pull الأول`);
 } catch (e) {
   fail("مش قادر أتحقق من حالة git (محتاج GIT_TOKEN أو credentials متظبطة): " + String(e.message || e).split("\n")[0]);
