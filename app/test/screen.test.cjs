@@ -363,7 +363,15 @@ test('the OCR engine gets explicit unpacked paths and a real failure reason',()=
   assert.match(screen,/محرك القراءة المحلي مش مكتمل في التثبيت\. الملفات الناقصة/);
   const main=fs2.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
   assert.match(main,/process\.argv\.includes\('--selftest'\)/);
-  assert.match(main,/SELFTEST ' \+ status/);
+  // الفحص بيتشغّل كعملية منفصلة: أي تعليق جوه التطبيق مايقدرش يمنع كتابة السبب
+  assert.match(main,/ELECTRON_RUN_AS_NODE: '1'/);
+  assert.match(main,/scripts', 'ocr-selftest\.cjs'/);
+  assert.match(main,/child\.kill\(\)/);
+  const child=fs2.readFileSync(path.join(__dirname,'../scripts/ocr-selftest.cjs'),'utf8');
+  assert.match(child,/fs\.fsyncSync\(fd\)/);
+  assert.match(child,/stage=createWorker/);
+  assert.match(child,/stage=worker-ready/);
+  assert.match(child,/SELFTEST ' \+ status/);
   assert.match(main,/readCount \+= 1/);
   assert.match(main,/logLine\('read #' \+ readCount \+ ' start'\)/);
   assert.match(main,/القراءة وقفت: ' \+ reason/);
