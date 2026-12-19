@@ -768,57 +768,61 @@ const SELFTEST = process.argv.includes('--selftest');
   بيكتب النتيجة في ملف (لأن ويندوز مش بيرجّع stdout من تطبيق واجهة)،
   وبينهي بكود نجاح/فشل. البناء بيقرا الملف ده ويفشل لو المحرك ما قامش.
 */
+/*
+  الفحص بيشغّل المحرك في عملية نود منفصلة (ELECTRON_RUN_AS_NODE=1).
+  السبب: في 3.0.30 و3.0.31 التطبيق نفسه علّق جوه createWorker، وأي مؤقت
+  جوه نفس العملية مابيشتغلش لو الـevent loop اتقفل. العملية الابنة بتكتب
+  سطر لكل مرحلة مع fsync، فلو الأب قتلها الملف بيقول وقفت فين.
+*/
 async function runSelfTest() {
   const started = Date.now();
+  const os = require('os');
+  const { spawn } = require('child_process');
   const resultFile = path.join(os.tmpdir(), 'beehivereply-selftest.txt');
-  const stage = { name: 'start' };
-  let finished = false;
-  const finish = (status, detail) => {
-    if (finished) return;
-    finished = true;
-    const line = 'SELFTEST ' + status + ' ' + detail + ' stage=' + stage.name + ' ms=' + (Date.now() - started);
-    try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (err) { /* الملف مش أهم من الكود */ }
-    logLine(line + ' file=' + resultFile);
-    return status === 'OK' ? 0 : 1;
-  };
-  // فحص بيعلّق مش فحص: مهلة صريحة ٦٠ ثانية وبعدها فشل بسبب مكتوب.
-  const watchdog = setTimeout(() => {
-    const code = finish('FAIL', 'المحرك علّق بعد ٦٠ ثانية (المرحلة: ' + stage.name + ')');
-    try { app.exit(code); } catch (err) { process.exit(code); }
-  }, 60000);
-  let status = 'FAIL';
-  let detail = '';
+  const logFile = path.join(os.tmpdir(), 'beehivereply-selftest.log');
+  const imagePath = path.join(os.tmpdir(), 'beehivereply-selftest.png');
+  const modules = process.resourcesPath
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules')
+    : path.join(__dirname, '..', 'node_modules');
+  const tess = process.resourcesPath
+    ? path.join(process.resourcesPath, 'tessdata')
+    : path.join(__dirname, '..', 'tessdata');
+  const script = path.join(__dirname, '..', 'scripts', 'ocr-selftest.cjs');
+  try { fs.writeFileSync(imagePath, Buffer.from(require('./selftest-image'), 'base64')); } catch (err) { /* الصورة بتتكتب من الحزمة */ }
+  try { fs.unlinkSync(resultFile); } catch (err) { /* مفيش نتيجة قديمة */ }
+  try { fs.unlinkSync(logFile); } catch (err) { /* مفيش لوج قديم */ }
+  const args = [script, '--log', logFile, '--result', resultFile, '--modules', modules, '--tess', tess, '--image', imagePath];
+  const at = process.argv.indexOf('--selftest');
+  const userImages = process.argv.slice(at + 1).filter((x) => !x.startsWith('-') && fs.existsSync(x));
+  if (userImages.length) args[args.indexOf('--image') + 1] = userImages[0];
+  logLine('selftest spawn ' + args.join(' ') + ' electron=' + process.versions.electron + ' node=' + process.versions.node);
+  let child;
   try {
-    stage.name = 'engine-paths';
-    const { createLocalWorker, enginePaths } = require('./screen-ocr');
-    const paths = enginePaths();
-    logLine('selftest engine paths ok=' + paths.ok + ' ' + (paths.ok ? paths.workerPath : String(paths.tried)));
-    stage.name = 'worker-start';
-    const worker = await createLocalWorker();
-    stage.name = 'recognize';
-    // صورة داخلية، أو أي صورة يحددها المستخدم: --selftest <path> [<path>...]
-    const argStart = process.argv.indexOf('--selftest');
-    const files = process.argv.slice(argStart + 1).filter((x) => !x.startsWith('-') && fs.existsSync(x));
-    const inputs = files.length ? files : [Buffer.from(require('./selftest-image'), 'base64')];
-    const texts = [];
-    for (const input of inputs) {
-      const { data } = await worker.recognize(input, {}, { text: true });
-      texts.push(String((data && data.text) || ''));
-    }
-    stage.name = 'terminate';
-    await worker.terminate();
-    stage.name = 'check';
-    const joined = texts.join('\n');
-    const arabic = /[\u0600-\u06FF]/.test(joined);
-    const latin = /[A-Za-z]{3,}/.test(joined);
-    status = arabic && latin ? 'OK' : 'FAIL';
-    detail = 'images=' + inputs.length + ' arabic=' + arabic + ' latin=' + latin + ' chars=' + joined.length;
+    child = spawn(process.execPath, args, {
+      env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }),
+      windowsHide: true
+    });
   } catch (err) {
-    detail = 'stage=' + stage.name + ' ' + String((err && err.message) || err);
+    const line = 'SELFTEST FAIL spawn failed: ' + String((err && err.message) || err);
+    try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (e) { /* مفيش ملف */ }
+    logLine(line);
+    return 1;
   }
-  clearTimeout(watchdog);
-  const code = finish(status, detail);
-  return code;
+  const code = await new Promise((resolve) => {
+    const timer = setTimeout(() => { try { child.kill(); } catch (err) { /* اتقفل خلاص */ } resolve('timeout'); }, 60000);
+    child.on('exit', (c) => { clearTimeout(timer); resolve(c); });
+    child.on('error', () => { clearTimeout(timer); resolve('spawn-error'); });
+  });
+  let line = '';
+  try { line = fs.readFileSync(resultFile, 'utf8').trim(); } catch (err) { line = ''; }
+  if (!line) {
+    let tail = '';
+    try { tail = fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join(' | '); } catch (err) { tail = 'no child log'; }
+    line = 'SELFTEST FAIL no result (child=' + code + ') last: ' + tail;
+    try { fs.writeFileSync(resultFile, line + '\n', 'utf8'); } catch (err) { /* مفيش ملف */ }
+  }
+  logLine(line + ' ms=' + (Date.now() - started) + ' log=' + logFile);
+  return /^SELFTEST OK/.test(line) ? 0 : 1;
 }
 
 app.whenReady().then(async () => {
