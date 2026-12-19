@@ -309,3 +309,45 @@ test('the employee name has a saved setting that survives a restart',()=>{
   const normalized=lib.normalizeLibrary({agent_name:'أحمد',cases:[{id:'x',title:'t',replies:[{id:'r',kind:'rider',ready:{m:'م'}}]}]});
   assert.equal(normalized.agentName,'أحمد');
 });
+
+test('the name is read from the case header in Arabic or Latin, initials excluded',()=>{
+  const {identityFromText}=require('../src/screen-ocr');
+  const real=['ل','لمى','Lama','Rider','CONTACT DETAILS','Persona','Rider','Language','Arabic'].join('\n');
+  assert.equal(identityFromText(real).name,'لمى');
+  const noRole=['ل','لمى','Lama','CONTACT DETAILS','Persona','Rider','Language','Arabic'].join('\n');
+  assert.equal(identityFromText(noRole).name,'لمى');
+  const english=['NQ','Nazli Quliyeva','Rider','Persona','Rider','Language','English, American'].join('\n');
+  assert.equal(identityFromText(english).name,'Nazli Quliyeva');
+  const merged=['ل','لمى Lama','Rider','Language','Arabic'].join('\n');
+  assert.equal(identityFromText(merged).name,'لمى');
+  const initialOnly=['ل','Rider','Language','Arabic'].join('\n');
+  assert.equal(identityFromText(initialOnly).name,'');
+});
+
+test('no template is suggested below the minimum similarity; the nearest three are shown instead',()=>{
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.match(main,/const MIN_SUGGEST_PERCENT = 65;/);
+  assert.match(main,/if \(candidates\[0\]\.percent < MIN_SUGGEST_PERCENT\)/);
+  assert.match(main,/nearMisses: candidates\.slice\(0,3\)/);
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+  assert.match(renderer,/state\.nearMisses/);
+  assert.match(renderer,/أقرب حالات/);
+  // الاسم اللي مش مقروء ليه سبب ظاهر
+  assert.match(main,/nameNote: customerName \? '' :/);
+});
+
+test('a safety report never opens with an apology, and the match gate needs real evidence',()=>{
+  const {isSafetyCase,isApologyFirst,TUNING}=require('../src/matcher');
+  assert.equal(isSafetyCase({title:'تحرش لفظي - عميل',hubName:'السلامة',sectionName:'قضايا سلوك السائق والتحرش'}),true);
+  assert.equal(isSafetyCase({title:'تأخير في الرحلة',hubName:'خدمة العملاء',sectionName:'التأخير'}),false);
+  assert.equal(isApologyFirst('حياك الله عزيزي، نأسف لما تعرضت له، وسيتم اتخاذ الإجراء.'),true);
+  assert.equal(isApologyFirst('حياك الله عزيزي، نأسف لما حدث. نرجو تزويدنا بتفاصيل ما حدث ومتى وأين.'),false);
+  assert.equal(isApologyFirst('نرجو تزويدنا بتفاصيل ما حدث ومتى وأين ومن قام بذلك.'),false);
+  assert.equal(TUNING.minBestMatch,0.8);
+  assert.equal(TUNING.replyTextWeight>0,true);
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+  assert.match(main,/isSafetyCase\(caseItem\) && isApologyFirst\(source\.m \|\| source\.f\)/);
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+  assert.match(renderer,/تطابق قوي/);
+  assert.doesNotMatch(renderer,/'تشابه ' \+ card\.percent/);
+});
