@@ -126,10 +126,9 @@ function compose(card) {
   const token = '\\{\\{\\s*اسم العميل\\s*\\}\\}|\\{\\{\\s*customer(_?name)?\\s*\\}\\}';
   if (name) {
     body = body.replace(new RegExp(token, 'gi'), () => name);
-  } else if (arabicBody) {
-    body = body.replace(new RegExp(token, 'g'), 'حضرتك');
   } else {
-    body = stripPlaceholder(body, token);
+    // مفيش اسم → تحية عامة: الفراغ بيتشال هو والفاصلة اللي جنبه
+    body = dropNameToken(body, token);
   }
   const fieldKey=JSON.stringify([state.manual,card.id,card.replyId,body]);
   const tokens=[...new Set(Array.from(body.matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()))];
@@ -149,9 +148,18 @@ function compose(card) {
 }
 
 /*
-  في الإنجليزي مفيش "حضرتك": لو الاسم مش معروف بنشيل الفراغ بالكامل
+  لو الاسم مش معروف (في أي لغة) بنشيل الفراغ بالكامل
   مع الفاصلة اللي حواليه، عشان الجملة تفضل سليمة.
 */
+/* مفيش اسم: نشيل الفراغ من غير ما نكسر الجملة — «حياك الله عزيزي، شكرًا…» */
+function dropNameToken(text, pattern) {
+  let out = String(text || '');
+  out = out.replace(new RegExp('([^\\s،,])\\s*(?:' + pattern + ')\\s*([،,])', 'g'), function (match, before) { return before + match.slice(-1); });
+  out = out.replace(new RegExp('[ \\t]*[،,][ \\t]*(?:' + pattern + ')', 'g'), '،');
+  out = stripPlaceholder(out, pattern);
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 function stripPlaceholder(text, pattern) {
   let out = String(text || '');
   out = out.replace(new RegExp('[ \t]*[,،][ \t]*(?:' + pattern + ')', 'g'), '');
