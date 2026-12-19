@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 let state = {
   view: 'gate', cards: [], selected: 0, pinned: true, audience: 'customer',
-  name: '', nameChoices: [], gender: '', genderReason: '', method: 'text',
+  name: '', customerFirstName: '', agentName: '', libraryAgentName: '', nameChoices: [], gender: '', genderReason: '', method: 'text',
   manual: false, manualCards: [], manualLang: 'ar', manualNote: '', manualQuery: '', manualBusy: false
 };
 let edited = false;
@@ -35,6 +35,34 @@ const courtesy = [
   [/Thank you for reaching out/i,'Thanks for reaching out'],
   [/We appreciate your patience/i,'Thank you for your patience']
 ];
+/*
+  نفس دوال الأسماء اللي في البرنامج (src/names.js) — نسخة للعرض بس،
+  عشان الاسم يتغيّر في الكارت فورًا من غير ما نستنى قراءة جديدة.
+*/
+const NAME_PARTICLES = ['عبد', 'ابو', 'أبو', 'ام', 'أم', 'بن', 'بنت', 'آل'];
+function firstName(value) {
+  const clean = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const parts = clean.split(' ');
+  if (parts.length > 1 && NAME_PARTICLES.indexOf(parts[0]) >= 0) return parts[0] + ' ' + parts[1];
+  return parts[0];
+}
+function escapeRe(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function fillAgentName(body, libraryName, agentName) {
+  let out = String(body == null ? '' : body);
+  const from = String(libraryName == null ? '' : libraryName).trim();
+  const to = String(agentName == null ? '' : agentName).trim();
+  if (!from || !to || from === to) return out;
+  const f = escapeRe(from);
+  out = out.replace(new RegExp('(معك\\s+)' + f + '(?=[\\s،,.!]|$)', 'g'), function (m, before) { return before + to; });
+  out = out.replace(new RegExp(f + '(\\s+من\\s+فريق)', 'g'), function (m, after) { return to + after; });
+  out = out.replace(new RegExp("(\\b(?:I\\s*am|I['\u2019]m|This is)\\s+)" + f + '(?=[\\s,.]|$|\\s+from)', 'gi'), function (m, before) { return before + to; });
+  out = out.replace(new RegExp(f + '(\\s+from\\b)', 'gi'), function (m, after) { return to + after; });
+  return out;
+}
+
 let rewriteKey = '';
 const fieldValues=new Map();
 function clearDraft() {
@@ -90,7 +118,10 @@ function compose(card) {
   if (gender === 'f' && card.rawF) body = card.rawF;
   else if (gender === 'm' && card.rawM) body = card.rawM;
   else body = card.rawM || card.rawF || '';
-  const name = String(state.name || '').trim();
+  // اسم الموظف: استبدال وقت العرض بس — نص المكتبة ما بيتغيرش
+  body = fillAgentName(body, state.libraryAgentName || state.agentName || '', state.agentName || '');
+  // في الرد بنستخدم الاسم الأول للعميل، مش الاسم بالكامل
+  const name = firstName(String(state.name || state.customerFirstName || '').trim());
   const arabicBody = /[\u0600-\u06FF]/.test(String(body).replace(/\{\{[^}]*\}\}/g, ''));
   const token = '\\{\\{\\s*اسم العميل\\s*\\}\\}|\\{\\{\\s*customer(_?name)?\\s*\\}\\}';
   if (name) {
@@ -305,8 +336,8 @@ function renderUpdate() {
     $('update-text').textContent = 'جارٍ تنزيل التحديث…';
     btn.classList.add('hidden');
   } else if (info.status === 'ready') {
-    // التثبيت مش تلقائي: البرنامج بيقفل ويفتح تاني، فالمستخدم هو اللي يقرر امتى
-    $('update-text').textContent = 'التحديث اتنزّل' + (info.version ? ' (' + info.version + ')' : '') + '. التثبيت بيقفل البرنامج ويفتحه تاني — خلّص الكيس المفتوح الأول، وبعدين دوس «تثبيت الآن».';
+    // التثبيت بيحصل لوحده لما البرنامج يقفل — من غير ما المستخدم ينزّل أو يعمل حاجة
+    $('update-text').textContent = 'التحديث اتنزّل' + (info.version ? ' (' + info.version + ')' : '') + ' وهيتثبّت لوحده أول ما تقفل البرنامج. لو مستعجل: «تثبيت الآن».';
     btn.classList.remove('hidden');
     btn.textContent = 'تثبيت الآن';
     $('update-log').classList.add('hidden');
@@ -321,7 +352,7 @@ function renderUpdate() {
     $('update-log').classList.toggle('hidden', !info.logPath);
     $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
   } else {
-    $('update-text').textContent = 'يتوفر تحديث جديد — ' + (info.version || '');
+    $('update-text').textContent = 'فيه تحديث جديد — ' + (info.version || '') + ' · بينزّل في الخلفية';
     btn.classList.remove('hidden');
     btn.textContent = 'تحديث';
     $('update-log').classList.add('hidden');
@@ -447,6 +478,9 @@ function render(next) {
   const nameField = $('name');
   if (document.activeElement !== nameField) nameField.value = state.name || '';
 
+  const agentField = $('agent-name');
+  if (agentField && document.activeElement !== agentField) agentField.value = state.agentName || '';
+
   const picker=$('window-choice');
   const candidates=state.windowChoices||[];
   const signature=JSON.stringify(candidates);
@@ -561,6 +595,14 @@ $('name').addEventListener('input', (e) => {
 $('name').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('copy').click(); }
 });
+let agentNameTimer = null;
+$('agent-name').addEventListener('input', (e) => {
+  state.agentName = e.target.value;
+  renderCards();
+  if (agentNameTimer) clearTimeout(agentNameTimer);
+  agentNameTimer = setTimeout(() => { window.app.setAgentName(state.agentName); }, 400);
+});
+
 $('name-more').onclick = () => {
   const box = $('name-choices');
   box.dataset.open = box.dataset.open ? '' : '1';
