@@ -336,7 +336,26 @@ if (typeof document !== 'undefined' && document.body) {
   const settings = () => (state.store.settings ||= {});
   const layout = () => (state.store.layout ||= { sections: [], hidden: [], names: {}, moves: {} });
   const agentName = () => (settings().agentName || "أحمد").trim() || "أحمد";
-  const compText = (k) => ((settings().comp || {})[k] || DEFAULT_COMP[k]);
+  // نصوص التعويض القديمة اللي اتلغت (صوت شركة/وعد/مدة مخترعة) لسه متخزنة في
+  // إعدادات المخزن عند بعض المستخدمين. لو النص المخزن هو نفسه القديم بالحرف،
+  // بنستخدم النص الجديد — ولو المستخدم كتب نص بنفسه، بنسيبه زي ما هو.
+  const RETIRED_COMP = {
+    wallet: [
+      "سيتم استرداد المبلغ إلى محفظتك في تطبيق بولت لاستخدامه في رحلاتك القادمة.",
+      "سيتم استرداد المبلغ إلى محفظتك في تطبيق بولت لاستخدامه في رحلاتك القادمة. نحن هنا دائمًا لخدمتك.",
+    ],
+    original: [
+      "سيتم إرجاع المبلغ إلى طريقة الدفع الأصلية.",
+      "سيتم إرجاع المبلغ إلى طريقة الدفع الأصلية. نحن هنا دائمًا لخدمتك.",
+      "تم إرجاع المبلغ المحتسب إلى وسيلة الدفع الأصلية، وقد يصل خلال مدة تصل إلى {{مدة}} {{يوم}} بحسب مدة معالجة البنك. نحن هنا دائمًا لخدمتك.",
+    ],
+    choose: [],
+  };
+  const compText = (k) => {
+    const stored = String(((settings().comp || {})[k]) || "").replace(/\s+/g, " ").trim();
+    const retired = (RETIRED_COMP[k] || []).map((x) => x.replace(/\s+/g, " ").trim());
+    return (stored && !retired.includes(stored)) ? stored : DEFAULT_COMP[k];
+  };
 
   const FONT_DEF = { ar: "IBM Plex Sans Arabic", en: "Inter", size: 17, lh: 1.9 };
   const FONT_AR = ["IBM Plex Sans Arabic", "Noto Naskh Arabic", "Cairo"];
