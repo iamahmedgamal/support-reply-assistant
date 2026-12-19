@@ -18,7 +18,7 @@ const { app, BrowserWindow, ipcMain, clipboard, screen, safeStorage, shell, glob
 
 const settings = require('./settings');
 const { LibraryStore, pickReply, casesForAudience } = require('./library');
-const { createMatcher, complaintQuery, rankEvidence, isSafetyCase, isApologyFirst } = require('./matcher');
+const { createMatcher, complaintQuery, rankEvidence, isSafetyCase, isApologyFirst, normalizeText } = require('./matcher');
 const { detectGender } = require('./gender');
 const { classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
 const {readWindow,closeReader}=require('./screen-ocr');
@@ -111,6 +111,11 @@ function makeStore() {
 
 function rebuildMatcher() {
   const all = store && store.library ? store.library.cases : [];
+  // الفهرس الإنجليزي بيتقارن بالمكتبة اللي اتحمّلت فعلاً، والناقص بيتكتب في اللوج.
+  try {
+    const cov = require('./lexicon').coverage(all, normalizeText);
+    if (cov.missing.length) logLine('lexicon: ' + cov.missing.length + '/' + cov.entries + ' entries not in library: ' + cov.missing.join(' | '));
+  } catch (err) { logLine('lexicon check failed: ' + String((err && err.message) || err)); }
   matchers = { customer: null, driver: null };
   if (!all.length) { matcher = null; return; }
   matchers.customer = createMatcher(casesForAudience(all, 'customer'));

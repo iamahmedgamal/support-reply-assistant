@@ -421,17 +421,18 @@ function isFollowup(text){
 }
 // سطر الوقت/التاريخ («Today, 13:22 · الاسم») مش كلام عميل ولا فريق — بيتشال من الاستعلام.
 const STAMP_LINE=/(?:^|[\s·|,،-])(?:today|yesterday|أمس|اليوم)\s*[,،·]?\s*\d{1,2}[:.]\d{2}|^\d{1,2}[:.]\d{2}(?:\s*[ap]m)?$/i;
+const lexicon=require('./lexicon');
 function complaintQuery(text,lines){
   const current=String(text||'').trim();
   const rows=(lines||[]).filter(l=>l && ['customer','team'].includes(l.role) && !STAMP_LINE.test(String(l.text||'')));
   const lastTeam=rows.findLastIndex(l=>l.role==='team');
   const run=rows.slice(lastTeam+1).filter(l=>l.role==='customer'&&!isFollowup(l.text)).map(l=>String(l.text).trim()).filter(Boolean);
   // Use the active unanswered turn, not unrelated earlier resolved complaints.
-  if(run.length)return run.slice(-8).join(' ');
-  if(!isFollowup(current))return current;
+  if(run.length)return lexicon.queryFor(run.slice(-8).join(' '));
+  if(!isFollowup(current))return lexicon.queryFor(current);
   // A generic follow-up can refer back to the nearest previous substantive customer turn.
   const previous=rows.slice(0,lastTeam<0?rows.length:lastTeam).filter(l=>l.role==='customer'&&!isFollowup(l.text)).at(-1);
-  return String(previous?.text||'').trim();
+  return lexicon.queryFor(String(previous?.text||'').trim());
 }
 function rankEvidence(byChat,byIssue){
   const issueIds=new Set((byIssue||[]).map(c=>c.id));
