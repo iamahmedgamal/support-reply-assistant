@@ -166,12 +166,13 @@ function refineCourtesy(value,kind) {
     "راجع": "راجعي", "اضغط": "اضغطي", "اختر": "اختاري", "أدخل": "أدخلي",
     "ادخل": "أدخلي", "سجل": "سجلي", "جرب": "جربي", "انتظر": "انتظري",
     "اتبع": "اتبعي", "احجز": "احجزي", "قم": "قومي", "أعد": "أعيدي",
+    "وأكد": "وأكدي", "فأكد": "فأكدي", "زودنا": "زودينا", "أفدنا": "أفدينا",
   };
-  const FEM_RE = new RegExp("(^|[\\s،.,!؟:؛()\"'])(" + Object.keys(FEM).sort((a, b) => b.length - a.length).join("|") + ")(?=$|[\\s،,.!؟:؛()\"'])", "g");
+  const FEM_RE = new RegExp("(^|[\\s،.,!؟:؛()\"'])[وف]?(" + Object.keys(FEM).sort((a, b) => b.length - a.length).join("|") + ")(?=$|[\\s،,.!؟:؛()\"'])", "g");
   const MASC = {"تفضلين":"تفضل","ترغبين":"ترغب","تريدين":"تريد","تختارين":"تختار","تستطيعين":"تستطيع","تحتاجين":"تحتاج"};
   const MASC_QUESTION = /((?:هل|إذا كنتِ|إن كنتِ)\s+)(تفضلين|ترغبين|تريدين|تختارين|تستطيعين|تحتاجين)(?=$|[\s،,.!؟:؛])/g;
   const applyGender = (text, g) => String(text||"").split(/(\{\{[^}]+\}\}|https?:\/\/\S+)/g)
-    .map((part,i)=>i%2?part:g==="f"?part.replace(FEM_RE,(m,pre,w)=>pre+(FEM[w]||w)):part.replace(MASC_QUESTION,(m,pre,w)=>pre.replace("كنتِ","كنت")+MASC[w])).join("");
+    .map((part,i)=>i%2?part:g==="f"?part.replace(FEM_RE,(m,pre,w)=>m.slice(0,m.length-w.length)+(FEM[w]||w)):part.replace(MASC_QUESTION,(m,pre,w)=>pre.replace("كنتِ","كنت")+MASC[w])).join("");
 
   const state = {
     lang: localStorage.getItem("bt-language")==="en"?"en":"ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
@@ -1426,7 +1427,7 @@ if (typeof document !== 'undefined' && document.body) {
     if(!english)return t;
     const n=t.match(/^المبلغ\s+(\d+)$/);
     if(n)return "Amount "+n[1];
-    const labels={"التاريخ":"Date","الوقت":"Time","تاريخ الرحلة":"Trip date","وقت الرحلة":"Trip time","تاريخ التحويل":"Transfer date","رقم الشكوى":"Complaint number","سبب الحظر":"Block reason","سبب المشكلة":"Issue reason","سبب زيادة السعر":"Fare increase reason","اسم المستند":"Document name","الغرض المفقود":"Lost item","عدد الرحلات":"Number of trips","عدد الرحلات المطلوبة":"Required trips","عدد الرحلات المكتملة":"Completed trips","عدد الساعات المطلوبة":"Required hours","عدد الساعات المكتملة":"Completed hours","معدل القبول المطلوب":"Required acceptance rate","معدل القبول الفعلي":"Actual acceptance rate","مدينة العرض":"Offer city","مدينة العمل":"Trip city","آخر أرقام الجوال":"Last digits of mobile number","من تاريخ":"From date","إلى تاريخ":"To date","تاريخ الطلب":"Request date","تاريخ انتهاء الفحص":"Inspection expiry date","تاريخ دورة التحويل":"Payout cycle date"};
+    const labels={"التاريخ":"Date","الوقت":"Time","تاريخ الرحلة":"Trip date","وقت الرحلة":"Trip time","تاريخ التحويل":"Transfer date","رقم الشكوى":"Complaint number","سبب الحظر":"Block reason","سبب المشكلة":"Issue reason","سبب زيادة السعر":"Fare increase reason","اسم المستند":"Document name","الغرض المفقود":"Lost item","عدد الرحلات":"Number of trips","عدد الرحلات المطلوبة":"Required trips","عدد الرحلات المكتملة":"Completed trips","عدد الساعات المطلوبة":"Required hours","عدد الساعات المكتملة":"Completed hours","معدل القبول المطلوب":"Required acceptance rate","معدل القبول الفعلي":"Actual acceptance rate","مدينة العرض":"Offer city","مدينة العمل":"Trip city","آخر أرقام الجوال":"Last digits of mobile number","من تاريخ":"From date","إلى تاريخ":"To date","تاريخ الطلب":"Request date","تاريخ انتهاء الفحص":"Inspection expiry date","تاريخ دورة التحويل":"Payout cycle date","المبلغ":"Amount","مبلغ":"Amount"};
     return labels[t]||t;
   }
   function fillOptionalFields(text,english=false){
