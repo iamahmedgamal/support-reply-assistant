@@ -344,7 +344,7 @@ async function readOnce() {
       method = cards.length && cards[0].method === 'ai' ? 'ai' : 'text';aiNote=lastMatchNote;
     }
     pushState({
-      message: cards.length ? '' : (noticeOverride || 'لا يوجد رد جاهز قريب من هذه الرسالة في المكتبة.'),
+      message: cards.length ? '' : (noticeOverride || 'مفيش فئة مناسبة في المكتبة لهذه الشكوى.'),
       customerText: lastCustomerText,
       cards,
       selected,
@@ -678,6 +678,12 @@ async function buildCards(text) {
     turns: ctx.transcript.turns, truncated: ctx.transcript.truncated
   };
   if (!candidates.length) {
+    // مفيش مرشح خالص: نقول «مفيش فئة مناسبة» ونوري أقرب الحالات بالاسم والنسبة
+    const nearest = query ? currentMatcher() && currentMatcher().match(query, 3, { relaxed: true }) : [];
+    if (nearest && nearest.length) {
+      empty.nearMisses = nearest.map((c) => ({ title: c.title, percent: c.percent, section: c.sectionName || '' }));
+      empty.note = 'مفيش فئة مناسبة في المكتبة لهذه الشكوى. أقرب الحالات اللي موجودة تحت — راجعها أو ابحث يدويًا.';
+    }
     if(!query)empty.note='الرسالة الظاهرة متابعة فقط. أظهر الشكوى الأصلية أو استخدم البحث اليدوي.';
     else if(issue?.query)empty.note='التصنيف الظاهر وحده غير كافٍ لتحديد الرد. ابحث يدويًا عن الحالة.';
     if (language === 'en' && built.englishMissing > 0) {

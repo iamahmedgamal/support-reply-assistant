@@ -10,6 +10,12 @@
 */
 const ENTRIES = [
   { en: ['harassment', 'harassed', 'harass', 'sexual harassment'], ar: ['تحرش'] },
+  // الحساب المقفول بسبب عدم دفع: لازم الكلمتين مع بعض، وإلا «حظر» لوحدها بتجيب «تم رفع الحظر».
+  { en: ['blocked', 'suspended', 'suspension', 'deactivated'], also: ['pay', 'cash', 'debt', 'owe', 'non-payment', 'unpaid', 'evidence'], ar: ['حظر', 'لم يدفع', 'كاش'] },
+  { en: ['account is blocked', 'account has been blocked', 'account blocked', 'blocked', 'suspended', 'suspension', 'deactivated'], ar: ['حظر'] },
+  { en: ['did not pay', 'not paid', 'non-payment', 'unpaid', 'debt', 'owe', 'owes'], ar: ['لم يدفع'] },
+  { en: ['cash', 'by cash', 'cash payment'], ar: ['كاش'] },
+  { en: ['negative balance', 'balance'], ar: ['رصيد'] },
   { en: ['inappropriate behaviour', 'inappropriate behavior', 'behaved inappropriately', 'impolite', 'rude', 'disrespectful', 'bad behaviour', 'bad behavior'], ar: ['سلوك', 'غير مؤدب', 'سوء'] },
   { en: ['uncomfortable', 'felt uncomfortable', 'not comfortable'], ar: ['غير مرتاح', 'مضايق'] },
   { en: ['personal safety', 'felt unsafe', 'unsafe', 'afraid', 'scared'], ar: ['سلامة', 'أمان'] },
@@ -18,7 +24,7 @@ const ENTRIES = [
   { en: ['did not feel confident', 'not confident'], ar: ['غير مرتاح'] },
   { en: ['on the phone', 'using phone', 'talking on phone'], ar: ['الهاتف', 'الجوال', 'الموبايل'] },
   { en: ['different route', 'longer route', 'took a different way'], ar: ['مسار'] },
-  { en: ['did not pay', 'refused to pay', 'not paid'], ar: ['لم يدفع'] },
+  { en: ['refused to pay'], ar: ['لم يدفع'] },
   { en: ['late', 'delayed', 'delay', 'took too long', 'waiting'], ar: ['تأخير', 'متأخر'] },
   { en: ['lost item', 'left my phone', 'forgot my bag'], ar: ['مفقود', 'غرض'] }
 ];
@@ -47,7 +53,9 @@ function arabicTerms(text) {
   let used = 0;
   for (const entry of ENTRIES) {
     if (used >= MAX_ENTRIES) break;
-    if (entry.en.some((phrase) => new RegExp('(?:^|[^A-Za-z])' + escapeRe(phrase) + '(?:[^A-Za-z]|$)', 'i').test(t))) {
+    const hasEn = entry.en.some((phrase) => new RegExp('(?:^|[^A-Za-z])' + escapeRe(phrase) + '(?:[^A-Za-z]|$)', 'i').test(t));
+    const hasAlso = !entry.also || entry.also.some((phrase) => new RegExp('(?:^|[^A-Za-z])' + escapeRe(phrase) + '(?:[^A-Za-z]|$)', 'i').test(t));
+    if (hasEn && hasAlso) {
       out.push.apply(out, entry.ar);
       used += 1;
     }

@@ -359,13 +359,13 @@ function createMatcher(cases, options) {
   const boost = (options && options.boost) || null;
   return {
     cases: list,
-    match(text, limit = 3) {
-      return runMatch(text, list, index, limit, boost);
+    match(text, limit = 3, options) {
+      return runMatch(text, list, index, limit, boost, options);
     }
   };
 }
 
-function runMatch(text, list, index, limit = 3, boost = null) {
+function runMatch(text, list, index, limit = 3, boost = null, options = null) {
   if (!list.length || !index) return [];
   const queryTokens = Array.from(new Set(tokenize(text)));
   if (!queryTokens.length) return [];
@@ -383,7 +383,9 @@ function runMatch(text, list, index, limit = 3, boost = null) {
     const usageBoost = boost && typeof boost === 'function' ? Number(boost(caseItem.id)) || 0 : 0;
     if (usageBoost > 0) score = Math.min(1, score + 0.06 * usageBoost);
     // كلمة واحدة في العنوان مش دليل: لازم تطابق فعلي في الرسالة نفسها
-    const accepted = score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch && result.weightedCoverage >= TUNING.minQueryCoverage;
+    // relaxed: لعرض أقرب الحالات لما مفيش اقتراح — مش للاقتراح نفسه
+    const relaxed = Boolean(options && options.relaxed);
+    const accepted = relaxed || (score >= TUNING.minScore && result.maxBest >= TUNING.minBestMatch && result.weightedCoverage >= TUNING.minQueryCoverage);
     if (accepted) scored.push({ caseItem, score, maxBest: result.maxBest });
   }
   scored.sort((a, b) => b.score - a.score || b.maxBest - a.maxBest || String(a.caseItem.title).localeCompare(String(b.caseItem.title), 'ar'));
