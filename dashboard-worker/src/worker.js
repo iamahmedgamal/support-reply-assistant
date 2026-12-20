@@ -156,6 +156,8 @@ async function readStore(env) {
       discounts: Array.isArray(s.discounts) ? s.discounts : [],
       discs: s.discs && typeof s.discs === "object" ? s.discs : {},
       layout: s.layout || { sections: [], hidden: [], names: {}, moves: {} },
+      // السجل محفوظ في المخزن: من غير السطر ده GET بيرجّعه مطفي، والحفظ اللي بعده بيمسحه
+      audit: Array.isArray(s.audit) ? s.audit : [],
       updated: s.updated || null
     };
   } catch {
