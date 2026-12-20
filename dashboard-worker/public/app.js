@@ -2616,7 +2616,8 @@ if (typeof document !== 'undefined' && document.body) {
       custom: (s && s.custom) || [],
       discounts: (s && Array.isArray(s.discounts)) ? s.discounts : [],
       discs: (s && s.discs && typeof s.discs === "object") ? s.discs : {},
-      layout: (s && s.layout) || { sections: [], hidden: [], names: {}, moves: {} }, updated: s && s.updated };
+      layout: (s && s.layout) || { sections: [], hidden: [], names: {}, moves: {} },
+      audit: (s && Array.isArray(s.audit)) ? s.audit : [], updated: s && s.updated };
     buildIndex(); renderCards();
     buildFontPanel();
     /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
