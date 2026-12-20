@@ -2218,7 +2218,10 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       await persist();
       buildIndex(); renderCards(); renderArchived();
-      toast("اتحذف نهائي — واتسجل في سجل الحذف");
+      // السجل لازم يتحفظ فعلًا: لو السيرفر رجّع المخزن من غير السطر، نقولها بصراحة
+      const logged = (state.store.audit || []).some((a) => a && a.action === "purge-archived" && a.id === entry.id);
+      toast(logged ? "اتحذف نهائي — واتسجل في سجل الحذف"
+        : "اتحذف نهائي — لكن سجل الحذف مش اتحفظ على السيرفر (الـWorker محتاج ينشر)");
     } catch (e) {
       state.store.custom = [...(state.store.custom || []), entry];
       toast(saveErrorText(e));
