@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>مكتبة الردود · بولت</title>
-<meta name="application-version" content="3.0.51">
+<meta name="application-version" content="3.0.58">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,6 +17,10 @@
 <style>
 #translation-desk{margin-block:12px}.translations{padding-block:12px}.translate-row{padding-block:16px;border-block-start:1px solid #8885}.translate-row .reply-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-block:12px}.translate-row textarea.reply{font:inherit;line-height:1.6;width:100%;min-width:0;resize:vertical;color:inherit;background:transparent;border:1px solid #8887}.translate-row input{margin-inline-end:8px}.translate-row label{cursor:pointer}.translations .block-actions{flex-wrap:wrap}@media(max-width:760px){.translate-row .reply-pair{grid-template-columns:1fr}}
 #case-route{border-block:1px solid #8884;padding:12px 0;margin:10px 0 15px}#case-route>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px}#case-route strong{min-width:155px;font-size:14px}#case-route button{white-space:normal;text-align:start;line-height:1.5;height:auto;padding:7px 12px}#case-route h3{font-size:15px;margin:0 0 12px}#case-route .route-empty{font-size:13px;color:var(--muted);border:1px dashed #8886;padding:5px 9px;border-radius:5px}#case-route small{font-size:13px;opacity:.8}.chosen-reply{outline:2px solid #24ad77;outline-offset:3px}
+.arch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #8884;border-radius:6px;padding:10px 12px;margin-block-end:8px}
+.arch-row .arch-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.arch-row .arch-main small{font-size:13px;opacity:.75}
+.arch-row .arch-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 </style></head>
 <body>
 
@@ -84,6 +88,8 @@
       <div class="home-foot">
         <button class="link-btn" id="sync-library">مزامنة مكتبة ويندوز</button><span role="status" id="sync-status"></span>
         <span class="dot">·</span>
+        <button class="link-btn" id="archived-btn">المؤرشف <span class="pill" id="archived-count" hidden>0</span></button>
+        <span class="dot">·</span>
         <button class="link-btn" id="import-btn">استيراد</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <span class="dot">·</span>
@@ -103,6 +109,19 @@
         </div>
       </div>
       <div class="list" id="search-list"></div>
+    </section>
+
+    <section class="view" id="view-archived" hidden>
+      <button class="back" id="back-archived-home"><span class="arw">→</span> الرئيسية</button>
+      <div class="home-head">
+        <h1>المؤرشف</h1>
+        <p>كيسات اتأرشفت: مش في المكتبة المنشورة، ومحفوظة في المخزن بتاريخ الأرشفة. ترجّعها للمكتبة أو تحذفها نهائي.</p>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="archived-search" type="search" placeholder="ابحث في المؤرشف…" autocomplete="off">
+      </div>
+      <div class="list" id="archived-list"></div>
     </section>
 
     <section class="view" id="view-hub" hidden>
@@ -359,7 +378,7 @@
 <script src="data/procedures.js"></script>
 <script src="data/cases.js"></script>
 <script src="data/templates.js"></script>
-<script src="app.js?v=3.0.57"></script>
+<script src="app.js?v=3.0.58"></script>
 </body>
 </html>
 

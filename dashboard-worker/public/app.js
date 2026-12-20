@@ -185,7 +185,7 @@ function refineCourtesy(value,kind) {
     .map((part,i)=>i%2?part:g==="f"?part.replace(FEM_RE,(m,pre,w)=>m.slice(0,m.length-w.length)+(FEM[w]||w)):part.replace(MASC_QUESTION,(m,pre,w)=>pre.replace("كنتِ","كنت")+MASC[w])).join("");
 
   const state = {
-    lang: localStorage.getItem("bt-language")==="en"?"en":"ar", cases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
+    lang: localStorage.getItem("bt-language")==="en"?"en":"ar", cases: [], archivedCases: [], sections: [], hubs: [], hub: null, section: null, kase: null, reply: null,
     kind: null, stage: null, q: "", hq: "", returnTo: "section", view: "home",
     gender: "m", team: "bolt", mode: "ready", editing: false, newMode: false,
     fieldVals: {}, comp: null, disc: null, role: "owner",
@@ -484,10 +484,12 @@ if (typeof document !== 'undefined' && document.body) {
     // كيس في المخزن بنفس id كيس موجود في المكتبة = نفس الكيس، مش كارت تاني.
     // من غير الفلتر ده بيتعمل كارت مكرر، ودمج العيلة بيشيل الاتنين (بالـid) فالكيس يختفي.
     const libIds = new Set(cases.map((c) => c.id));
+    state.archivedCases = [];
     for (const c of (state.store.custom || [])) {
       if(c.parentId)continue;
+      // مؤرشف = مش في المكتبة، لكن محفوظ في المخزن وبيبان في قايمة «المؤرشف» بس
+      if(c.archived){ state.archivedCases.push({ ...c, custom: true }); continue; }
       if(libIds.has(c.id))continue;
-      if(c.archived)continue;   // مؤرشف = مش في المكتبة، لكن محفوظ في المخزن
       if(c.id.startsWith("draftcase-"))c.replies=c.replies.map(r=>({...r,prov:"draft",draft:true,orig:"",review:!state.store.overrides[c.id+"|"+r.id]?.draftApproved}));
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
@@ -779,7 +781,7 @@ if (typeof document !== 'undefined' && document.body) {
   /* ---------- views ---------- */
   function showView(name) {
     state.view = name;
-    for (const id of ["home", "hub", "section", "tpl", "search"]) {
+    for (const id of ["home", "hub", "section", "tpl", "search", "archived"]) {
       const el = $("#view-" + id);
       if (el) el.hidden = id !== name;
     }
@@ -1039,7 +1041,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function renderCards() {
-    reviewDesk();renderWorkspaceNav();
+    reviewDesk();renderWorkspaceNav();updateArchivedBadge();
     const wrap = $("#cards");
     wrap.innerHTML = "";
     for (const h of state.hubs) {
@@ -2161,6 +2163,101 @@ if (typeof document !== 'undefined' && document.body) {
     }
   }
 
+  /* ---------- المؤرشف: الكيس المؤرشف بيتشاف ويرجع/يتشال من هنا ---------- */
+  // سجل الحذف: مين حذف إيه وامتى. بيفضل آخر ٢٠٠ حركة، وبيتحفظ مع المخزن.
+  function auditEntry(log, entry) {
+    const list = Array.isArray(log) ? log.slice() : [];
+    list.unshift(entry);
+    return list.slice(0, 200);
+  }
+
+  function archivedWhen(iso) {
+    const d = new Date(String(iso || ""));
+    if (isNaN(d.getTime())) return "—";
+    try { return d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }); }
+    catch (e) { return d.toISOString().slice(0, 16).replace("T", " "); }
+  }
+
+  function updateArchivedBadge() {
+    const badge = $("#archived-count");
+    if (!badge) return;
+    const n = (state.archivedCases || []).length;
+    badge.textContent = fmtNum(n);
+    badge.hidden = !n;
+  }
+
+  // رجّع الكيس للمكتبة: نشيل علامة الأرشفة، والمزامنة بتنشره تاني
+  async function restoreCase(id) {
+    const entry = (state.store.custom || []).find((x) => x.id === id);
+    if (!entry || !entry.archived) return;
+    const before = { archived: entry.archived, archivedAt: entry.archivedAt };
+    delete entry.archived;
+    delete entry.archivedAt;
+    try {
+      await persist();
+      buildIndex(); renderCards(); renderArchived();
+      toast("رجعت الكيس للمكتبة — هيتنشر مع المزامنة الجاية");
+    } catch (e) {
+      Object.assign(entry, before);
+      toast(saveErrorText(e));
+    }
+  }
+
+  // حذف نهائي لكيس مؤرشف: بيتأكد الأول، وبيتسجل في سجل الحذف
+  async function purgeArchivedCase(id) {
+    const entry = (state.store.custom || []).find((x) => x.id === id);
+    if (!entry) return;
+    if (!window.confirm("حذف نهائي للكيس «" + (entry.title || "") + "»؟ مش هينفع ترجعه، وهيتشال من المخزن خالص.")) return;
+    state.store.custom = (state.store.custom || []).filter((x) => x.id !== id);
+    state.store.audit = auditEntry(state.store.audit, {
+      at: new Date().toISOString(),
+      by: state.role === "editor" ? "editor" : "owner",
+      action: "purge-archived",
+      id: entry.id, title: entry.title || "", section: entry.section || "",
+    });
+    try {
+      await persist();
+      buildIndex(); renderCards(); renderArchived();
+      toast("اتحذف نهائي — واتسجل في سجل الحذف");
+    } catch (e) {
+      state.store.custom = [...(state.store.custom || []), entry];
+      toast(saveErrorText(e));
+    }
+  }
+
+  function renderArchived() {
+    const list = $("#archived-list");
+    if (!list) return;
+    updateArchivedBadge();
+    const box = $("#archived-search");
+    const q = arNorm(box ? box.value : "");
+    const all = (state.archivedCases || []).slice().sort((a, b) => String(b.archivedAt || "").localeCompare(String(a.archivedAt || "")));
+    const items = q ? all.filter((c) => arNorm([c.title, c.sectionName || "", c.section || ""].join(" ")).includes(q)) : all;
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = `<div class="list-empty">${all.length ? "مفيش نتائج في المؤرشف." : "مفيش كيسات مؤرشفة. اللي بتحذفه من الداشبورد بييجي هنا."}</div>`;
+      return;
+    }
+    for (const c of items) {
+      const row = document.createElement("div");
+      row.className = "arch-row";
+      const main = document.createElement("span");
+      main.className = "arch-main";
+      main.innerHTML = `<strong>${esc(c.title || "كيس")}</strong><small>${esc(c.sectionName || sectionNameOf(c) || c.section || "")} · اترشف ${esc(archivedWhen(c.archivedAt))}</small>`;
+      const actions = document.createElement("span");
+      actions.className = "arch-actions";
+      const back = document.createElement("button");
+      back.type = "button"; back.className = "mini-btn"; back.textContent = "رجّع للمكتبة";
+      back.onclick = () => restoreCase(c.id);
+      const kill = document.createElement("button");
+      kill.type = "button"; kill.className = "link-btn danger"; kill.textContent = "احذف نهائي";
+      kill.onclick = () => purgeArchivedCase(c.id);
+      actions.append(back, kill);
+      row.append(main, actions);
+      list.append(row);
+    }
+  }
+
   // الردود اللي في النسخة المنشورة، عشان نعرف الكيس ده اتنشر ولا لأ
   let publishedIdsCache = null;
   async function publishedReplyIds() {
@@ -2206,7 +2303,8 @@ if (typeof document !== 'undefined' && document.body) {
   async function persist() {
     const payload = { v: 1, baseUpdated: state.store.updated || null, overrides: state.store.overrides, settings: state.store.settings || {},
       custom: state.store.custom || [], layout: state.store.layout || {},
-      discounts: state.store.discounts || [], discs: state.store.discs || {} };
+      discounts: state.store.discounts || [], discs: state.store.discs || {},
+      audit: state.store.audit || [] };
     const body = JSON.stringify(payload);
     // الخطأ بيمر زي ما هو: api() بيرفع status + payload، و saveErrorText بتحوّلهم لرسالة واضحة
     const out = await api("/api/store", { method: "PUT", body });
@@ -2832,6 +2930,9 @@ if (typeof document !== 'undefined' && document.body) {
     $("#ed-cancel").onclick = ()=>{closeEditor();renderReply()};
     $("#ed-reset").onclick = resetEdit;
     $("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    $("#archived-btn").onclick = () => { renderArchived(); showView("archived"); };
+    $("#back-archived-home").onclick = () => showView("home");
+    $("#archived-search").addEventListener("input", renderArchived);
     $("#sync-library").onclick=async()=>{
       const btn=$("#sync-library"),msg=$("#sync-status");
       btn.disabled=true;msg.textContent="جاري التحقق من النسخة المنشورة…";
