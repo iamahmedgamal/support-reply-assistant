@@ -57,3 +57,10 @@ test('a fixed note keeps working without a stamp, a newer note wins',()=>{
   assert.equal(ctx.review({},reply(body,old)),false);
   assert.equal(ctx.review({},reply('نص متغيّر.',old)),true);
 });
+
+test('a fresh approval also clears an edited reply, a stale one does not',()=>{
+  const body='نص معدّل.';
+  const fresh=ctx.stamp('QA_APPROVED',body,'راجعه المالك');
+  assert.equal(ctx.review({},reply(body,fresh,{prov:'edit'})),false);
+  assert.equal(ctx.review({},reply(body,'QA_APPROVED: راجعه المالك',{prov:'edit'})),true);
+});

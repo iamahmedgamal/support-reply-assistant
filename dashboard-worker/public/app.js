@@ -737,7 +737,8 @@ if (typeof document !== 'undefined' && document.body) {
     const ov = overrideFor(c, r);
     const q = qaNote(ov?.note || "", (ov?.body ?? r.body) || "");
     const approved = q.fresh && /^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_OWNER_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT)$/.test(q.kind);
-    return !!(r.review || r.enNew || r.prov === "edit" || (ov?.body && !approved && !ov.draftApproved));
+    /* «معدّل» يعني محتاج مراجعة — إلا لو أحدث نوت موافقة على النص الحالي بالظبط. */
+    return !!(r.review || r.enNew || (r.prov === "edit" && !approved) || (ov?.body && !approved && !ov.draftApproved));
   }
   function libraryReplyTotal() {
     return Number(state.libCounts?.replies) || (state.cases || []).filter((c) => !c.custom).reduce((n, c) => n + (c.replies || []).length, 0);
