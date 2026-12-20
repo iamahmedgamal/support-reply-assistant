@@ -249,6 +249,9 @@ function cleanStore(input) {
       section: String(c.section || "general").slice(0, 40),
       sectionName: String(c.sectionName || "").slice(0, 60),
       order: Number(c.order) || 40,
+      // مؤرشف = خارج المكتبة المنشورة، لكن محفوظ في المخزن بتاريخ الأرشفة
+      archived: c.archived === true,
+      archivedAt: c.archived === true ? String(c.archivedAt || "").slice(0, 40) : "",
       replies: c.replies.slice(0, 6).map((r) => ({
         id: String(r.id || "").slice(0, 60),
         kind: ["rider", "captain", "notice", "staff"].includes(r.kind) ? r.kind : "rider",
