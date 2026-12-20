@@ -67,12 +67,13 @@ test('a fresh approval also clears an edited reply, a stale one does not',()=>{
 });
 
 test('a save never publishes a library that drops a published reply',()=>{
-  const published={cases:[{replies:[{id:'a'},{id:'b'}]}]};
-  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'},{id:'b'}]}]}).dropped),[]);
-  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'}]}]}).dropped),['b']);
+  // الردود المنشورة دايمًا ليها نص؛ الرد الفاضي بيتستثنى بالتصميم فمش اختبار صالح
+  const published={cases:[{replies:[{id:'a',ready:{m:'نص أ'}},{id:'b',ready:{m:'نص ب'}}]}]};
+  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a',ready:{m:'نص أ'}},{id:'b',ready:{m:'نص ب'}}]}]}).dropped),[]);
+  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a',ready:{m:'نص أ'}}]}]}).dropped),['b']);
   assert.deepEqual(Array.from(ctx.drops(null,{cases:[]}).dropped),[]);
   // staff notes, archived fragments and empty replies are never exported by design
-  const withInternal={cases:[{replies:[{id:'a'},{id:'st',kind:'staff'},{id:'fr',fragment:true},{id:'em',ready:{m:''}}]}]};
+  const withInternal={cases:[{replies:[{id:'a',ready:{m:'نص أ'}},{id:'st',kind:'staff'},{id:'fr',fragment:true},{id:'em',ready:{m:''}}]}]};
   assert.deepEqual(Array.from(ctx.drops(withInternal,{cases:[{replies:[{id:'a'}]}]}).dropped),[]);
   assert.deepEqual(Array.from(ctx.drops(withInternal,{cases:[{replies:[]}]}).dropped),['a']);
 });
