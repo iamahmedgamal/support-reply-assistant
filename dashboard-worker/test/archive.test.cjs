@@ -92,3 +92,8 @@ test('a purge that the server did not log says so instead of claiming it was log
   assert.match(app, /const logged = \(state\.store\.audit \|\| \[\]\)\.some/);
   assert.match(app, /لكن سجل الحذف مش اتحفظ على السيرفر/);
 });
+
+test('the store read returns the audit log it saved', () => {
+  assert.match(worker, /audit: Array\.isArray\(s\.audit\) \? s\.audit : \[\]/);
+  assert.match(app, /audit: \(s && Array\.isArray\(s\.audit\)\) \? s\.audit : \[\]/);
+});
