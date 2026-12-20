@@ -2616,8 +2616,13 @@ if (typeof document !== 'undefined' && document.body) {
      كان بيتشال من النسخة المنشورة من غير ما حد ياخد باله. */
   function libraryDropsReplies(prevLib, nextLib) {
     const ids = (lib) => new Set(((lib && lib.cases) || []).flatMap((c) => ((c && c.replies) || []).map((r) => r.id)));
+    /* الردود اللي التصدير بيستثنيها بالتصميم: ملاحظات داخلية (staff)، وأجزاء مؤرشفة، ورد فاضي.
+       مش خسارة — دي مش بتتنشر أصلًا. */
+    const byDesign = new Set(((prevLib && prevLib.cases) || []).flatMap((c) => ((c && c.replies) || [])
+      .filter((r) => r.kind === "staff" || r.fragment || !String(((r.ready || {}).m) || "").trim())
+      .map((r) => r.id)));
     const prev = ids(prevLib), next = ids(nextLib);
-    return { dropped: [...prev].filter((id) => !next.has(id)), total: prev.size };
+    return { dropped: [...prev].filter((id) => !next.has(id) && !byDesign.has(id)), total: prev.size };
   }
 
   let libSent = "";
@@ -2769,11 +2774,10 @@ if (typeof document !== 'undefined' && document.body) {
         if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale");
         const data=buildLibraryExport();
         const old=await api("/api/library.json");
-        const ids=lib=>new Set(lib.cases.flatMap(c=>c.replies.map(r=>r.id)));
-        const previous=ids(old),next=ids(data);
+        const drop=libraryDropsReplies(old,data);
         // A deliberately archived, source-equivalent duplicate is the only allowed disappearance.
         const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>["p164-captain","p301-rider","lost-found-captain","lost-general-captain","lost-notfound-captain"].includes(r.id)&&r.fragment).map(r=>r.id));
-        if(!next.size || [...previous].some(id=>!next.has(id)&&!allowedArchive.has(id))){
+        if(!drop.total || drop.dropped.some(id=>!allowedArchive.has(id))){
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
         const payload=JSON.stringify(data);

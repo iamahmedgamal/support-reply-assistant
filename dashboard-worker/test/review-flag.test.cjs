@@ -71,4 +71,8 @@ test('a save never publishes a library that drops a published reply',()=>{
   assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'},{id:'b'}]}]}).dropped),[]);
   assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'}]}]}).dropped),['b']);
   assert.deepEqual(Array.from(ctx.drops(null,{cases:[]}).dropped),[]);
+  // staff notes, archived fragments and empty replies are never exported by design
+  const withInternal={cases:[{replies:[{id:'a'},{id:'st',kind:'staff'},{id:'fr',fragment:true},{id:'em',ready:{m:''}}]}]};
+  assert.deepEqual(Array.from(ctx.drops(withInternal,{cases:[{replies:[{id:'a'}]}]}).dropped),[]);
+  assert.deepEqual(Array.from(ctx.drops(withInternal,{cases:[{replies:[]}]}).dropped),['a']);
 });
