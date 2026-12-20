@@ -18,7 +18,8 @@ const code=[
   slice('qaNote','qaNoteStamp'),
   slice('qaNoteStamp','buildIndex'),
   slice('reviewReply','libraryReplyTotal'),
-  'this.hash=qaBodyHash;this.note=qaNote;this.stamp=qaNoteStamp;this.review=reviewReply;'
+  slice('libraryDropsReplies',''),
+  'this.hash=qaBodyHash;this.note=qaNote;this.stamp=qaNoteStamp;this.review=reviewReply;this.drops=libraryDropsReplies;'
 ].join('\n');
 const ctx={overrideFor:(_c,r)=>r.override||null};
 vm.createContext(ctx);
@@ -63,4 +64,11 @@ test('a fresh approval also clears an edited reply, a stale one does not',()=>{
   const fresh=ctx.stamp('QA_APPROVED',body,'راجعه المالك');
   assert.equal(ctx.review({},reply(body,fresh,{prov:'edit'})),false);
   assert.equal(ctx.review({},reply(body,'QA_APPROVED: راجعه المالك',{prov:'edit'})),true);
+});
+
+test('a save never publishes a library that drops a published reply',()=>{
+  const published={cases:[{replies:[{id:'a'},{id:'b'}]}]};
+  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'},{id:'b'}]}]}).dropped),[]);
+  assert.deepEqual(Array.from(ctx.drops(published,{cases:[{replies:[{id:'a'}]}]}).dropped),['b']);
+  assert.deepEqual(Array.from(ctx.drops(null,{cases:[]}).dropped),[]);
 });

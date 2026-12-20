@@ -2606,15 +2606,31 @@ if (typeof document !== 'undefined' && document.body) {
     };
   }
 
+  /* مفيش نشر لمكتبة ويندوز لو الردود اللي في النسخة المنشورة مش موجودة هنا:
+     الحفظ في الداشبورد كان بيبني المكتبة من الكروت اللي شايفها، فأي رد مش ظاهر
+     كان بيتشال من النسخة المنشورة من غير ما حد ياخد باله. */
+  function libraryDropsReplies(prevLib, nextLib) {
+    const ids = (lib) => new Set(((lib && lib.cases) || []).flatMap((c) => ((c && c.replies) || []).map((r) => r.id)));
+    const prev = ids(prevLib), next = ids(nextLib);
+    return { dropped: [...prev].filter((id) => !next.has(id)), total: prev.size };
+  }
+
   let libSent = "";
   async function pushLibrary() {
     try {
       const stamp = (state.store && state.store.updated) || "none";
       if (stamp === libSent) return true;
       const status = $("#sync-status");
-      const text = JSON.stringify(buildLibraryExport(), null, 2);
+      const data = buildLibraryExport();
+      const text = JSON.stringify(data, null, 2);
       if (text.length > 12 * 1024 * 1024) {
         if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: الملف أكبر من ١٢ ميجا";
+        return false;
+      }
+      const published = await api("/api/library.json").catch(() => null);
+      const drop = libraryDropsReplies(published, data);
+      if (drop.dropped.length) {
+        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: " + fmtNum(drop.dropped.length) + " رد في النسخة المنشورة مش ظاهر هنا (" + drop.dropped.slice(0, 3).join(" · ") + ")";
         return false;
       }
       const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
