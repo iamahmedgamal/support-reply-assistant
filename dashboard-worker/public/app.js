@@ -2700,8 +2700,12 @@ if (typeof document !== 'undefined' && document.body) {
       }
       const published = await api("/api/library.json").catch(() => null);
       const drop = libraryDropsReplies(published, data);
-      if (drop.dropped.length) {
-        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: " + fmtNum(drop.dropped.length) + " رد في النسخة المنشورة مش ظاهر هنا (" + drop.dropped.slice(0, 3).join(" · ") + ")";
+      /* الأرشفة حذف مقصود: ردود الكيس المؤرشف مسموح تختفي من النسخة المنشورة،
+         أي اختفاء تاني لسه بيوقف النشر. نفس قاعدة زرار «مزامنة مكتبة ويندوز». */
+      const archived = archivedReplyIds(state.store);
+      const blocked = drop.dropped.filter((id) => !archived.has(id));
+      if (blocked.length) {
+        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: " + fmtNum(blocked.length) + " رد في النسخة المنشورة مش ظاهر هنا (" + blocked.slice(0, 3).join(" · ") + ")";
         return false;
       }
       const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
