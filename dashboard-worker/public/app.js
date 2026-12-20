@@ -459,8 +459,12 @@ if (typeof document !== 'undefined' && document.body) {
         _tt: tok([t.title, t.case, t.section].join(" ")),
         _bt: tok(replies.map((r) => r.body).join(" ")) });
     }
+    // كيس في المخزن بنفس id كيس موجود في المكتبة = نفس الكيس، مش كارت تاني.
+    // من غير الفلتر ده بيتعمل كارت مكرر، ودمج العيلة بيشيل الاتنين (بالـid) فالكيس يختفي.
+    const libIds = new Set(cases.map((c) => c.id));
     for (const c of (state.store.custom || [])) {
       if(c.parentId)continue;
+      if(libIds.has(c.id))continue;
       if(c.id.startsWith("draftcase-"))c.replies=c.replies.map(r=>({...r,prov:"draft",draft:true,orig:"",review:!state.store.overrides[c.id+"|"+r.id]?.draftApproved}));
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
@@ -493,7 +497,8 @@ if (typeof document !== 'undefined' && document.body) {
       target.replies = (target.replies || []).slice();
       for (const c of others) {
         for (const r of c.replies || []) target.replies.push(r);
-        drop.add(c.id);
+        // الكارت الهدف مايتشالش أبدًا، حتى لو فيه نسخة بنفس الـid
+        if (c.id !== target.id) drop.add(c.id);
       }
       target.replies.sort((a, b) => (KIND_RANK[a.kind] ?? 1) - (KIND_RANK[b.kind] ?? 1));
       merged.push({ title: k, target: target.id, from: others.map((c) => ({ id: c.id, section: c.section })) });
