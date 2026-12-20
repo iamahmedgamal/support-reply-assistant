@@ -41,3 +41,12 @@ test('the worker keeps the archive marker in the store', () => {
   assert.match(worker, /archived: c\.archived === true/);
   assert.match(worker, /archivedAt:/);
 });
+
+test('the automatic publish lets archived replies leave the library', () => {
+  const at = app.indexOf('const blocked = drop.dropped.filter((id) => !archived.has(id));');
+  assert.ok(at > 0, 'pushLibrary must filter the drop list by archived replies');
+  assert.match(app, /const archived = archivedReplyIds\(state\.store\);/);
+  assert.match(app, /fmtNum\(blocked\.length\)/);
+  // the sync button keeps its own allowance for the same archived replies
+  assert.match(app, /for\(const id of archivedReplyIds\(state\.store\)\)allowedArchive\.add\(id\);/);
+});
