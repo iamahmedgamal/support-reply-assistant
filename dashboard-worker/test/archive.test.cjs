@@ -97,3 +97,10 @@ test('the store read returns the audit log it saved', () => {
   assert.match(worker, /audit: Array\.isArray\(s\.audit\) \? s\.audit : \[\]/);
   assert.match(app, /audit: \(s && Array\.isArray\(s\.audit\)\) \? s\.audit : \[\]/);
 });
+
+test('the review counter splits owner decisions from dashboard reviews', () => {
+  assert.match(app, /function needsOwnerDecision\(r\)/);
+  assert.match(app, /function reviewQueueSplit\(\)/);
+  assert.match(app, /محتاجين قرار أحمد/);
+  assert.match(app, /if \(needsOwnerDecision\(r\)\) decision\++; else mine\++;/);
+});
