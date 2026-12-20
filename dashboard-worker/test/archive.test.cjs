@@ -87,3 +87,8 @@ test('the store keeps the audit log and the archived marker survives a save', ()
   assert.match(worker, /out\.audit = aud\.slice\(0, 200\)/);
   assert.match(app, /audit: state\.store\.audit \|\| \[\]/);
 });
+
+test('a purge that the server did not log says so instead of claiming it was logged', () => {
+  assert.match(app, /const logged = \(state\.store\.audit \|\| \[\]\)\.some/);
+  assert.match(app, /لكن سجل الحذف مش اتحفظ على السيرفر/);
+});
