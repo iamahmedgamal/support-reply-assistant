@@ -487,6 +487,7 @@ if (typeof document !== 'undefined' && document.body) {
     for (const c of (state.store.custom || [])) {
       if(c.parentId)continue;
       if(libIds.has(c.id))continue;
+      if(c.archived)continue;   // مؤرشف = مش في المكتبة، لكن محفوظ في المخزن
       if(c.id.startsWith("draftcase-"))c.replies=c.replies.map(r=>({...r,prov:"draft",draft:true,orig:"",review:!state.store.overrides[c.id+"|"+r.id]?.draftApproved}));
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
@@ -1321,6 +1322,7 @@ if (typeof document !== 'undefined' && document.body) {
     $("#proc-btn").classList.toggle("has", hasProc);
     $("#proc-btn").textContent = "الإجراء";
     $("#del-btn").hidden = !c.custom;
+    $("#purge-btn").hidden = !c.custom;
     state.disc = null;
     closeEditor();
     renderKindTabs();
@@ -2113,15 +2115,74 @@ if (typeof document !== 'undefined' && document.body) {
     } catch (e) { toast(saveErrorText(e)); }
   }
 
-  async function deleteCustom() {
+  // الحذف في الداشبورد = أرشفة: الكيس يخرج من المكتبة المنشورة ويفضل في المخزن بتاريخه.
+  async function archiveCase() {
     const c = state.kase;
     if (!c || !c.custom) return;
+    const entry = (state.store.custom || []).find((x) => x.id === c.id);
+    if (!entry) return;
+    const before = { archived: entry.archived, archivedAt: entry.archivedAt };
+    entry.archived = true;
+    entry.archivedAt = new Date().toISOString();
+    try {
+      await persist(); buildIndex(); renderCards();
+      openSection(c.section);
+      toast("اتأرشف الكيس — خرج من المكتبة وفضل في المخزن");
+    } catch (e) {
+      Object.assign(entry, before);
+      toast(saveErrorText(e));
+    }
+  }
+
+  // حذف نهائي: للكيس اللي عمره ما اتنشر، أو بتأكيد بكتابة الاسم بالظبط.
+  async function purgeCase() {
+    const c = state.kase;
+    if (!c || !c.custom) return;
+    const published = await publishedReplyIds();
+    const wasPublished = published.has(c.id) || (c.replies || []).some((r) => published.has(r.id));
+    if (wasPublished) {
+      const typed = window.prompt("الكيس ده اتنشر قبل كده. لو عايز تشيله نهائي اكتب اسمه بالظبط:\n" + c.title, "");
+      if (String(typed == null ? "" : typed).trim() !== String(c.title || "").trim()) {
+        toast("اتلغى — الكيس ما اتشالش");
+        return;
+      }
+    } else if (!window.confirm("حذف نهائي للكيس «" + c.title + "»؟ الكيس ده عمره ما اتنشر، ومش هيتشال من أي نسخة منشورة.")) {
+      return;
+    }
+    const removed = (state.store.custom || []).find((x) => x.id === c.id);
     state.store.custom = (state.store.custom || []).filter((x) => x.id !== c.id);
     try {
       await persist(); buildIndex(); renderCards();
       openSection(c.section);
-      toast("تم حذف الكيس");
-    } catch (e) { toast(saveErrorText(e)); }
+      toast("اتحذف الكيس نهائيًا");
+    } catch (e) {
+      if (removed) state.store.custom = [...(state.store.custom || []), removed];
+      toast(saveErrorText(e));
+    }
+  }
+
+  // الردود اللي في النسخة المنشورة، عشان نعرف الكيس ده اتنشر ولا لأ
+  let publishedIdsCache = null;
+  async function publishedReplyIds() {
+    if (publishedIdsCache) return publishedIdsCache;
+    const lib = await api("/api/library.json");
+    const ids = new Set();
+    for (const c of (lib && lib.cases) || []) {
+      ids.add(c.id);
+      for (const r of c.replies || []) ids.add(r.id);
+    }
+    publishedIdsCache = ids;
+    return ids;
+  }
+
+  // الردود اللي بتختفي بسبب أرشفة مقصودة — الحماية تسمح بيها، وتمنع أي اختفاء تاني
+  function archivedReplyIds(store) {
+    const out = new Set();
+    for (const c of (store && store.custom) || []) {
+      if (!c || !c.archived) continue;
+      for (const r of c.replies || []) if (r && r.id) out.add(r.id);
+    }
+    return out;
   }
 
   function saveErrorText(e) {
@@ -2756,7 +2817,8 @@ if (typeof document !== 'undefined' && document.body) {
     for (const b of $$("[data-lang]")) b.onclick = () => setLang(b.dataset.lang);
 
     $("#new-btn").onclick = () => { showView("tpl"); openEditor(true); };
-    $("#del-btn").onclick = deleteCustom;
+    $("#del-btn").onclick = archiveCase;
+    $("#purge-btn").onclick = purgeCase;
     $("#ed-save").onclick = saveEdit;
     $("#ed-translate").onclick = ()=>translateEditor("en");
     $("#ed-translate-ar").onclick = ()=>translateEditor("ar");
@@ -2777,12 +2839,15 @@ if (typeof document !== 'undefined' && document.body) {
         const drop=libraryDropsReplies(old,data);
         // A deliberately archived, source-equivalent duplicate is the only allowed disappearance.
         const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>["p164-captain","p301-rider","lost-found-captain","lost-general-captain","lost-notfound-captain"].includes(r.id)&&r.fragment).map(r=>r.id));
+        for(const id of archivedReplyIds(state.store))allowedArchive.add(id);
         if(!drop.total || drop.dropped.some(id=>!allowedArchive.has(id))){
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
         const payload=JSON.stringify(data);
         await api("/api/library",{method:"POST",body:payload});
-        msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(next.size)+" رد";
+        const publishedCount=new Set(data.cases.flatMap(c=>(c.replies||[]).map(r=>r.id))).size;
+        publishedIdsCache=null;
+        msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(publishedCount)+" رد";
       }catch(e){msg.textContent = e && e.status === 409 ? "المكتبة اتغيّرت — حدّث الصفحة وجرّب تاني (مفيش نشر)" : "تعذّرت المزامنة — " + saveErrorText(e).replace("تعذّر الحفظ", "لم يتم النشر");}
       finally{btn.disabled=false}
     };
