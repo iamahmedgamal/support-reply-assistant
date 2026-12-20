@@ -173,8 +173,21 @@ function cleanStore(input) {
     discounts: [],
     discs: {},
     updated: (/* @__PURE__ */ new Date()).toISOString(),
-    layout: { sections: [], hidden: [], names: {}, moves: {} }
+    layout: { sections: [], hidden: [], names: {}, moves: {} },
+    audit: []
   };
+  // سجل الحذف: مين حذف إيه وامتى — بيتحفظ مع المخزن عشان مايتضيّعش
+  const aud = input && input.audit || [];
+  if (Array.isArray(aud)) {
+    out.audit = aud.slice(0, 200).map((a) => ({
+      at: String(a && a.at || "").slice(0, 40),
+      by: String(a && a.by || "").slice(0, 20),
+      action: String(a && a.action || "").slice(0, 30),
+      id: String(a && a.id || "").slice(0, 60),
+      title: String(a && a.title || "").slice(0, 120),
+      section: String(a && a.section || "").slice(0, 40)
+    })).filter((a) => a.id && a.action);
+  }
   const lay = input && input.layout || {};
   if (Array.isArray(lay.sections)) {
     out.layout.sections = lay.sections.slice(0, 200).map((x) => ({
