@@ -276,7 +276,8 @@ async function readOnce() {
       return;
     }
     // تصنيف صريح: عميل / فريقنا / بوت / غير معروف — والبوت مش رد
-    const lines = classifyLines(analysis, config.taughtSide, config.botLabels);
+    const lines = classifyLines(analysis, config.taughtSide, config.botLabels,
+      { customerName: (analysis.identity && analysis.identity.name) || '', agentName: agentName() });
     analysis.lines = lines;
     const verdict = pendingReply(lines);
     const savedBotLabels = Array.isArray(config.botLabels) ? config.botLabels.filter(Boolean) : [];
@@ -657,7 +658,7 @@ async function buildCards(text) {
   const language = currentLanguage(text);
   // سطور القراءة مفيهاش دور (side بس)، وcomplaintQuery بتفلتر على role —
   // فكانت بترجع نص الشاشة كله (لوحة الإنجليزي والوقت) والمطابقة بتفشل.
-  const classified=lastAnalysis?classifyLines(lastAnalysis,config.taughtSide||'left',config.botLabels):[];
+  const classified=lastAnalysis?classifyLines(lastAnalysis,config.taughtSide||'left',config.botLabels,{customerName:(lastAnalysis.identity&&lastAnalysis.identity.name)||'',agentName:agentName()}):[];
   const query=complaintQuery(text,classified);
   const built=query?candidateList(query,language):{list:[],englishMissing:0};
   const issue=lastAnalysis?.issue;
@@ -713,7 +714,9 @@ async function buildCards(text) {
 let pollDelay = POLL_MS;
 
 function panelVisible() {
-  try { return Boolean(panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized()); }
+  // البانل المصغّر مش سبب لوقف القراءة: المستخدم بيصغّره عشان يشوف بيهايف،
+  // ولازم يلاقي الاقتراح جاهز لما يرجع. بنوقف بس لما البانل يتقفل.
+  try { return Boolean(panel && !panel.isDestroyed() && (panel.isVisible() || panel.isMinimized())); }
   catch (err) { return false; }
 }
 

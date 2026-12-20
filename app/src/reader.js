@@ -12,20 +12,49 @@
   الجهة بتحسم عميل ولا فريقنا، والبوت بيغلب الجهة.
   اللي مش معروف مايتحسبش رد مننا أبدًا.
 */
-function classifyLines(analysis, customerSide, botLabels) {
+const TEAM_PHRASE = /(فريق بولت|فريق السلامة|معك\s+\S+\s+من\s+فريق|تشرفنا بخدمتك|فريق الدعم)/;
+
+function classifyLines(analysis, customerSide, botLabels, identity) {
   const side = customerSide === 'right' ? 'right' : 'left';
   const extra = (Array.isArray(botLabels) ? botLabels : [])
     .map((x) => String(x == null ? '' : x).trim().toLowerCase())
     .filter(Boolean);
   const lines = (analysis && Array.isArray(analysis.lines)) ? analysis.lines : [];
+  const who = identity || {};
+  const customerName = String(who.customerName || '').replace(/\s+/g, ' ').trim();
+  const agentName = String(who.agentName || '').replace(/\s+/g, ' ').trim();
+  const escape = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // الاسم الكامل أو أول اسم بس: الرسالة بتحيي العميل باسمه الأول عادةً
+  const nameVariants = (full) => {
+    const parts = String(full || '').split(' ').filter(Boolean);
+    return [...new Set([full, parts[0]].filter((v) => v && v.length >= 3))];
+  };
+  const nameList = nameVariants(customerName);
+  const agentList = nameVariants(agentName);
+  const build = (list) => list.length ? new RegExp('(^|[^\\p{L}])(' + list.map(escape).join('|') + ')([^\\p{L}]|$)', 'u') : null;
+  const nameRe = build(nameList);
+  const agentRe = build(agentList);
   return lines.map((l) => {
     const label = String(l && l.label ? l.label : '').trim().toLowerCase();
+    const text = String(l && l.text ? l.text : '');
     const isBot = (l && l.bot === true) || (label && extra.indexOf(label) >= 0);
     let role = 'unknown';
     if (l.internalNote) role = 'internal';
     else if (isBot) role = 'bot';
     else if (l && l.side === side) role = 'customer';
     else if (l && (l.side === 'left' || l.side === 'right')) role = (l.screenOnly || analysis.screenOnly) && !l.confirmedPublic ? 'uncertain-team' : 'team';
+    /*
+      المكان مش الدليل الوحيد: اسم العميل من رأس الحالة، واسم الموظف أو صيغة
+      الفريق، بيصحّحوا التصنيف لو بيهايف غيّر الشكل. لو الاتنين ظهروا في نفس
+      السطر → «مش متأكد» بدل ما نخمّن.
+    */
+    if (role !== 'internal' && role !== 'bot' && text) {
+      const teamPhrase = TEAM_PHRASE.test(text) || Boolean(agentRe && agentRe.test(text));
+      const customerNamed = Boolean(nameRe && nameRe.test(text));
+      if (teamPhrase && customerNamed) role = 'uncertain-team';
+      else if (teamPhrase) role = 'team';
+      else if (customerNamed) role = 'customer';
+    }
     return Object.assign({}, l, { role });
   });
 }
