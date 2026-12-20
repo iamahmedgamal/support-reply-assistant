@@ -102,3 +102,10 @@ test('the retired compensation wording never reaches a customer, even from store
   ctx.settings = () => ({ comp: { wallet: 'المبلغ رجع لمحفظتك.' } });
   assert.equal(ctx.compText('wallet'), 'المبلغ رجع لمحفظتك.');
 });
+
+test('a store copy of a library case never hides the case', () => {
+  // كيس موجود في المكتبة وفي المخزن بنفس الـid: الفلتر بيمنع كارت مكرر،
+  // والدمج مايشيلش الكارت الهدف.
+  assert.match(source, /if\(libIds\.has\(c\.id\)\)continue;/);
+  assert.match(source, /if \(c\.id !== target\.id\) drop\.add\(c\.id\);/);
+});
