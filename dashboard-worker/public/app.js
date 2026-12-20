@@ -434,6 +434,28 @@ if (typeof document !== 'undefined' && document.body) {
       (_,prefix)=>prefix+" {{المبلغ "+(++slot)+"}} ريال");
   }
 
+  /* نوت الـQA مربوط بنسخة النص اللي اتكتب عليها: البصمة اللي بعد # هي هاش النص.
+     نوت موافقة من غير بصمة، أو ببصمة نص تاني، قديم — ومش بيغيّر حالة الرد.
+     القاعدة: الحالة بتتحسب من أحدث نسخة، مش من أول كلمة في أي نوت. */
+  function qaBodyHash(text) {
+    let h = 0x811c9dc5;
+    const s = String(text || "");
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
+  const QA_APPROVALS = /^(QA_APPROVED|QA_SOURCE_CONFIRMED|QA_OWNER_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT)$/;
+  function qaNote(note, body) {
+    const raw = String(note || "");
+    const m = /^(QA_[A-Z_]+)(?:#([0-9a-f]{8}))?:/.exec(raw);
+    if (!m) return { kind: "", fresh: false, text: raw.trim(), raw };
+    const stamped = !!m[2];
+    const fresh = QA_APPROVALS.test(m[1]) ? (stamped && m[2] === qaBodyHash(body)) : true;
+    return { kind: m[1], fresh, text: raw.slice(m[0].length).trim(), raw };
+  }
+  function qaNoteStamp(kind, body, text) {
+    return kind + "#" + qaBodyHash(body) + ": " + String(text || "").trim();
+  }
+
   /* ---------- data ---------- */
   function buildIndex() {
     const data = window.CASES_DATA || { sections: [], cases: [] };
@@ -539,14 +561,18 @@ if (typeof document !== 'undefined' && document.body) {
         c._hay+=" "+arNorm(extra); c._tt.push(...tok(extra));
       }
       for(const r of c.replies){
-        const qnote=overrideFor(c,r)?.note||"";
-        if(qnote.startsWith("QA_FRAGMENT:")){r.fragment=true;r.review=true;}
-        if(qnote.startsWith("QA_NEUTRAL_DRAFT:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en){r.prov="draft";r.review=false;r.missing=false;r.enNew=false;}
-        if(r.id==="p302-rider-s8"&&qnote.startsWith("QA_SPLIT:")){r.review=false;r.enNew=false;}
-        if(qnote.startsWith("QA_DRAFT_EDITED:")){r.prov="draft";r.review=true;}
-        if(qnote.startsWith("QA_SOURCE_CONFIRMED:")&&r.orig&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en){r.prov="src";r.sourceVerified=true;r.review=false;r.missing=false;}
-        if(qnote.startsWith("QA_HOLD:")){r.qualityHold=qnote.slice(8).trim();r.review=true;}
-        if(qnote.startsWith("QA_APPROVED:")&&overrideFor(c,r)?.body&&overrideFor(c,r)?.en&&!r.missing){r.review=false;r.enNew=false;}
+        const qov=overrideFor(c,r);
+        const qnote=qov?.note||"";
+        const qq=qaNote(qnote,(qov?.body??r.body)||"");
+        const qn=qq.fresh?qq.kind:"";
+        if(qn==="QA_FRAGMENT"){r.fragment=true;r.review=true;}
+        if(qn==="QA_NEUTRAL_DRAFT"&&qov?.body&&qov?.en){r.prov="draft";r.review=false;r.missing=false;r.enNew=false;}
+        if(r.id==="p302-rider-s8"&&qn==="QA_SPLIT"){r.review=false;r.enNew=false;}
+        if(qn==="QA_DRAFT_EDITED"){r.prov="draft";r.review=true;}
+        if(qn==="QA_SOURCE_CONFIRMED"&&r.orig&&qov?.body&&qov?.en){r.prov="src";r.sourceVerified=true;r.review=false;r.missing=false;}
+        if(qn==="QA_OWNER_APPROVED"&&qov?.body&&qov?.en&&!r.missing){r.ownerApproved=true;r.review=false;r.enNew=false;}
+        if(qn==="QA_HOLD"){r.qualityHold=qq.text;r.review=true;}
+        if(qn==="QA_APPROVED"&&qov?.body&&qov?.en&&!r.missing){r.review=false;r.enNew=false;}
         const activeOverride=overrideFor(c,r);
         // An explicit edited body is authoritative; stale original option texts must not leak into copies.
         if(activeOverride?.body){
@@ -709,8 +735,9 @@ if (typeof document !== 'undefined' && document.body) {
   /* فحص واحد للمراجعة: نفس الشرط بيحسب رقم الهيدر وشريحة مكتب المراجعة، عشان مايبقوش رقمين. */
   function reviewReply(c, r) {
     const ov = overrideFor(c, r);
-    return !!(r.review || r.enNew || r.prov === "edit" ||
-      (ov?.body && !/^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT):/.test(ov.note || "") && !ov.draftApproved));
+    const q = qaNote(ov?.note || "", (ov?.body ?? r.body) || "");
+    const approved = q.fresh && /^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_OWNER_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT)$/.test(q.kind);
+    return !!(r.review || r.enNew || r.prov === "edit" || (ov?.body && !approved && !ov.draftApproved));
   }
   function libraryReplyTotal() {
     return Number(state.libCounts?.replies) || (state.cases || []).filter((c) => !c.custom).reduce((n, c) => n + (c.replies || []).length, 0);
@@ -1611,7 +1638,12 @@ if (typeof document !== 'undefined' && document.body) {
 
     const ref=document.createElement("small");
     ref.className="reply-ref";
-    ref.textContent=[state.mode==="orig"?"الأصل المحفوظ":r.sourceVerified?(overrideFor(c,r)?.note?.startsWith("QA_SOURCE_CONFIRMED:")?"من ملف ردود السلامة":"من نسخة الويكي الأصلية"):"نسخة المكتبة"].join(" · ");
+    const qref=qaNote(overrideFor(c,r)?.note||"",(overrideFor(c,r)?.body??r.body)||"");
+    const refLabel=state.mode==="orig"?"الأصل المحفوظ"
+      :r.sourceVerified?"من ملف ردود السلامة"
+      :(r.ownerApproved&&qref.fresh)?"موافقة المالك، بلا مصدر"
+      :"نسخة المكتبة";
+    ref.textContent=[refLabel].join(" · ");
     ref.title=r.id;
     if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
       const source=bodyFor(c,r,"");
@@ -1666,7 +1698,7 @@ if (typeof document !== 'undefined' && document.body) {
       approve.onclick=async()=>{
         if(!confirm("هل تحققت من النص والإجراء والسياسة الحالية من المصدر؟ لا تعتمد العروض المنتهية أو المعلومات غير المؤكدة."))return;
         const key=c.id+"|"+r.id,previous=state.store.overrides[key];
-        state.store.overrides[key]={...previous,body:previous?.body||r.body,en:previous?.en||r.en,note:"QA_APPROVED: راجعه المالك",by:"owner",at:new Date().toISOString()};
+        state.store.overrides[key]={...previous,body:previous?.body||r.body,en:previous?.en||r.en,note:qaNoteStamp("QA_APPROVED",previous?.body||r.body,"راجعه المالك"),by:"owner",at:new Date().toISOString()};
         try{await persist();buildIndex();renderCards();openCase(c.id);toast("تم الاعتماد بعد تحقق المالك")}
         catch{state.store.overrides[key]=previous;toast("تعذّر الاعتماد")}
       };
@@ -2291,7 +2323,7 @@ if (typeof document !== 'undefined' && document.body) {
               state.store.overrides[key]={body:old?.body??r.body??"",en:old?.en??r.en??"",note:"QA_FRAGMENT: صيغة إضافية مكررة؛ الرد الموثق محفوظ في نفس مجموعة المفقودات",at:new Date().toISOString(),by:"owner"};archived++;continue;
             }
             if(v.confirmSource===true && r.prov==="ours" && String(old?.body??r.body??"").trim()===String(v.expectedActiveBody??v.expectedBody??"").trim() && String(old?.en||"").trim()===String(v.expectedOverrideEn||"").trim() && v.body?.trim() && v.en?.trim() && protectedValues(v.body)===protectedValues(v.en)){
-              state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:"QA_SOURCE_CONFIRMED: النص من ملف ردود السلامة المرفق؛ صياغة مطابقة",at:new Date().toISOString(),by:"owner"};
+              state.store.overrides[key]={body:latinDigits(v.body),en:latinDigits(v.en),note:qaNoteStamp("QA_OWNER_APPROVED",latinDigits(v.body),"موافقة المالك؛ مفيش مرجع مصدر مسجّل"),at:new Date().toISOString(),by:"owner"};
               applied++;repaired++;continue;
             }
             if(v.archive===true && r.prov==="ours" && r.missing && !old?.body && !old?.en && !String(r.body||"").trim() && c.replies.some(x=>x!==r&&!x.missing&&String(overrideFor(c,x)?.body||x.body||"").trim())){
