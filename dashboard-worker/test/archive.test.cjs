@@ -99,7 +99,7 @@ test('the store read returns the audit log it saved', () => {
 });
 
 test('the review counter splits owner decisions from dashboard reviews', () => {
-  assert.match(app, /function needsOwnerDecision\(r\)/);
+  assert.match(app, /function needsOwnerDecision\(r\) \{ return !!\(r && \(r\.review === true \|\| r\.enNew === true\)\); \}/);
   assert.match(app, /function reviewQueueSplit\(\)/);
   assert.match(app, /محتاجين قرار أحمد/);
   assert.match(app, /if \(needsOwnerDecision\(r\)\) decision\++; else mine\++;/);
