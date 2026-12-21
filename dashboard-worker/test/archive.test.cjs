@@ -105,3 +105,8 @@ test('the review counter splits owner decisions from dashboard reviews', () => {
   assert.match(app, /محتاجين قرار أحمد/);
   assert.match(app, /if \(needsOwnerDecision\(r\)\) decision\++; else mine\++;/);
 });
+
+test('dead drafts whose replies already live in the library are not exported', () => {
+  assert.match(app, /const libReplyIds = new Set\(\);/);
+  assert.match(app, /if \(\(c\.replies \|\| \[\]\)\.length && c\.replies\.every\(\(r\) => libReplyIds\.has\(r\.id\)\)\) continue;/);
+});
