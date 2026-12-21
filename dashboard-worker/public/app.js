@@ -745,8 +745,9 @@ if (typeof document !== 'undefined' && document.body) {
     const ov = overrideFor(c, r);
     const q = qaNote(ov?.note || "", (ov?.body ?? r.body) || "");
     const approved = q.fresh && /^(QA_FIXED|QA_SOURCE_CONFIRMED|QA_APPROVED|QA_OWNER_APPROVED|QA_NEUTRAL_DRAFT|QA_SPLIT)$/.test(q.kind);
-    /* «معدّل» يعني محتاج مراجعة — إلا لو أحدث نوت موافقة على النص الحالي بالظبط. */
-    return !!(r.review || r.enNew || (r.prov === "edit" && !approved) || (ov?.body && !approved && !ov.draftApproved));
+    /* «معدّل» يعني محتاج مراجعة — إلا لو أحدث نوت موافقة على النص الحالي بالظبط.
+       enNew كمان بيتقفل بموافقة موقّعة على النص الحالي: علامة بتتقفل بالمراجعة، مش بمسح جماعي. */
+    return !!(r.review || (r.enNew && !approved) || (r.prov === "edit" && !approved) || (ov?.body && !approved && !ov.draftApproved));
   }
   function libraryReplyTotal() {
     return Number(state.libCounts?.replies) || (state.cases || []).filter((c) => !c.custom).reduce((n, c) => n + (c.replies || []).length, 0);
@@ -761,7 +762,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
   /* الرد اللي علامته جاية من بيانات المكتبة نفسها (`review: true`، ردود draft-*)
      الداشبورد مش قادر يشيلها — دي محتاجة قرار صاحب المكتبة، مش مراجعة نص. */
-  function needsOwnerDecision(r) { return !!(r && (r.review === true || r.enNew === true)); }
+  function needsOwnerDecision(r) { return !!(r && r.review === true); }
   function reviewQueueSplit() {
     let mine = 0, decision = 0;
     for (const c of state.cases || []) for (const r of c.replies || []) {
@@ -791,7 +792,7 @@ if (typeof document !== 'undefined' && document.body) {
       + ` · محتاج مراجعتك ${fmtNum(split.mine)}`
       + (split.decision ? ` · محتاجين قرار أحمد ${fmtNum(split.decision)}` : "")
       + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
-    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = ردود تقدر تقررها من الداشبورد · محتاجين قرار أحمد = ردود علامتها (review أو enNew) جاية من بيانات المكتبة نفسها، وتعديل الداشبورد مش بيشيلها";
+    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = ردود تقدر تقررها من الداشبورد · محتاجين قرار أحمد = ردود علامة review جاية من بيانات المكتبة نفسها، وتعديل الداشبورد مش بيشيلها — أما enNew فيتقفل بموافقة موقّعة بعد مراجعة اللغتين";
   }
   /* ---------- views ---------- */
   function showView(name) {
