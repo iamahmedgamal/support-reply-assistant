@@ -2645,8 +2645,9 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       const lib = await api("/api/library.json");
       if (lib && Array.isArray(lib.cases)) {
+        buildIndex();
         state.libCounts = { cases: lib.cases.length, replies: lib.cases.reduce((n, c) => n + ((c.replies || []).length), 0) };
-        buildIndex(); renderCards();
+        renderCards();
       }
     } catch (e) {}
     /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
