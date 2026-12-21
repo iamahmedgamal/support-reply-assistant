@@ -460,7 +460,7 @@ if (typeof document !== 'undefined' && document.body) {
   function buildIndex() {
     const data = window.CASES_DATA || { sections: [], cases: [] };
     const legacy = (window.TEMPLATE_DATA && window.TEMPLATE_DATA.templates) || [];
-    state.libCounts = data.counts || null;
+    state.libCounts = state.publishedCounts || data.counts || null;
     state.hubCases = data.hub_cases || null;
     state.sectionCases = data.section_cases || null;
     const cases = data.cases.map((c) => ({ ...c, replies:c.replies.map(r=>({...r})), _hay: arNorm([c.title, c.sectionName,
@@ -2645,9 +2645,8 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       const lib = await api("/api/library.json");
       if (lib && Array.isArray(lib.cases)) {
-        buildIndex();
-        state.libCounts = { cases: lib.cases.length, replies: lib.cases.reduce((n, c) => n + ((c.replies || []).length), 0) };
-        renderCards();
+        state.publishedCounts = { cases: lib.cases.length, replies: lib.cases.reduce((n, c) => n + ((c.replies || []).length), 0) };
+        buildIndex(); renderCards();
       }
     } catch (e) {}
     /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
