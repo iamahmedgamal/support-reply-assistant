@@ -2641,6 +2641,14 @@ if (typeof document !== 'undefined' && document.body) {
       audit: (s && Array.isArray(s.audit)) ? s.audit : [], updated: s && s.updated };
     buildIndex(); renderCards();
     buildFontPanel();
+    /* العدّاد لازم يقرا من النسخة المنشورة نفسها: الملفات المولّدة ممكن تكون أقدم من library.json */
+    try {
+      const lib = await api("/api/library.json");
+      if (lib && Array.isArray(lib.cases)) {
+        state.libCounts = { cases: lib.cases.length, replies: lib.cases.reduce((n, c) => n + ((c.replies || []).length), 0) };
+        buildIndex(); renderCards();
+      }
+    } catch (e) {}
     /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
        ممكن تكون أحدث من اللي في الملفات الجوّه، وفتح الصفحة مايصحّ يكتب عليها.
        الرفع بيحصل بس بعد تعديل فعلي (persist). */
