@@ -113,5 +113,6 @@ test('dead drafts whose replies already live in the library are not exported', (
 
 test('the counters read their numbers from the published library, not the generated file', () => {
   assert.match(app, /const lib = await api\("\/api\/library\.json"\);/);
-  assert.match(app, /state\.libCounts = \{ cases: lib\.cases\.length, replies: lib\.cases\.reduce/);
+  assert.match(app, /state\.publishedCounts = \{ cases: lib\.cases\.length, replies: lib\.cases\.reduce/);
+  assert.match(app, /state\.libCounts = state\.publishedCounts \|\| data\.counts \|\| null;/);
 });
