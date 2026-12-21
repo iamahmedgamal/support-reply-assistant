@@ -761,7 +761,7 @@ if (typeof document !== 'undefined' && document.body) {
   }
   /* الرد اللي علامته جاية من بيانات المكتبة نفسها (`review: true`، ردود draft-*)
      الداشبورد مش قادر يشيلها — دي محتاجة قرار صاحب المكتبة، مش مراجعة نص. */
-  function needsOwnerDecision(r) { return !!(r && r.review === true); }
+  function needsOwnerDecision(r) { return !!(r && (r.review === true || r.enNew === true)); }
   function reviewQueueSplit() {
     let mine = 0, decision = 0;
     for (const c of state.cases || []) for (const r of c.replies || []) {
@@ -791,7 +791,7 @@ if (typeof document !== 'undefined' && document.body) {
       + ` · محتاج مراجعتك ${fmtNum(split.mine)}`
       + (split.decision ? ` · محتاجين قرار أحمد ${fmtNum(split.decision)}` : "")
       + (miss ? ` · ناقص نص ${fmtNum(miss)}` : "");
-    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = ردود تقدر تقررها من الداشبورد · محتاجين قرار أحمد = ردود علامتها من بيانات المكتبة نفسها ومحتاجة قراره";
+    el.title = "من ملفك = من ملف ردود السلامة · من عندنا = كتبناها · معدّل = عدّلتها · محتاج مراجعتك = ردود تقدر تقررها من الداشبورد · محتاجين قرار أحمد = ردود علامتها (review أو enNew) جاية من بيانات المكتبة نفسها، وتعديل الداشبورد مش بيشيلها";
   }
   /* ---------- views ---------- */
   function showView(name) {
