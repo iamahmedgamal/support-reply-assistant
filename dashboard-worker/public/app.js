@@ -484,12 +484,17 @@ if (typeof document !== 'undefined' && document.body) {
     // كيس في المخزن بنفس id كيس موجود في المكتبة = نفس الكيس، مش كارت تاني.
     // من غير الفلتر ده بيتعمل كارت مكرر، ودمج العيلة بيشيل الاتنين (بالـid) فالكيس يختفي.
     const libIds = new Set(cases.map((c) => c.id));
+    // ردود المكتبة نفسها: أي كيس في المخزن ردوده كلها موجودة هنا = درافت قديم ميت
+    const libReplyIds = new Set();
+    for (const c of cases) for (const r of c.replies || []) libReplyIds.add(r.id);
     state.archivedCases = [];
     for (const c of (state.store.custom || [])) {
       if(c.parentId)continue;
       // مؤرشف = مش في المكتبة، لكن محفوظ في المخزن وبيبان في قايمة «المؤرشف» بس
       if(c.archived){ state.archivedCases.push({ ...c, custom: true }); continue; }
       if(libIds.has(c.id))continue;
+      // درافت قديم ردوده كلها في المكتبة = نسخة ميتة: مش كارت، ومش بتتصدّر، ومش بترجّع صوت قديم للايف
+      if ((c.replies || []).length && c.replies.every((r) => libReplyIds.has(r.id))) continue;
       if(c.id.startsWith("draftcase-"))c.replies=c.replies.map(r=>({...r,prov:"draft",draft:true,orig:"",review:!state.store.overrides[c.id+"|"+r.id]?.draftApproved}));
       cases.push({ ...c, custom: true, _hay: arNorm([c.title, ...c.replies.map((r) => r.body)].join(" ")),
         _tt: tok(c.title), _bt: tok(c.replies.map((r) => r.body).join(" ")) });
