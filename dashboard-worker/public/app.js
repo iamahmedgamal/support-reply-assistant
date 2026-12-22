@@ -1726,7 +1726,11 @@ if (typeof document !== 'undefined' && document.body) {
     if (!raw) return "";
     let out = String(raw);
     out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
+    /* الكارت كان بيعرض الإنجليزي الخام، مش نفس النص اللي بيتنشر: «Hello» بدل «Dear»،
+       وتكرار «Thank you for contacting us» + «we're glad you contacted us»، والاسم العربي.
+       نفس قواعد النشر بتتطبّق هنا كمان، فالكارت واللي بيتصدّر يبقوا نص واحد. */
     out = fillOptionalFields(out,true);
+    out = fixEnglish(withAgentEn(out));
     if (!name) out = out.replace(/Hello\s*,/g,"Hello,").replace(/Dear\s*,/g, "Dear Customer,");
     return tidyReply(employeeVoice(out));
   }

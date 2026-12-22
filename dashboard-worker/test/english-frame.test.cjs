@@ -80,3 +80,11 @@ test('a reply with a personal intro never keeps an Arabic letter',()=>{
   const out=fix('Dear {{اسم العميل}},\nThis is أحمد from the Bolt team.\nThank you.');
   assert.ok(!/[\u0600-\u06FF]/.test(out.replace(/\{\{[^}]*\}\}/g,'')),out);
 });
+
+test('the card shows the same English as the published library',()=>{
+  // enFor() runs the published-text rules, so a card can never show «Hello» or the doubled thank-you
+  const src=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
+  const i=src.indexOf('function enFor(');
+  const body=src.slice(i,src.indexOf('\n  }',i));
+  assert.ok(/fixEnglish\(withAgentEn\(out\)\)/.test(body),'enFor must run fixEnglish(withAgentEn(out))');
+});
