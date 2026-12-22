@@ -2672,27 +2672,28 @@ if (typeof document !== 'undefined' && document.body) {
   const SIGN_SAFETY = "فريق بولت للسلامة";
   const TEAM_BOLT = "من فريق بولت";
   const TEAM_SAFETY = "من فريق بولت للسلامة";
-  const INTRO_RE = /^(معك\s+.+?\s+)(من فريق (?:السلامة|بولت للسلامة|بولت))\.?$/;
+  const TEAM_RE = /من فريق\s+(?:السلامة|بولت\s+للسلامة|بولت)(?:\s+في\s+(?:بولت|Bolt))?/;
   function normalizeSign(text, safety, addSign) {
     if (text == null) return text;
     const lines = String(text).split("\n");
     const team = safety ? TEAM_SAFETY : TEAM_BOLT;
     const sign = safety ? SIGN_SAFETY : SIGN_BOLT;
+    /* سطر الإنترو بيتعرف بشكله مش بموضعه: «معك أحمد من فريق …» أو «هذا أحمد من فريق …» أو
+       «أتواصل معك من فريق …» — وأي سطر تاني فيه «من فريق» وجملة قصيرة. اسم الفريق بس هو اللي بيتغير. */
     for (let j = 0; j < lines.length; j++) {
       const t = lines[j].trim();
-      if (!t) continue;
-      const m = t.match(INTRO_RE);
-      if (!m) continue;
+      if (!t || t.length > 60 || t.indexOf("من فريق") === -1) continue;
       const dot = t.endsWith(".") ? "." : "";
-      const want = m[1] + team + dot;
-      if (t !== want) lines[j] = want;
-      break;
+      const base = dot ? t.slice(0, -1) : t;
+      if (!TEAM_RE.test(base)) continue;
+      const want = base.replace(TEAM_RE, team) + dot;
+      if (want !== t) lines[j] = want;
     }
     let i = lines.length - 1;
     while (i >= 0 && !lines[i].trim()) i--;
     if (i < 0) return text;
     const last = lines[i].trim();
-    const isSign = last.length <= 40 && last.indexOf("فريق") !== -1 && !INTRO_RE.test(last);
+    const isSign = last.length <= 40 && last.indexOf("فريق") !== -1 && last.indexOf("من فريق") === -1;
     if (isSign) {
       if (last !== sign) lines[i] = sign;
     } else if (addSign) {
@@ -2701,7 +2702,6 @@ if (typeof document !== 'undefined' && document.body) {
     return lines.join("\n");
   }
 
-  /* كل النص بقى جوه المتن: مفيش تحية ولا توقيع بيتضافوا وقت التركيب. */
   function composeReady(r, gender, extra, safety, addSign) {
     const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
