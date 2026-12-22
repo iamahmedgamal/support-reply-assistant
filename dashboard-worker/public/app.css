@@ -955,3 +955,10 @@ body.in-case .searchbar{display:none}
   #cards{grid-template-columns:1fr;gap:10px}
   #cards .card{min-height:0;padding:14px;border-bottom:1px solid var(--line)}
 }
+
+/* ---------- موبايل: القائمة الجانبية تحت المحتوى بدل ما تزاحمه (٢٢ ديسمبر) ---------- */
+@media(max-width:900px){
+  .workspace{display:flex;flex-direction:column}
+  .workspace-nav{order:2;width:auto;max-height:none;border-inline-end:0;border-top:1px solid var(--line);margin-top:18px}
+  .wrap{order:1;max-width:none}
+}
