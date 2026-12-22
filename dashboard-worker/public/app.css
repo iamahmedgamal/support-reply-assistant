@@ -529,7 +529,9 @@ input, textarea { font: inherit; color: inherit; }
   background: var(--bg-2);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 9px; min-width: 0; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 12px; }
+.brand:hover strong { color: var(--accent); }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .brand strong { font-size: 14.5px; font-weight: 600; }
 .brand-count { color: var(--muted); font-size: 11.5px; }
 .top-tools { margin-inline-start: auto; display: flex; gap: 8px; }
@@ -538,10 +540,10 @@ input, textarea { font: inherit; color: inherit; }
 .home-head { margin-bottom: 18px; }
 .home-head h1 { font-size: 24px; margin: 0 0 4px; font-weight: 700; letter-spacing: -.01em; }
 .home-head p { margin: 0; color: var(--muted); font-size: 13.5px; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 12px; align-items: stretch; }
 .card {
   display: flex; align-items: center; gap: 14px;
-  padding: 18px;
+  padding: 18px; min-height: 92px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -913,3 +915,43 @@ body.in-case .searchbar{display:none}
 #view-tpl .controls{margin-bottom:8px}
 #view-tpl .reply-list{margin-top:0}
 #view-tpl .back{padding:3px 9px;font-size:13px}
+
+/* ---------- الرئيسية: كروت المداخل كشبكة متوازنة (٢٢ ديسمبر) ---------- */
+#cards{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(176px,1fr));
+  gap:14px;
+  border-block:0;
+  align-items:stretch;
+}
+#cards .card{
+  flex-direction:column;align-items:flex-start;justify-content:flex-start;
+  gap:10px;padding:18px 18px 16px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  box-shadow:none;
+  text-align:start;
+  min-height:150px;
+  transition:.16s ease;
+}
+#cards .card:hover,#cards .card:focus-visible{
+  background:var(--panel-2);
+  border-color:var(--line-2);
+  transform:translateY(-2px);
+  box-shadow:var(--shadow);
+}
+#cards .card-icon{
+  width:38px;height:38px;display:grid;place-items:center;border-radius:11px;
+  background:var(--accent-soft);color:var(--accent);padding:0;
+}
+#cards .card-name{font-size:18px;line-height:1.35}
+#cards .card-desc{line-height:1.6;font-size:12.5px;color:var(--muted)}
+#cards .card-count{margin-top:auto;font-size:12.5px}
+#cards .card-arrow{position:absolute;inset-inline-end:16px;inset-block-end:14px;opacity:.55}
+#cards .card{position:relative}
+.home-head{margin-bottom:16px}
+@media(max-width:560px){
+  #cards{grid-template-columns:1fr;gap:10px}
+  #cards .card{min-height:0;padding:14px;border-bottom:1px solid var(--line)}
+}

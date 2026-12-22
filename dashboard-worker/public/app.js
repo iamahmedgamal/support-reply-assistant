@@ -133,6 +133,24 @@ function refineCourtesy(value,kind) {
     { id: "L-captain", name: "رسائل الويكي — للسواقين", desc: "تنبيهات ومخالفات الكباتن", order: 21, hub: "hub-captains", legacy: true },
     { id: "L-both", name: "رسائل الويكي — مشتركة", desc: "نفس الحالة للعميل والكابتن", order: 22, hub: "hub-customers", legacy: true },
   ];
+  /* ترتيب المداخل والأقسام (٢٢ ديسمبر): الأكثر استخدامًا الأول، والسلامة والسواق بعد مسار العميل.
+     مفيش قسم بحالة أو حالتين بيفضل سطر ضايع — بيتدمج في أبوّه. */
+  const HUB_ORDER = ["hub-lost", "hub-customers", "hub-safety", "hub-captains", "hub-apology"];
+  const SECTION_ORDER = {
+    "hub-lost": ["lost"],
+    "hub-customers": ["c-account", "c-payment", "c-service", "c-trip", "s8", "custom"],
+    "hub-safety": ["s2", "s3", "s5", "s4", "s7", "s6"],
+    "hub-captains": ["s9", "s11", "w-register", "w-account", "w-app", "w-block", "w-balance", "w-price", "w-comp"],
+    "hub-apology": ["apol"],
+  };
+  const CASE_SECTION_MOVE = { "s1-01": "s8", "s10-06": "s3", "s10-08": "w-block" };
+  /* قسم الحوادث على Minor / Major، وتحت كل واحد العميل والسواق. */
+  const CASE_TITLE = {
+    "s2-01": "حادث - Minor",
+    "s2-02": "حادث - Major",
+    "s2-03": "حادث - متابعة ودعم",
+    "s2-04": "إصابة غير ناتجة عن تصادم - عميل",
+  };
   const GREET = { m: { rider: "حياك الله عزيزي", captain: "حياك الله شريكنا" },
                   f: { rider: "حياك الله عزيزتي", captain: "حياك الله شريكتنا" } };
   const INTRO = { bolt: "من فريق بولت.", safety: "من فريق السلامة." };
@@ -695,6 +713,10 @@ if (typeof document !== 'undefined' && document.body) {
         c.section=primary.section;
       }
     }
+    for (const c of cases) {
+      if (CASE_SECTION_MOVE[c.id]) c.section = CASE_SECTION_MOVE[c.id];
+      if (CASE_TITLE[c.id]) c.title = CASE_TITLE[c.id];
+    }
     state.cases = cases;
     let secs = data.sections.map((s) => ({ ...s }));
     for (const s of LEGACY_SECTIONS) {
@@ -715,11 +737,12 @@ if (typeof document !== 'undefined' && document.body) {
     }
     for(const sc of secs)if(Object.hasOwn(lay.descriptions||{},sc.id))sc.desc=lay.descriptions[sc.id];
     const ordered=secs.sort((a,b)=>a.order-b.order);
-    state.sections=[...new Set(ordered.map(x=>x.hub))].flatMap(h=>ranked(ordered.filter(x=>x.hub===h),lay.sectionOrder?.[h],x=>x.id));
+    state.sections=[...new Set(ordered.map(x=>x.hub))].flatMap(h=>ranked(ordered.filter(x=>x.hub===h),lay.sectionOrder?.[h]||SECTION_ORDER[h],x=>x.id));
     state.sections.forEach((sc,index)=>{sc.order=index;});
     /* أسماء المداخل وترتيبها من الداتا نفسها زي اللي على اللينك المنشور
        («سيفيتي / العملاء / مفقودات / دعم الكباتن») — مفيش إعادة تسمية ولا ترتيب مختلف. */
-    state.hubs = (data.hubs || []).map(h=>({...h,name:h.name==="سيفيتي"?"السلامة":h.name})).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const hubRank = (h) => { const i = HUB_ORDER.indexOf(h.id); return i < 0 ? 99 : i; };
+    state.hubs = (data.hubs || []).map(h=>({...h,name:h.name==="سيفيتي"?"السلامة":h.name})).sort((a, b) => hubRank(a) - hubRank(b) || (a.order || 0) - (b.order || 0));
     for (const c of cases) {
       const en = c.replies.map(r => [r.en,r.enf,overrideFor(c,r)?.body].filter(Boolean).join(" ")).join(" ");
       c._hay += " " + arNorm(en);
@@ -830,6 +853,8 @@ if (typeof document !== 'undefined' && document.body) {
     const actual=state.view==="tpl"?state.sections.find(s=>s.id===state.kase?.section):null;
     const currentHub=actual?.hub||state.hub,currentSec=actual?.id||state.section;
     if(state.role==="owner")nav.append(arrangeButton("ترتيب الأقسام",arrangingSections,()=>{arrangingSections=!arrangingSections;renderWorkspaceNav()}));
+    const brandHome=document.querySelector("#brand-home");
+    if(brandHome&&!brandHome.dataset.wired){brandHome.dataset.wired="1";brandHome.onclick=()=>{state.kase=null;state.hub=null;state.section=null;state.q="";showView("home")};}
     for(const h of state.hubs){
       const details=document.createElement("details");details.open=(!navClosed.has(h.id)&&(h.id===currentHub||state.view==="home"))||navExpanded.has(h.id)||arrangingSections;
       details.ontoggle=()=>{if(details.open){navExpanded.add(h.id);navClosed.delete(h.id)}else{navExpanded.delete(h.id);navClosed.add(h.id)}};
