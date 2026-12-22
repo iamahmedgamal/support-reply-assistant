@@ -1842,7 +1842,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode !== "orig" && pv && pv !== "src") {
       pb.hidden = false;
       pb.className = "prov-badge " + (pv === "ours" || pv==="draft" ? "ours" : "edit");
-      pb.textContent = pv==="draft" ? "صياغة مقترحة · غير واردة بالمصدر" : pv === "new" ? "نص جديد · من عندنا" : pv === "ours" ? "محتاج مصدر" : "معدّل · قارن بالأصل";
+      pb.textContent = pv==="draft" ? "صياغة مقترحة · غير واردة بالمصدر" : pv === "new" ? "نص جديد · من عندنا" : pv === "ours" ? "محتاج مصدر" : "نص معدّل عندنا · راجع الأصل";
     }
     const ov = overrideFor(c, r);
     if(r.prov==="draft" && r.review && state.role==="owner"){
@@ -2794,6 +2794,9 @@ if (typeof document !== 'undefined' && document.body) {
   const NAME_TOKEN = "{{اسم العميل}}";
   const normName = (t) => String(t || "").replace(/\{\{\s*name\s*\}\}/g, NAME_TOKEN);
   const withAgent = (t) => String(t || "").replace(/معك (?:أحمد|\{\{اسم الموظف\}\}) /g, `معك ${agentName()} `);
+  /* الإنجليزي بنفس الميكانيزم: «This is {{اسم الموظف}}» بيتحوّل لاسم الموظف وقت النشر. */
+  const withAgentEn = (t) => String(t || "")
+    .replace(/This is (?:Ahmed|\{\{\s*اسم الموظف\s*\}\})/g, `This is ${agentName()}`);
 
   /* الإنترو والتوقيع بيتظبطوا على نوع الكيس (حكم أحمد، ٢٢ ديسمبر ٢٠٢٦):
      سيفتي/حوادث → «معك أحمد من فريق بولت للسلامة» … «فريق بولت للسلامة»
@@ -2845,8 +2848,26 @@ if (typeof document !== 'undefined' && document.body) {
     [/ارسال/g, "إرسال"], [/الى\s/g, "إلى "], [/اذا\s/g, "إذا "],
     [/بأنني/g, "بأننا"], [/في حالة\s+تلقيت/g, "في حالة تلقينا"],
     [/لا\s+أعمل\s+في/g, "لا نعمل في"],
+    [/يؤسفني/g, "يؤسفنا"], [/يؤسفي/g, "يؤسفنا"], [/(^|[\s،.])أفهم(?=$|[\s،.:؛!؟()])/g, "$1نفهم"],
+    [/(^|[\s،.])أعتقد(?=$|[\s،.:؛!؟()])/g, "$1نعتقد"], [/(^|[\s،.])أظن(?=$|[\s،.:؛!؟()])/g, "$1نظن"],
+    [/(^|[\s،.])أرى(?=$|[\s،.:؛!؟()])/g, "$1نرى"], [/(^|[\s،.])أقدر(?=$|[\s،.:؛!؟()])/g, "$1نقدر"],
   ];
   const PAST_VERBS = 'تلقيت|رصدت|لاحظت|تأكدت|أرسلت|تواصلت|تحققت|وجدت|قررت|اتخذت|بلغت|استلمت|أغلقت|حولت|راجعت|سجلت|أضفت|ألغيت|أكدت|نصحت';
+  /* أي رد ناقص الإطار بيتكمّل: تحية + إنترو + ختام. مفيش إضافة إجراء — الإطار بس. */
+  const FRAME_GREET = /^(حياك الله|مرحبا|مرحبًا|أهلا|أهلاً|السلام عليكم|هلا|عزيزي|عزيزتي|Dear)/;
+  const FRAME_CLOSE = /^(تشرفت|تشرفنا|مع أطيب|مع التحية|شاكرين|نشكر|فريق بولت|Bolt Safety|Regards|Best regards|Thank you)/;
+  function ensureFrame(text, opts) {
+    const o = opts || {};
+    let lines = String(text == null ? "" : text).split("\n").map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) return text;
+    if (!FRAME_GREET.test(lines[0])) lines.unshift(o.captain ? "حياك الله شريكنا {{اسم العميل}}،" : "حياك الله عزيزي {{اسم العميل}}،");
+    if (!/^معك\s/.test(lines[1] || "")) lines.splice(1, 0, o.safety ? "معك أحمد من فريق بولت للسلامة." : "معك أحمد من فريق بولت.");
+    if (!lines.some((l) => /^تشرفت|^تشرفنا/.test(l))) {
+      lines.push("تشرفنا بخدمتك،");
+      lines.push(o.safety ? "فريق بولت للسلامة" : "فريق بولت");
+    }
+    return lines.join("\n");
+  }
   function fixArabicStyle(text) {
     let out = String(text == null ? "" : text);
     const afterLaqad = new RegExp('(لقد|قد)(\\s+)(' + PAST_VERBS + ')(?=$|[\\s،.:؛!؟()])', 'g');
@@ -2950,6 +2971,7 @@ if (typeof document !== 'undefined' && document.body) {
     ready = fixBrokenPlaceholders(ready);
     ready = employeeVoice(ready);
     ready = fixArabicStyle(ready);
+    ready = ensureFrame(ready, { safety: !!safety, captain: false });
     return normalizeSign(ready, !!safety, !!addSign).trim();
   }
 
@@ -3061,7 +3083,7 @@ if (typeof document !== 'undefined' && document.body) {
           review: !!(r.review || r.qualityHold || r.roleMismatch || r.gap) || r.prov === "ours", prov:r.prov || "",
           workflow_rank: workflowRanks.get(r.id) ?? 999,
           fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
-          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? fixEnglish(normName(ovr.en)) : (r.en ? fixEnglish(normName(r.en)) : null), en_f: ovr?.en ? fixEnglish(normName(ovr.en)) : r.enf ? fixEnglish(normName(r.enf)) : null, en_review: !!r.enNew },
+          ready: { ...ready, en: withAgentEn((ovr && typeof ovr.en === "string" && ovr.en.trim()) ? fixEnglish(normName(ovr.en)) : (r.en ? fixEnglish(normName(r.en)) : "")), en_f: withAgentEn(ovr?.en ? fixEnglish(normName(ovr.en)) : r.enf ? fixEnglish(normName(r.enf)) : "") || null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
           original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,
           compensation: (() => {
