@@ -1,6 +1,6 @@
 # BeehiveReply — مساعد الردود (ويندوز)
 
-الإصدار الحالي: **3.0.28** (`app/package.json`، وآخر إصدار منشور على
+الإصدار الحالي: **3.0.37** (`app/package.json`، وآخر إصدار منشور على
 [صفحة الإصدارات](https://github.com/iamahmedgamal/support-reply-assistant-releases/releases)).
 الرقم واحد في التلاتة: الكود، والملف اللي بيتبني، والريبو اللي بينشر.
 
