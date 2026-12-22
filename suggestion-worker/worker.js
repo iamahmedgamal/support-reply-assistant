@@ -8,11 +8,21 @@
 // مفيش أي جلب للمكتبة من الـ worker: التحقق محلي ببصمة SHA-256، والمرشحين بيوصلوا في الطلب.
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
+/* الأوريجينات المسموح لها: الداشبورد بس. تطبيق ويندوز مش محتاج CORS أصلًا (مفيش Origin).
+   تقدر تزوّد غيرها من env.ALLOWED_ORIGINS بفاصلة. */
+const DEFAULT_ORIGINS = ['https://bolt-support-templates.ahmedgamalhq.workers.dev'];
 const CORS = {
-  'access-control-allow-origin': '*',
+  'access-control-allow-origin': DEFAULT_ORIGINS[0],
+  'vary': 'origin',
   'access-control-allow-headers': 'content-type, x-bolt-password',
   'access-control-allow-methods': 'POST, OPTIONS'
 };
+function applyCors(request, env) {
+  const list = String((env && env.ALLOWED_ORIGINS) || DEFAULT_ORIGINS.join(','))
+    .split(',').map((x) => x.trim()).filter(Boolean);
+  const origin = request.headers.get('origin') || '';
+  CORS['access-control-allow-origin'] = list.includes(origin) ? origin : list[0];
+}
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -238,6 +248,7 @@ function parseJson(text) {
 
 export default {
   async fetch(request, env) {
+    applyCors(request, env);
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === '/health') {
