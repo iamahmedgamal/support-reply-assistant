@@ -120,11 +120,9 @@ function employeeVoice(value) {
     [/وصلني/g, "وصلنا"],
   ];
   for (const [re, to] of phrases) out = out.replace(re, to);
-  const en = [
-    [/\bI'm\b/g, "we're"], [/\bI've\b/g, "we've"], [/\bI'd\b/g, "we'd"], [/\bI'll\b/g, "we'll"],
-    [/\bI\b/g, "we"], [/\bmy\b/gi, "our"], [/\bme\b/gi, "us"], [/\bmyself\b/gi, "ourselves"],
-  ];
-  for (const [re, to] of en) out = out.replace(re, to);
+  /* الإنجليزي مالوش علاقة بقاعدة الجمع العربية: صوته بيتحدد في fixEnglish
+     («This is [اسم]» = متكلم مفرد). التحويل هنا كان بيخلق الصوت المخلوط
+     («This is Ahmed … we're glad you contacted us») في الكارت. */
   return out;
 }
 function refineCourtesy(value,kind) {

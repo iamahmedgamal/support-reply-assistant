@@ -88,3 +88,11 @@ test('the card shows the same English as the published library',()=>{
   const body=src.slice(i,src.indexOf('\n  }',i));
   assert.ok(/fixEnglish\(withAgentEn\(out\)\)/.test(body),'enFor must run fixEnglish(withAgentEn(out))');
 });
+
+test('employeeVoice never turns English into plural',()=>{
+  const src2=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
+  const start=src2.indexOf('function employeeVoice(');
+  const body=src2.slice(start,src2.indexOf('\n}',start));
+  const code=body.replace(/\/\*[\s\S]*?\*\//g,'').split('\n').filter(l=>!l.trim().startsWith('//')).join('\n');
+  assert.ok(!/we're|"we"|"our"|"us"/.test(code),'no English plural rewrite inside employeeVoice');
+});

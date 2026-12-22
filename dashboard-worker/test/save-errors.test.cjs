@@ -78,8 +78,9 @@ test('the library speaks for the team, never for one person', () => {
   assert.doesNotMatch(out, /معي|يسعدني|أرجو|أود/);
   assert.match(out, /معك أحمد من فريق بولت/);
   assert.match(out, /فريق بولت$/);
-  assert.equal(ctx.employeeVoice('I will follow up with you.'), 'we will follow up with you.');
-  assert.equal(ctx.employeeVoice('Thank you for contacting me.'), 'Thank you for contacting us.');
+  /* الإنجليزي مالوش جمع: صوته بيتحدد في fixEnglish («This is [اسم]» = متكلم مفرد). */
+  assert.equal(ctx.employeeVoice('I will follow up with you.'), 'I will follow up with you.');
+  assert.equal(ctx.employeeVoice('Thank you for contacting me.'), 'Thank you for contacting me.');
 });
 
 test('a case with no procedure hides the button instead of showing the lone dash', () => {
