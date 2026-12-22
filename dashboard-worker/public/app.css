@@ -962,3 +962,25 @@ body.in-case .searchbar{display:none}
   .workspace-nav{order:2;width:auto;max-height:none;border-inline-end:0;border-top:1px solid var(--line);margin-top:18px}
   .wrap{order:1;max-width:none}
 }
+
+/* ---------- صفوف الحالات: سطرين بعرض كامل بدل شريط فاضي (٢٢ ديسمبر) ---------- */
+.row{
+  display:grid;
+  grid-template-columns:1fr auto auto;
+  grid-template-areas:"t b a" "p p p";
+  column-gap:12px;row-gap:5px;
+  align-items:center;
+  padding:12px 14px;
+}
+.row .r-title{grid-area:t;min-width:0}
+.row .r-badges{grid-area:b;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.row .r-arrow{grid-area:a}
+.row .r-preview{
+  grid-area:p;color:var(--muted);font-size:12.5px;line-height:1.6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+@media(max-width:560px){
+  .row{grid-template-columns:1fr auto;grid-template-areas:"t a" "b b" "p p";padding:11px 12px}
+  .row .r-badges{justify-content:flex-start}
+  .row .r-preview{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}

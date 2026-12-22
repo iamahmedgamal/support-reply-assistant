@@ -856,7 +856,7 @@ if (typeof document !== 'undefined' && document.body) {
     const brandHome=document.querySelector("#brand-home");
     if(brandHome&&!brandHome.dataset.wired){brandHome.dataset.wired="1";brandHome.onclick=()=>{state.kase=null;state.hub=null;state.section=null;state.q="";showView("home")};}
     for(const h of state.hubs){
-      const details=document.createElement("details");details.open=(!navClosed.has(h.id)&&(h.id===currentHub||state.view==="home"))||navExpanded.has(h.id)||arrangingSections;
+      const details=document.createElement("details");details.open=(!navClosed.has(h.id)&&h.id===currentHub)||navExpanded.has(h.id)||arrangingSections;
       details.ontoggle=()=>{if(details.open){navExpanded.add(h.id);navClosed.delete(h.id)}else{navExpanded.delete(h.id);navClosed.add(h.id)}};
       const summary=document.createElement("summary");summary.textContent=h.name;
       const count=document.createElement("span");count.textContent=fmtNum(hubCount(h));count.title=fmtNum(hubCount(h))+" عائلة · "+fmtNum(hubCaseCount(h))+" كيس";summary.append(count);details.append(summary);
@@ -1238,6 +1238,18 @@ if (typeof document !== 'undefined' && document.body) {
       ${stages.length > 1 ? `<span class="kbadge k-stage">${fmtNum(stages.length)} حالات / صيغ</span>` : ""}
       ${c.auto ? `<span class="kbadge k-auto">موزع تلقائيًا</span>` : ""}${review ? `<span class="kbadge k-new">محتاج مراجعة</span>` : ""}</span>
       <span class="r-arrow">←</span>`;
+    const primary = linked.find((r) => r.kind === "rider") || linked[0];
+    if (primary) {
+      const lines = String(primary.body || "").split("\n").map((x) => x.trim()).filter(Boolean)
+        .filter((l) => !/^(حياك الله|معك أحمد|شكرًا لتواصلك|تشرفت بخدمتك|فريق بولت)/.test(l));
+      const text = lines.slice(0, 2).join(" ").replace(/\{\{[^}]+\}\}/g, "…").trim();
+      if (text) {
+        const p = document.createElement("span");
+        p.className = "r-preview";
+        p.textContent = text.length > 150 ? text.slice(0, 150) + "…" : text;
+        b.append(p);
+      }
+    }
     b.onclick = () => {state.kind=(state.view==="search" && $("#filter-kind").value) || "rider";openCase(c.id);};
     return b;
   }
@@ -1278,10 +1290,12 @@ if (typeof document !== 'undefined' && document.body) {
     if (!items.length) { list.innerHTML = `<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>`; return; }
     const all=groupedCases(items);
     const allowed=state.role==="owner"&&!state.q&&state.section!=="all";
-    if(allowed){
-      const toolbar=document.createElement("div");toolbar.className="order-toolbar";
-      toolbar.append(arrangeButton("ترتيب الحالات",arrangingCases,()=>{arrangingCases=!arrangingCases;renderSection()}));
-      list.append(toolbar);
+    const arrangeBtn=$("#arrange-cases");
+    if(arrangeBtn){
+      arrangeBtn.hidden=!allowed;
+      arrangeBtn.textContent=arrangingCases?"إنهاء الترتيب":"ترتيب الحالات";
+      arrangeBtn.setAttribute("aria-pressed",String(arrangingCases));
+      arrangeBtn.onclick=()=>{arrangingCases=!arrangingCases;renderSection()};
     }
     for(const [index,c] of all.entries()){
       const row=rowEl(c,false);
