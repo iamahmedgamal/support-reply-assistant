@@ -69,14 +69,17 @@ test('blank punctuation-only lines never reach the copied reply', () => {
   assert.match(out, /شكرًا لتواصلك معنا\.\n\nتشرفنا بخدمتك/);
 });
 
-test('the employee speaks, not the company', () => {
+test('the library speaks for the team, never for one person', () => {
   const ctx = context();
   vm.runInContext(pick('function employeeVoice(value) {', 'function refineCourtesy(value,kind) {') + '\nthis.employeeVoice = employeeVoice;', ctx);
-  const out = ctx.employeeVoice('حياك الله عزيزي محمد، شكرًا لتواصلك معنا.\nمعك أحمد من فريق بولت.\nتشرفنا بخدمتك، فريق بولت');
-  assert.match(out, /شكرًا لتواصلك معي\./);
-  assert.doesNotMatch(out, /تواصلك معنا/);
+  const out = ctx.employeeVoice('حياك الله عزيزي محمد، شكرًا لتواصلك معي.\nمعك أحمد من فريق بولت.\nيسعدني تعاونك، فريق بولت');
+  assert.match(out, /شكرًا لتواصلك معنا\./);
+  assert.match(out, /يسعدنا تعاونك/);
+  assert.doesNotMatch(out, /معي|يسعدني|أرجو|أود/);
   assert.match(out, /معك أحمد من فريق بولت/);
-  assert.match(ctx.employeeVoice('Thank you for contacting us.'), /contacting me/);
+  assert.match(out, /فريق بولت$/);
+  assert.equal(ctx.employeeVoice('I will follow up with you.'), 'we will follow up with you.');
+  assert.equal(ctx.employeeVoice('Thank you for contacting me.'), 'Thank you for contacting us.');
 });
 
 test('a case with no procedure hides the button instead of showing the lone dash', () => {

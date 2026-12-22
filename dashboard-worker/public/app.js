@@ -75,14 +75,55 @@ function displayCaseTitle(c) {
 // المتكلم في الرد هو الموظف، مش الشركة: «تواصلك معنا» بتبقى «تواصلك معي».
 // (حكم أحمد، ١٩ ديسمبر ٢٠٢٦: «لازم تبقى إن أنا اللي بتواصل معاه».)
 function employeeVoice(value) {
-  return String(value == null ? "" : value)
-    .replace(/شكرًا لتواصلك معنا/g, "شكرًا لتواصلك معي")
-    .replace(/شكراً لتواصلك معنا/g, "شكراً لتواصلك معي")
-    .replace(/نشكرك على تواصلك معنا/g, "نشكرك على تواصلك معي")
-    .replace(/Thank you for contacting us/gi, "Thank you for contacting me")
-    .replace(/Thank you for reaching out to us/gi, "Thank you for reaching out to me")
-    .replace(/Thanks for getting in touch with us/gi, "Thanks for getting in touch with me")
-    .replace(/We appreciate your patience/gi, "I appreciate your patience");
+  /* قاعدة أحمد (٢٢ ديسمبر): المكتبة كلها جمع — «معنا / نرجو / يسعدنا»، مفيش مفرد.
+     «فريق بولت» واسم الموظف بيفضلوا زي ما هم. الحدود مكتوبة صريحة لأن \b مش بيعرف
+     الحروف العربية في JS. */
+  let out = String(value == null ? "" : value);
+  const B = "(^|[\\s،.:؛!؟()\\[\\]\"'])";
+  const E = "(?=$|[\\s،.:؛!؟()\\[\\]\"'])";
+  const words = [
+    ["أود", "نود"], ["أرجو", "نرجو"], ["أحتاج", "نحتاج"], ["أشكرك", "نشكرك"],
+    ["أؤكد", "نؤكد"], ["أعتذر", "نعتذر"], ["أتمنى", "نتمنى"], ["أتابع", "نتابع"],
+    ["سأتابع", "سنتابع"], ["أراجع", "نراجع"], ["سأراجع", "سنراجع"], ["أبلغك", "نبلغك"],
+    ["أخبرك", "نخبرك"], ["أقدر", "نقدر"], ["آسف", "نأسف"], ["أسف", "نأسف"],
+    ["أتواصل", "نتواصل"], ["أتطمن", "نتطمن"], ["أتمكن", "نتمكن"], ["أرى", "نرى"],
+    ["أعرف", "نعرف"], ["أحتاج", "نحتاج"], ["أعتقد", "نعتقد"], ["أساعدك", "نساعدك"],
+    ["أتأكد", "نتأكد"], ["أشكر", "نشكر"], ["أبلغ", "نبلغ"],
+    ["أريد", "نريد"], ["أستطيع", "نستطيع"], ["أشعر", "نشعر"], ["أظن", "نظن"],
+    ["أرغب", "نرغب"], ["أحب", "نحب"], ["أنني", "أننا"], ["أني", "أننا"], ["إني", "إننا"],
+    ["لي", "لنا"], ["أنا", "نحن"],
+  ];
+  /* «وأود» و«فأرجو»: حرف العطف ملزوق، فالحد لازم يسمح بـو/ف قبله. */
+  const P = "(^|[\\s،.:؛!؟()\\[\\]\"'])([وف]?)";
+  for (const [from, to] of words) {
+    out = out.replace(new RegExp(P + from + E, "g"), "$1$2" + to);
+  }
+  const phrases = [
+    [/شكر(ًا|اً|ا) لتواصلك معي/g, "شكرًا لتواصلك معنا"],
+    [/نشكرك على تواصلك معي/g, "نشكرك على تواصلك معنا"],
+    [/تواصلك معي/g, "تواصلك معنا"],
+    [/معي/g, "معنا"],
+    [/يسعدني/g, "يسعدنا"],
+    [/أسعدني/g, "أسعدنا"],
+    [/تشرفت بخدمتك/g, "تشرفنا بخدمتك"],
+    [/تشرفت/g, "تشرفنا"],
+    [/لأتمكن/g, "لنتمكن"],
+    [/تزويدي/g, "تزويدنا"],
+    [/مشاركتي/g, "مشاركتنا"],
+    [/مساعدتي/g, "مساعدتنا"],
+    [/إبلاغي/g, "إبلاغنا"],
+    [/سؤالي/g, "سؤالنا"],
+    [/بلغني/g, "بلغنا"],
+    [/وردني/g, "وردنا"],
+    [/وصلني/g, "وصلنا"],
+  ];
+  for (const [re, to] of phrases) out = out.replace(re, to);
+  const en = [
+    [/\bI'm\b/g, "we're"], [/\bI've\b/g, "we've"], [/\bI'd\b/g, "we'd"], [/\bI'll\b/g, "we'll"],
+    [/\bI\b/g, "we"], [/\bmy\b/gi, "our"], [/\bme\b/gi, "us"], [/\bmyself\b/gi, "ourselves"],
+  ];
+  for (const [re, to] of en) out = out.replace(re, to);
+  return out;
 }
 function refineCourtesy(value,kind) {
   const text=String(value||'');
@@ -2840,6 +2881,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (outbound) ready = dropThanks(ready); else ready = ensureThanks(ready, false);
     ready = fixLostPlaceholders(ready);
     ready = fixBrokenPlaceholders(ready);
+    ready = employeeVoice(ready);
     return normalizeSign(ready, !!safety, !!addSign).trim();
   }
 
