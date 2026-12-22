@@ -23,7 +23,8 @@ const body=(sign)=>'حياك الله عزيزي {{اسم العميل}}،\nمع
 test('safety case signs «فريق بولت للسلامة» even when the text says «فريق بولت»',()=>{
   const out=fix(body('فريق بولت'),true);
   assert.equal(out.split('\n').pop(),'فريق بولت للسلامة');
-  assert.ok(out.includes('معك أحمد من فريق بولت.'),'the body is untouched');
+  assert.ok(out.includes('معك أحمد من فريق بولت للسلامة.'),'the intro follows the case type too');
+  assert.ok(out.includes('شكرًا لتواصلك معي.'),'the rest of the reply is untouched');
 });
 
 test('a safety sign with a stray period is normalised to the exact wording',()=>{
@@ -41,8 +42,10 @@ test('a non-safety case that carries the safety sign is corrected to «فريق 
 });
 
 test('correct signs are left exactly as they are',()=>{
-  assert.equal(fix(body('فريق بولت'),false),body('فريق بولت'));
-  assert.equal(fix(body('فريق بولت للسلامة'),true),body('فريق بولت للسلامة'));
+  const nonSafety='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق بولت.\nشكرًا لتواصلك معي.\n\nتشرفت بخدمتك،\nفريق بولت';
+  const safety='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق بولت للسلامة.\nشكرًا لتواصلك معي.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة';
+  assert.equal(fix(nonSafety,false),nonSafety);
+  assert.equal(fix(safety,true),safety);
 });
 
 test('a closing that is a sentence, not a signature, is never touched',()=>{
@@ -61,4 +64,40 @@ test('trailing blank lines and the rest of the text survive',()=>{
 test('empty text is returned unchanged',()=>{
   assert.equal(fix('',true),'');
   assert.equal(fix(null,false),null);
+});
+
+test('the intro follows the case type: safety says «من فريق بولت للسلامة»',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق السلامة.\nشكرًا لتواصلك معي.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة';
+  const out=fix(t,true);
+  assert.ok(out.includes('معك أحمد من فريق بولت للسلامة.'),out);
+  assert.equal(out.split('\n').pop(),'فريق بولت للسلامة');
+});
+
+test('a non-safety case with a safety intro is corrected to «من فريق بولت»',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق السلامة.\nشكرًا لتواصلك معي.\n\nتشرفت بخدمتك،\nفريق بولت';
+  const out=fix(t,false);
+  assert.ok(out.includes('معك أحمد من فريق بولت.'),out);
+  assert.ok(!out.includes('فريق السلامة'),out);
+});
+
+test('the intro keeps its own punctuation and the rest of the reply is untouched',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق بولت للسلامة.\nشكرًا لتواصلك معي.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة';
+  assert.equal(fix(t,true),t);
+});
+
+test('an apology with no signature gets «فريق بولت» appended and its wording is untouched',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nشكرًا لتواصلك معي.\n\nأعتذر عن الإزعاج الذي واجهته.';
+  const out=fix(t,false,true);
+  assert.equal(out,t+'\nفريق بولت');
+});
+
+test('without addSign a reply with no signature stays exactly as it is',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nشكرًا لتواصلك معي.\n\nأعتذر عن الإزعاج الذي واجهته.';
+  assert.equal(fix(t,false,false),t);
+  assert.equal(fix(t,false),t);
+});
+
+test('appending keeps trailing blank lines at the end',()=>{
+  const t='نص الرد.\n\n';
+  assert.equal(fix(t,false,true),'نص الرد.\nفريق بولت\n\n');
 });
