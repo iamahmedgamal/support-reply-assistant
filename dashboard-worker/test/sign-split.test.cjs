@@ -101,3 +101,27 @@ test('appending keeps trailing blank lines at the end',()=>{
   const t='نص الرد.\n\n';
   assert.equal(fix(t,false,true),'نص الرد.\nفريق بولت\n\n');
 });
+
+test('other intro wordings are recognised, not just «معك»',()=>{
+  const cases=[
+    ['هذا أحمد من فريق السلامة في Bolt.','هذا أحمد من فريق بولت للسلامة.'],
+    ['أتواصل معك من فريق السلامة في بولت.','أتواصل معك من فريق بولت للسلامة.'],
+    ['معك أحمد من فريق السلامة.','معك أحمد من فريق بولت للسلامة.']
+  ];
+  for(const [from,to] of cases){
+    const out=fix('حياك الله،\n'+from+'\nشكرًا.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة',true);
+    assert.ok(out.includes(to),from+' -> '+out);
+  }
+});
+
+test('every intro line is normalised, including a repeated one further down',()=>{
+  const t='حياك الله شريكنا {{اسم العميل}}،\nمعك أحمد من فريق السلامة.\nشكرًا لتواصلك معي.\nمعك أحمد من فريق السلامة.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة';
+  const out=fix(t,true);
+  assert.ok(!out.includes('من فريق السلامة'),out);
+  assert.equal((out.match(/من فريق بولت للسلامة/g)||[]).length,2);
+});
+
+test('a long sentence that mentions the team in passing is left alone',()=>{
+  const t='حياك الله،\nتم إبلاغ فريق السلامة من جهتنا وسيتم التواصل معك قريبًا جدًا بإذن الله في أقرب وقت ممكن.';
+  assert.equal(fix(t,true),t);
+});
