@@ -2743,6 +2743,35 @@ if (typeof document !== 'undefined' && document.body) {
     return { name: d.name, m, f };
   }
 
+  /* بصمة الكود اللي الصفحة شغالة بيه: السكربتات بتتحمّل بـ?v=<hash> من السيرفر،
+     والنشر مرفوض لو البصمة دي أقدم من المنشور (تاب قديم ميفضلش ينشر بقواعد قديمة). */
+  const BUILD_ORDER = ["app.js", "procedures.js", "cases.js", "templates.js"];
+  const LOADED_BUILD = (() => {
+    const map = {};
+    try {
+      for (const el of document.querySelectorAll("script[src]")) {
+        const m = String(el.getAttribute("src") || "").match(/([a-z]+\.js)(?:\?v=([^&]*))?$/);
+        if (m && BUILD_ORDER.includes(m[1])) map[m[1]] = m[2] || "";
+      }
+    } catch (e) {}
+    return map;
+  })();
+  function buildKey(map) { return BUILD_ORDER.map((n) => (map && map[n]) || "").join("-"); }
+  async function currentBuildKey() {
+    try {
+      const r = await fetch("/api/build", { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) return null;
+      return buildKey(await r.json());
+    } catch (e) { return null; }
+  }
+  const STALE_CODE = "حدّث الصفحة الأول — الكود اللي في الصفحة أقدم من المنشور، والنشر اتوقف";
+  /* null = مقدرناش نتأكد (مفيش نشر) · "" = تمام · غير كده = بصمة الصفحة أقدم */
+  async function staleCodeReason() {
+    const live = await currentBuildKey();
+    if (!live) return null;
+    return live === buildKey(LOADED_BUILD) ? "" : STALE_CODE;
+  }
+
   function buildLibraryExport() {
     const procs = window.PROCEDURES || {};
     const workflowRanks=new Map(),caseRanks=new Map();
@@ -2871,6 +2900,9 @@ if (typeof document !== 'undefined' && document.body) {
       const stamp = (state.store && state.store.updated) || "none";
       if (stamp === libSent) return true;
       const status = $("#sync-status");
+      const stale = await staleCodeReason();
+      if (stale === null) { if (status) status.textContent = "اتحفظت التعديلات، لكن النشر متوقف: مش قادر أتأكد إن الصفحة شغالة بأحدث كود"; return false; }
+      if (stale) { if (status) status.textContent = stale; return false; }
       const data = buildLibraryExport();
       const text = JSON.stringify(data, null, 2);
       if (text.length > 12 * 1024 * 1024) {
@@ -2888,7 +2920,7 @@ if (typeof document !== 'undefined' && document.body) {
         return false;
       }
       const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
-        headers: { "content-type": "application/json" }, body: text });
+        headers: { "content-type": "application/json", "x-bolt-build": buildKey(LOADED_BUILD) }, body: text });
       if (res.ok) { libSent = stamp; return true; }
       // A save that reached the store but not the Windows library must say so.
       if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز فشل (كود " + res.status + ") — اضغط «مزامنة مكتبة ويندوز»";
@@ -3018,6 +3050,9 @@ if (typeof document !== 'undefined' && document.body) {
       const btn=$("#sync-library"),msg=$("#sync-status");
       btn.disabled=true;msg.textContent="جاري التحقق من النسخة المنشورة…";
       try{
+        const staleCode=await staleCodeReason();
+        if(staleCode===null){msg.textContent="النشر متوقف: مش قادر أتأكد إن الصفحة شغالة بأحدث كود — حدّث الصفحة وجرّب تاني.";return;}
+        if(staleCode){msg.textContent=staleCode;return;}
         const fresh=await api("/api/store");
         if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale");
         const data=buildLibraryExport();
@@ -3030,7 +3065,8 @@ if (typeof document !== 'undefined' && document.body) {
           msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
         }
         const payload=JSON.stringify(data);
-        await api("/api/library",{method:"POST",body:payload});
+        const pubRes=await fetch("/api/library",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-bolt-build":buildKey(LOADED_BUILD)},body:payload});
+        if(pubRes.status===409){const e=await pubRes.json().catch(()=>({}));msg.textContent=e&&e.error==="stale-code"?STALE_CODE:"اتوقفت المزامنة — المكتبة اتغيّرت، حدّث الصفحة وجرّب تاني.";return;}
         const publishedCount=new Set(data.cases.flatMap(c=>(c.replies||[]).map(r=>r.id))).size;
         publishedIdsCache=null;
         msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(publishedCount)+" رد";
