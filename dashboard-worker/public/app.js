@@ -2677,6 +2677,26 @@ if (typeof document !== 'undefined' && document.body) {
   const SIGN_SAFETY = "فريق بولت للسلامة";
   const TEAM_BOLT = "من فريق بولت";
   const TEAM_SAFETY = "من فريق بولت للسلامة";
+  /* سطر الشكر جزء من إطار الرد (قرار أحمد، ٢٢ ديسمبر): بيتضاف بس للردود اللي فيها
+     تحية + إنترو وناقصها سطر الشكر. الاعتذارات القصيرة والإشعارات اللي بتبدأ بالاعتذار
+     على طول ما بتتلمسش، ومفيش كلام زيادة بيتحط فوق إشعار. */
+  const GREET_RE = /^(حياك الله|مرحبا|مرحبًا|أهلا|أهلاً|السلام عليكم|هلا)/;
+  const INTRO_LINE_RE = /^(معك\s|هذا\s|هذه\s|أتواصل معك\s)/;
+  const THANKS_RE = /شكر(?:ًا|اً|ا)[^\n]{0,25}(?:تواصل|التواصل|تقديم|مرورك)/;
+  const THANKS_LINE = "شكرًا لتواصلك معي.";
+  function ensureThanks(text) {
+    if (text == null) return text;
+    const lines = String(text).split("\n");
+    const body = lines.filter((l) => l.trim());
+    if (!body.length) return text;
+    if (THANKS_RE.test(text)) return text;
+    if (!GREET_RE.test(body[0].trim())) return text;
+    const idx = lines.findIndex((l) => INTRO_LINE_RE.test(l.trim()));
+    if (idx < 0) return text;
+    lines.splice(idx + 1, 0, THANKS_LINE);
+    return lines.join("\n");
+  }
+
   const TEAM_RE = /من فريق\s+(?:السلامة|بولت\s+للسلامة|بولت)(?:\s+في\s+(?:بولت|Bolt))?/;
   function normalizeSign(text, safety, addSign) {
     if (text == null) return text;
@@ -2720,7 +2740,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (isF && !hasF) out = applyGender(out || "", "f");
     if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
-    return normalizeSign(withAgent(normName(out || "")).trim(), !!safety, !!addSign).trim();
+    return normalizeSign(ensureThanks(withAgent(normName(out || "")).trim()), !!safety, !!addSign).trim();
   }
 
   function compFor(r) {
