@@ -2748,6 +2748,18 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
+  /* بلاسهولدرز مكسورة وتواريخ وهمية: بتتصلّح لبلاسهولدر حقيقي بيتعبّى، مش نص ثابت.
+     (مراجعة جيمناي، ٢٢ ديسمبر) */
+  function fixBrokenPlaceholders(text) {
+    return String(text == null ? "" : text)
+      .replace(/لمدة\s*\(\s*\)/g, "لمدة {{المدة}}")
+      .replace(/لمدة\s*\(\s*\)/g, "لمدة {{المدة}}")
+      .replace(/\b00\/00\/2025\b/g, "{{التاريخ}}")
+      .replace(/\(اذكر التاريخ\)/g, "{{التاريخ}}")
+      .replace(/\[اذكر التاريخ\]/g, "{{التاريخ}}")
+      .replace(/(\[اسم الطرف المتهم\])\s*\1/g, "$1")
+      .replace(/\{\{اسم العميل\}\}\s*(\[اسم الطرف المتهم\])/g, "{{اسم العميل}}");
+  }
   /* المفقودات (قرار أحمد، ٢٢ ديسمبر): مفيش بلاسهولدر لاسم الغرض — العميل هو اللي قاله. */
   function fixLostPlaceholders(text) {
     return String(text == null ? "" : text)
@@ -2757,10 +2769,12 @@ if (typeof document !== 'undefined' && document.body) {
 
   const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن|إيقاف الحساب|ايقاف الحساب|إيقاف حسابك|تعليق حساب)/;
   /* الحوادث: رد الكابتن هو رسالة بنبدأها إحنا (مش رد على تواصل منه)، فممنوع فيها سطر الشكر. */
+  const OUTBOUND_BODY_RE = /(تم تعليق حسابك|تم إيقاف حسابك|تم حظر حسابك|سيتم حظر حسابك|تم التحقق من البلاغ)/;
   function isOutboundReply(c, r) {
     if (OUTBOUND_TITLE_RE.test(String(c.title || "") + " " + String(r.title || ""))) return true;
     const kind = String(r.kind || "");
-    return kind === "captain" && /حادث|إصابة/.test(String(c.title || ""));
+    if (kind === "captain" && /حادث|إصابة/.test(String(c.title || ""))) return true;
+    return OUTBOUND_BODY_RE.test(String(r.body || ""));
   }
   function ensureThanks(text, outbound) {
     if (text == null) return text;
@@ -2822,6 +2836,7 @@ if (typeof document !== 'undefined' && document.body) {
     let ready = withAgent(normName(out || "")).trim();
     if (outbound) ready = dropThanks(ready); else ready = ensureThanks(ready, false);
     ready = fixLostPlaceholders(ready);
+    ready = fixBrokenPlaceholders(ready);
     return normalizeSign(ready, !!safety, !!addSign).trim();
   }
 
