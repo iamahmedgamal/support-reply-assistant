@@ -2769,12 +2769,15 @@ if (typeof document !== 'undefined' && document.body) {
 
   const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن|إيقاف الحساب|ايقاف الحساب|إيقاف حسابك|تعليق حساب)/;
   /* الحوادث: رد الكابتن هو رسالة بنبدأها إحنا (مش رد على تواصل منه)، فممنوع فيها سطر الشكر. */
-  const OUTBOUND_BODY_RE = /(تم تعليق حسابك|تم إيقاف حسابك|تم حظر حسابك|سيتم حظر حسابك|تم التحقق من البلاغ)/;
-  function isOutboundReply(c, r) {
+  const OUTBOUND_BODY_RE = /(تم تعليق حسابك|تم إيقاف حسابك|تم حظر حسابك|سيتم حظر حسابك)/;
+  /* الصادرة = إحنا اللي بدأنا. مش كل رد فيه «تم تعليق حسابك» صادر: في «حسابي محظور»
+     العميل هو اللي سأل. الإشارة الصح: رد كابتن في حالة سلامة بيبلّغه بإجراء على حسابه. */
+  function isOutboundReply(c, r, safetyCase) {
     if (OUTBOUND_TITLE_RE.test(String(c.title || "") + " " + String(r.title || ""))) return true;
     const kind = String(r.kind || "");
-    if (kind === "captain" && /حادث|إصابة/.test(String(c.title || ""))) return true;
-    return OUTBOUND_BODY_RE.test(String(r.body || ""));
+    if (kind !== "captain") return false;
+    if (/حادث|إصابة/.test(String(c.title || ""))) return true;
+    return !!safetyCase && OUTBOUND_BODY_RE.test(String(r.body || ""));
   }
   function ensureThanks(text, outbound) {
     if (text == null) return text;
@@ -2934,7 +2937,7 @@ if (typeof document !== 'undefined' && document.body) {
         const hub = secHub[c.section];
         const safetyCase = hub === "hub-safety";
         const signIfMissing = hub === "hub-apology";
-        const outbound = isOutboundReply(c, r);
+        const outbound = isOutboundReply(c, r, safetyCase);
         const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing, outbound), f: composeReady(rEff, "f", null, safetyCase, signIfMissing, outbound) };
         if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
           ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
