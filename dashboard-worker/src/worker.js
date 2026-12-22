@@ -583,7 +583,7 @@ async function handleApi(req, env, url) {
       });
       const t = String(out && (out.response || out.result || out.text) || "").trim();
       if (!t) return json({ error: "empty translation" }, 502);
-      const prefix=greeting ? "Hello"+(greeting[1]?" "+greeting[1]:"")+",\n\n" : "";
+      const prefix=greeting ? "Dear"+(greeting[1]?" "+greeting[1]:"")+",\n\n" : "";
       return json({ ok: true, text: prefix+t });
     } catch (e) {
       return json({ error: "translate failed" }, 502);
