@@ -2716,7 +2716,13 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/\{\{\s*الغرض المفقود\s*\}\}/g, "الغرض المفقود");
   }
 
-  const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن)/;
+  const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن|إيقاف الحساب|ايقاف الحساب|إيقاف حسابك|تعليق حساب)/;
+  /* الحوادث: رد الكابتن هو رسالة بنبدأها إحنا (مش رد على تواصل منه)، فممنوع فيها سطر الشكر. */
+  function isOutboundReply(c, r) {
+    if (OUTBOUND_TITLE_RE.test(String(c.title || "") + " " + String(r.title || ""))) return true;
+    const kind = String(r.kind || "");
+    return kind === "captain" && /حادث|إصابة/.test(String(c.title || ""));
+  }
   function ensureThanks(text, outbound) {
     if (text == null) return text;
     if (outbound) return text;
@@ -2874,7 +2880,7 @@ if (typeof document !== 'undefined' && document.body) {
         const hub = secHub[c.section];
         const safetyCase = hub === "hub-safety";
         const signIfMissing = hub === "hub-apology";
-        const outbound = OUTBOUND_TITLE_RE.test(String(c.title || "") + " " + String(r.title || ""));
+        const outbound = isOutboundReply(c, r);
         const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing, outbound), f: composeReady(rEff, "f", null, safetyCase, signIfMissing, outbound) };
         if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
           ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
