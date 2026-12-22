@@ -2693,6 +2693,21 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/Best wishes/gi, "Best regards");
   }
   /* الصادرة: إحنا اللي بدأنا التواصل — ممنوع فيها «شكرًا لتواصلك». */
+  function dropThanks(text) {
+    return String(text == null ? "" : text)
+      .split("\n")
+      .filter((l) => !THANKS_RE.test(l))
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+  /* المفقودات (قرار أحمد، ٢٢ ديسمبر): مفيش بلاسهولدر لاسم الغرض — العميل هو اللي قاله. */
+  function fixLostPlaceholders(text) {
+    return String(text == null ? "" : text)
+      .replace(/\{\{\s*اسم الغرض\s*\}\}/g, "غرضك")
+      .replace(/\{\{\s*الغرض المفقود\s*\}\}/g, "الغرض المفقود");
+  }
+
   const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن)/;
   function ensureThanks(text, outbound) {
     if (text == null) return text;
@@ -2751,7 +2766,10 @@ if (typeof document !== 'undefined' && document.body) {
     if (isF && !hasF) out = applyGender(out || "", "f");
     if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
-    return normalizeSign(ensureThanks(withAgent(normName(out || "")).trim(), !!outbound), !!safety, !!addSign).trim();
+    let ready = withAgent(normName(out || "")).trim();
+    if (outbound) ready = dropThanks(ready); else ready = ensureThanks(ready, false);
+    ready = fixLostPlaceholders(ready);
+    return normalizeSign(ready, !!safety, !!addSign).trim();
   }
 
   function compFor(r) {
