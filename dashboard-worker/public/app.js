@@ -2836,6 +2836,25 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
+  /* إملاء ونحو ثابتين (٢٢ ديسمبر): أي نشر بيعيد تطبيقهم، فمش بيرجعوا بمرور الوقت. */
+  const STYLE_FIXES = [
+    [/نحن\s+نتواصل\s+معك/g, "نتواصل معك"],
+    [/نحن\s+تواصل\s+معك/g, "نتواصل معك"],
+    [/لايوجد/g, "لا يوجد"], [/لايمكن/g, "لا يمكن"],
+    [/اكثر/g, "أكثر"], [/اقل/g, "أقل"], [/اجراء/g, "إجراء"], [/ابلاغ/g, "إبلاغ"],
+    [/ارسال/g, "إرسال"], [/الى\s/g, "إلى "], [/اذا\s/g, "إذا "],
+    [/بأنني/g, "بأننا"], [/في حالة\s+تلقيت/g, "في حالة تلقينا"],
+    [/لا\s+أعمل\s+في/g, "لا نعمل في"],
+  ];
+  const PAST_VERBS = 'تلقيت|رصدت|لاحظت|تأكدت|أرسلت|تواصلت|تحققت|وجدت|قررت|اتخذت|بلغت|استلمت|أغلقت|حولت|راجعت|سجلت|أضفت|ألغيت|أكدت|نصحت';
+  function fixArabicStyle(text) {
+    let out = String(text == null ? "" : text);
+    const afterLaqad = new RegExp('(لقد|قد)(\\s+)(' + PAST_VERBS + ')(?=$|[\\s،.:؛!؟()])', 'g');
+    out = out.replace(afterLaqad, (m, p, sp, w) => p + sp + (w.endsWith('ت') ? w.slice(0, -1) + 'نا' : w));
+    out = out.replace(/(^|[\s،.])(و?أفيدك)/g, (m, pre, w) => pre + (w.charAt(0) === 'و' ? 'ونفيدك' : 'نفيدك'));
+    for (const [re, to] of STYLE_FIXES) out = out.replace(re, to);
+    return out;
+  }
   /* بلاسهولدرز مكسورة وتواريخ وهمية: بتتصلّح لبلاسهولدر حقيقي بيتعبّى، مش نص ثابت.
      (مراجعة جيمناي، ٢٢ ديسمبر) */
   function fixBrokenPlaceholders(text) {
@@ -2930,6 +2949,7 @@ if (typeof document !== 'undefined' && document.body) {
     ready = fixLostPlaceholders(ready);
     ready = fixBrokenPlaceholders(ready);
     ready = employeeVoice(ready);
+    ready = fixArabicStyle(ready);
     return normalizeSign(ready, !!safety, !!addSign).trim();
   }
 
