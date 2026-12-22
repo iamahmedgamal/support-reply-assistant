@@ -350,6 +350,46 @@ async function publishLibrary(env, text) {
 }
 __name(saveLibrary, "saveLibrary");
 __name2(saveLibrary, "saveLibrary");
+// بصمة الكود المنشور: الصفحة بتحمّل السكربتات بالبصمة (?v=<hash>)، والنشر مرفوض لو الكود
+// اللي في الصفحة أقدم من المنشور — عشان تاب قديم ما ينشرش بقواعد قديمة.
+var BUILD_CACHE = null;
+var BUILD_ORDER = ["app.js", "procedures.js", "cases.js", "templates.js"];
+async function sha16(text) {
+  const buf = await crypto.subtle.digest("SHA-256", enc.encode(String(text || "")));
+  const b = new Uint8Array(buf);
+  let out = "";
+  for (let i = 0; i < 8; i++) out += b[i].toString(16).padStart(2, "0");
+  return out;
+}
+__name(sha16, "sha16");
+__name2(sha16, "sha16");
+async function buildInfo(env) {
+  if (BUILD_CACHE && Date.now() - BUILD_CACHE.at < 6e4) return BUILD_CACHE.v;
+  const v = {};
+  for (const name of BUILD_ORDER) {
+    let text = "";
+    try {
+      if (name === "app.js") {
+        const r = await env.ASSETS.fetch(new Request("https://assets.internal/" + name));
+        text = await r.text();
+      } else {
+        text = await env.STORE.get("data:" + name) || "";
+      }
+    } catch (e) {
+      text = "";
+    }
+    v[name] = await sha16(text);
+  }
+  BUILD_CACHE = { at: Date.now(), v };
+  return v;
+}
+__name(buildInfo, "buildInfo");
+__name2(buildInfo, "buildInfo");
+function buildKey(info) {
+  return BUILD_ORDER.map((n) => info && info[n] || "").join("-");
+}
+__name(buildKey, "buildKey");
+__name2(buildKey, "buildKey");
 var json = /* @__PURE__ */ __name2((data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
@@ -417,6 +457,9 @@ async function handleApi(req, env, url) {
     });
   }
   if (path === "/api/library" && req.method === "POST") {
+    const info = await buildInfo(env);
+    const sent = String(req.headers.get("x-bolt-build") || "");
+    if (sent !== buildKey(info)) return json({ error: "stale-code", current: buildKey(info), sent }, 409);
     const text = await req.text();
     if (!isOwner) {
       const cur = libReplyCount(await env.STORE.get(LIB_KEY));
@@ -554,6 +597,11 @@ var worker_default = {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
+      if (url.pathname === "/api/build") {
+        const res3 = json(await buildInfo(env));
+        for (const [k, v] of Object.entries(SEC_HEADERS)) res3.headers.set(k, v);
+        return res3;
+      }
       const res2 = await handleApi(req, env, url);
       for (const [k, v] of Object.entries(SEC_HEADERS)) res2.headers.set(k, v);
       return res2;
@@ -590,6 +638,21 @@ var worker_default = {
       const res2 = page ? new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : new Response(role2 ? "not found" : "unauthorized", { status: role2 ? 404 : 401, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
       for (const [k, v] of Object.entries(SEC_HEADERS)) res2.headers.set(k, v);
       return res2;
+    }
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      const info = await buildInfo(env);
+      const pageReq = new Request(new URL("/index.html", url).toString(), { headers: req.headers });
+      const res0 = await env.ASSETS.fetch(pageReq);
+      let html = await res0.text();
+      for (const name of BUILD_ORDER) {
+        const esc = name.replace(/\./g, "\\.");
+        html = html.replace(new RegExp('(src="[^"]*' + esc + ')(\\?v=[^"]*)?"', "g"), "$1?v=" + info[name] + '"');
+      }
+      const out2 = new Response(html, { status: res0.status });
+      out2.headers.set("content-type", "text/html; charset=utf-8");
+      out2.headers.set("cache-control", "no-store");
+      for (const [k, v] of Object.entries(SEC_HEADERS)) out2.headers.set(k, v);
+      return out2;
     }
     const res = await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
