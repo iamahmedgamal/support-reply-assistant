@@ -2794,9 +2794,12 @@ if (typeof document !== 'undefined' && document.body) {
   const NAME_TOKEN = "{{اسم العميل}}";
   const normName = (t) => String(t || "").replace(/\{\{\s*name\s*\}\}/g, NAME_TOKEN);
   const withAgent = (t) => String(t || "").replace(/معك (?:أحمد|\{\{اسم الموظف\}\}) /g, `معك ${agentName()} `);
-  /* الإنجليزي بنفس الميكانيزم: «This is {{اسم الموظف}}» بيتحوّل لاسم الموظف وقت النشر. */
+  /* الإنجليزي بنفس الميكانيزم: «This is {{اسم الموظف}}» بيتحوّل لاسم الموظف وقت النشر.
+     الاسم في النص الإنجليزي لازم يكون إنجليزي: agentName() عربي، فكان بيحطّ «أحمد» جوه ٧٦٤ رد إنجليزي. */
+  const agentNameEn = () => (settings().agentNameEn || "").trim() || "Ahmed";
   const withAgentEn = (t) => String(t || "")
-    .replace(/This is (?:Ahmed|\{\{\s*اسم الموظف\s*\}\})/g, `This is ${agentName()}`);
+    .replace(/This is (?:Ahmed|أحمد|\{\{\s*اسم الموظف\s*\}\})/g, `This is ${agentNameEn()}`)
+    .replace(/أحمد/g, agentNameEn());
 
   /* الإنترو والتوقيع بيتظبطوا على نوع الكيس (حكم أحمد، ٢٢ ديسمبر ٢٠٢٦):
      سيفتي/حوادث → «معك أحمد من فريق بولت للسلامة» … «فريق بولت للسلامة»
@@ -2816,7 +2819,11 @@ if (typeof document !== 'undefined' && document.body) {
   const THANKS_LINE = "شكرًا لتواصلك معي.";
   /* الإنجليزي (قرار أحمد، ٢٢ ديسمبر): Dear مش Hello · Best regards مش Kind regards. */
   function fixEnglish(text) {
-    return String(text == null ? "" : text)
+    let t = String(text == null ? "" : text)
+      /* الاسم العربي جوه نص إنجليزي: يتحوّل لاسم إنجليزي (withAgentEn بيظبطه على اسم الموظف). */
+      .replace(/This is (?:أحمد|\{\{\s*اسم الموظف\s*\}\})/g, "This is Ahmed")
+      .replace(/أحمد/g, "Ahmed")
+      .replace(/،/g, ",")
       .replace(/^\s*Hello\b/i, "Dear")
       .replace(/^\s*Hi\b/i, "Dear")
       .replace(/Kind regards/gi, "Best regards")
@@ -2829,6 +2836,35 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/I expect all/gi, "Bolt expects all")
       .replace(/I require all/gi, "Bolt requires all")
       .replace(/my team/gi, "the team");
+    /* (١) سطر الشكر ميتكررش: «Thank you for contacting me.» وبعدها «I'm glad you contacted me.»
+       نفس المعنى مرتين ورا بعض. */
+    if (/Thank you for contacting (us|me)/i.test(t)) {
+      t = t.replace(/(I'm|I am|We're|We are)\s+glad\s+(you contacted|to hear from)\s+(us|me)\.\s*/gi, "");
+    }
+    /* (٢) صوت واحد في الرد: «This is [اسم]» = متكلم مفرد، فممنوع we/our/us معاه. */
+    if (/This is\s+\S+/.test(t)) {
+      t = t.replace(/\bwe're\b/gi, "I'm").replace(/\bwe are\b/gi, "I am").replace(/\bwe were\b/gi, "I was")
+        .replace(/\bwe've\b/gi, "I've").replace(/\bwe have\b/gi, "I have").replace(/\bwe'll\b/gi, "I will")
+        .replace(/\bwe'd\b/gi, "I would").replace(/\bourselves\b/gi, "myself")
+        .replace(/\bour\b/gi, "my").replace(/\bours\b/gi, "mine").replace(/\bus\b/g, "me")
+        .replace(/\bwe\b/gi, "I");
+    }
+    /* (٣) أول حرف في أي جملة كبير — بعد نقطة أو في أول سطر. */
+    t = t.replace(/(^|[.!?]\s+|\n\s*)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    /* (٤) مفيش مسافة قبل علامة ترقيم. */
+    t = t.replace(/[ \t]+([.,;:!?])/g, "$1");
+    /* (٥) عبارة عربية بين علامتي تنصيص ومعاها ترجمتها الإنگليزية: الإنجليزية بس تفضل. */
+    t = t.replace(/[“"]([^”"]*[\u0600-\u06FF][^”"]*)[”"]\s*\(([^)]*)\)/g, (m, ar, eng) => (/[A-Za-z]/.test(eng) ? `“${eng}”` : m));
+    /* (٦) تحية مكرّرة أو سطر «Return» جوه نص إنگليزي. */
+    if ((t.match(/^\s*Dear\b/gim) || []).length > 1) {
+      let seen = false;
+      t = t.split("\n").filter((l) => {
+        if (/^\s*Dear\b/i.test(l)) { if (seen) return false; seen = true; }
+        return true;
+      }).join("\n");
+    }
+    t = t.split("\n").filter((l) => !/^\s*Return\s*$/.test(l)).join("\n");
+    return t;
   }
   /* الصادرة: إحنا اللي بدأنا التواصل — ممنوع فيها «شكرًا لتواصلك». */
   function dropThanks(text) {

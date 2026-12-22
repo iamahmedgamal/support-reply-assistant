@@ -39,3 +39,44 @@ test('empty and null are safe',()=>{
   assert.equal(fix(''),'');
   assert.equal(fix(null),'');
 });
+
+test('duplicate thanks line is dropped when the frame already thanked',()=>{
+  const t="Dear {{اسم العميل}},\nThis is Ahmed from the Bolt team.\nThank you for contacting me.\n\nI'm glad you contacted me. You have been unsubscribed from all Bolt marketing messages.\n\nBest regards,\nBolt Support Team";
+  const out=fix(t);
+  assert.ok(!/glad you contacted me/i.test(out),'duplicate glad line must go');
+  assert.ok(/You have been unsubscribed/.test(out));
+  assert.ok(/Thank you for contacting me\./.test(out));
+});
+
+test('one voice: a personal intro never switches to we/our/us',()=>{
+  const out=fix("Dear {{اسم العميل}},\nThis is Ahmed from the Bolt team.\n\nwe're glad to help. Our team reviewed your trip and we will call you.");
+  assert.ok(!/\bwe\b|\bour\b|\bus\b|we're/i.test(out),"no plural voice next to a personal intro: "+out);
+  assert.ok(/I'm glad to help/.test(out));
+  assert.ok(/My team reviewed/.test(out));
+});
+
+test('every sentence starts with a capital letter',()=>{
+  assert.equal(fix("Dear {{اسم العميل}},\nBody one. body two. body three."),"Dear {{اسم العميل}},\nBody one. Body two. Body three.");
+});
+
+test('no space before punctuation',()=>{
+  assert.equal(fix("Dear {{اسم العميل}},\nBody text , with a comma ."),"Dear {{اسم العميل}},\nBody text, with a comma.");
+});
+
+test('an Arabic quoted phrase keeps only its English gloss',()=>{
+  const out=fix('If you agree, reply: “أوافق على المشاركة” (I agree to share).');
+  assert.ok(!/[\u0600-\u06FF]/.test(out.replace(/\{\{[^}]*\}\}/g,'')),'no Arabic left: '+out);
+  assert.ok(/“I agree to share”/.test(out),out);
+});
+
+test('a second Dear line and a stray Return line are dropped',()=>{
+  const out=fix('Dear {{اسم العميل}},\nThis is Ahmed.\n\nReturn\n\nDear {{اسم العميل}},\n\nThank you for submitting your request.');
+  assert.equal((out.match(/^\s*Dear\b/gim)||[]).length,1,'one greeting only: '+out);
+  assert.ok(!/^\s*Return\s*$/m.test(out));
+  assert.ok(/Thank you for submitting your request/.test(out));
+});
+
+test('a reply with a personal intro never keeps an Arabic letter',()=>{
+  const out=fix('Dear {{اسم العميل}},\nThis is أحمد from the Bolt team.\nThank you.');
+  assert.ok(!/[\u0600-\u06FF]/.test(out.replace(/\{\{[^}]*\}\}/g,'')),out);
+});
