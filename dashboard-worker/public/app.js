@@ -285,6 +285,16 @@ function refineCourtesy(value,kind) {
     "تحقيق": "تحقيق", "investigation": "تحقيق", "شكوى": "شكو", "شكوي": "شكو", "شكاوي": "شكو",
     "اعتذار": "اعتذر", "اعتذر": "اعتذر", "اسف": "اعتذر", "sorry": "اعتذر",
     "تعويضه": "عوض", "مبلغا": "مبلغ", "بيانات": "بيان", "معلومات": "بيان", "data": "بيان",
+    /* (٢٢ ديسمبر) مجموعات أحمد: كل الكلمات دي بتوصل لنفس الحالة */
+    "اتوبيس": "مركب", "باص": "مركب", "bus": "مركب", "vehicle": "مركب",
+    "درايفر": "كابتن", "driver": "كابتن", "كابتن": "كابتن",
+    "خبطه": "حادث", "خبطة": "حادث", "صدمه": "حادث", "collision": "حادث",
+    "نعتذر": "اعتذر", "معذره": "اعتذر", "apologize": "اعتذر", "apology": "اعتذر",
+    "تعليق": "ايقاف", "معلق": "ايقاف", "موقف": "ايقاف", "suspended": "ايقاف",
+    "تحصيل": "مبلغ", "مستحق": "مبلغ", "cash": "مبلغ", "amount": "مبلغ", "money": "مبلغ",
+    "عنوان": "موقع", "مكان": "موقع", "لوكيشن": "موقع", "location": "موقع", "address": "موقع",
+    "ايذاء": "ايذا", "اذيه": "ايذا", "harm": "ايذا", "abuse": "ايذا",
+    "ضاعت": "مفقود", "ضاع": "مفقود", "نسي": "مفقود", "فقدان": "مفقود", "missing": "مفقود",
   };
 
   const arNorm = (s) => (s || "")
@@ -295,7 +305,10 @@ function refineCourtesy(value,kind) {
     .replace(/\s+/g, " ").trim().toLowerCase();
 
   const wordTok = (w) => {
-    if (w.length > 3 && w.startsWith("ال")) w = w.slice(2);
+    /* «والسيارة» و«بالعربية» و«للراكب»: نشيل حرف الجر و«ال» قبل المطابقة */
+    for (const pre of ["وال", "بال", "كال", "فال", "لل", "ال"]) {
+      if (w.length > pre.length + 1 && w.startsWith(pre)) { w = w.slice(pre.length); break; }
+    }
     return SYN[w] || w;
   };
   /* كلمات وظيفية مش بتفرق في البحث — بنشيلها قبل المطابقة */
@@ -1241,6 +1254,24 @@ if (typeof document !== 'undefined' && document.body) {
     return matched >= need ? total * (1 + matched / qtoks.length) : 0;
   }
 
+  /* مفيش نتيجة؟ منرجعش «مفيش» — بنجيب أقرب ٣ حالات بمطابقة مخففة. */
+  function nearestCases(items, qtoks, n = 3) {
+    if (!items.length || !qtoks.length) return [];
+    const relaxed = items.map((c) => {
+      let s = 0;
+      for (const q of qtoks) {
+        for (const [words, weight] of [[c._tt, 2.4], [c._bt, 1]]) {
+          for (const w of words) {
+            const short = Math.min(w.length, q.length);
+            if (short >= 3 && (w.includes(q) || q.includes(w) || lev(q, w) <= 2)) { s += weight; break; }
+          }
+        }
+      }
+      return { c, s };
+    }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+    return relaxed.slice(0, n).map((x) => x.c);
+  }
+
   /* بنسيب أقرب نتائج بس: اللي سكوره أقل من 35% من أحسن نتيجة ضوضاء */
   function trimScored(list) {
     if (!list.length) return list;
@@ -1253,10 +1284,11 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.q) {
       const q = tok(state.q);
       if (q.length) {
-        items = trimScored(items.map((c) => ({ c, s: scoreCase(c, q) }))
+        const hits = trimScored(items.map((c) => ({ c, s: scoreCase(c, q) }))
           .filter((x) => x.s > 0)
           .sort((a, b) => b.s - a.s))
           .map((x) => x.c);
+        items = hits.length ? hits : nearestCases(items, q, 3);
       }
     }
     if (!state.q) items=ranked(items,state.store.layout?.caseOrder?.[state.section],c=>familyKey(c));
@@ -1351,10 +1383,14 @@ if (typeof document !== 'undefined' && document.body) {
   function searchMatches(eligible=state.cases) {
     const q = tok(state.hq);
     if (!q.length) return [];
-    return trimScored(eligible.map((c) => ({ c, s: scoreCase(c, q) }))
+    const hits = trimScored(eligible.map((c) => ({ c, s: scoreCase(c, q) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s))
       .map((x) => x.c);
+    if (hits.length) { state.searchFallback = false; return hits; }
+    const near = nearestCases(eligible, q, 3);
+    state.searchFallback = near.length > 0;
+    return near;
   }
   function searchReplyEligible(c,r,kind,english,status){
     if(r.fragment|| (kind&&r.kind!==kind))return false;
@@ -1379,6 +1415,12 @@ if (typeof document !== 'undefined' && document.body) {
     const list = $("#search-list");
     list.innerHTML = "";
     if (!items.length) { list.innerHTML = '<div class="list-empty">مفيش نتائج. جرّب كلمة تانية.</div>'; return; }
+    if (state.searchFallback) {
+      const note = document.createElement("div");
+      note.className = "list-note";
+      note.textContent = "مفيش تطابق حرفي — دي أقرب الحالات لكلمة «" + state.hq + "».";
+      list.append(note);
+    }
     const frag = document.createDocumentFragment();
     for(const c of groupedCases(items)) {
       const row=rowEl(c,true);
