@@ -2684,8 +2684,19 @@ if (typeof document !== 'undefined' && document.body) {
   const INTRO_LINE_RE = /^(معك\s|هذا\s|هذه\s|أتواصل معك\s)/;
   const THANKS_RE = /شكر(?:ًا|اً|ا)[^\n]{0,25}(?:تواصل|التواصل|تقديم|مرورك)/;
   const THANKS_LINE = "شكرًا لتواصلك معي.";
-  function ensureThanks(text) {
+  /* الإنجليزي (قرار أحمد، ٢٢ ديسمبر): Dear مش Hello · Best regards مش Kind regards. */
+  function fixEnglish(text) {
+    return String(text == null ? "" : text)
+      .replace(/^\s*Hello\b/i, "Dear")
+      .replace(/^\s*Hi\b/i, "Dear")
+      .replace(/Kind regards/gi, "Best regards")
+      .replace(/Best wishes/gi, "Best regards");
+  }
+  /* الصادرة: إحنا اللي بدأنا التواصل — ممنوع فيها «شكرًا لتواصلك». */
+  const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن)/;
+  function ensureThanks(text, outbound) {
     if (text == null) return text;
+    if (outbound) return text;
     const lines = String(text).split("\n");
     const body = lines.filter((l) => l.trim());
     if (!body.length) return text;
@@ -2734,13 +2745,13 @@ if (typeof document !== 'undefined' && document.body) {
     return lines.join("\n");
   }
 
-  function composeReady(r, gender, extra, safety, addSign) {
+  function composeReady(r, gender, extra, safety, addSign, outbound) {
     const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
     if (isF && !hasF) out = applyGender(out || "", "f");
     if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
-    return normalizeSign(ensureThanks(withAgent(normName(out || "")).trim()), !!safety, !!addSign).trim();
+    return normalizeSign(ensureThanks(withAgent(normName(out || "")).trim(), !!outbound), !!safety, !!addSign).trim();
   }
 
   function compFor(r) {
@@ -2837,7 +2848,8 @@ if (typeof document !== 'undefined' && document.body) {
         const hub = secHub[c.section];
         const safetyCase = hub === "hub-safety";
         const signIfMissing = hub === "hub-apology";
-        const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing), f: composeReady(rEff, "f", null, safetyCase, signIfMissing) };
+        const outbound = OUTBOUND_TITLE_RE.test(String(c.title || "") + " " + String(r.title || ""));
+        const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing, outbound), f: composeReady(rEff, "f", null, safetyCase, signIfMissing, outbound) };
         if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
           ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
         }
@@ -2850,7 +2862,7 @@ if (typeof document !== 'undefined' && document.body) {
           review: !!(r.review || r.qualityHold || r.roleMismatch || r.gap) || r.prov === "ours", prov:r.prov || "",
           workflow_rank: workflowRanks.get(r.id) ?? 999,
           fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
-          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? normName(ovr.en) : (r.en ? normName(r.en) : null), en_f: ovr?.en ? normName(ovr.en) : r.enf ? normName(r.enf) : null, en_review: !!r.enNew },
+          ready: { ...ready, en: (ovr && typeof ovr.en === "string" && ovr.en.trim()) ? fixEnglish(normName(ovr.en)) : (r.en ? fixEnglish(normName(r.en)) : null), en_f: ovr?.en ? fixEnglish(normName(ovr.en)) : r.enf ? fixEnglish(normName(r.enf)) : null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
           original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,
           compensation: (() => {
