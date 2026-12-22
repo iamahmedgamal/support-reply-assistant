@@ -2690,7 +2690,15 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/^\s*Hello\b/i, "Dear")
       .replace(/^\s*Hi\b/i, "Dear")
       .replace(/Kind regards/gi, "Best regards")
-      .replace(/Best wishes/gi, "Best regards");
+      .replace(/Best wishes/gi, "Best regards")
+      /* الموظف بيتكلم عن نفسه، بس سياسات الشركة تفضل للشركة: my policies → Bolt's policies. */
+      .replace(/my community guidelines/gi, "Bolt's community guidelines")
+      .replace(/my guidelines/gi, "Bolt's guidelines")
+      .replace(/my policies/gi, "Bolt's policies")
+      .replace(/my policy/gi, "Bolt's policy")
+      .replace(/I expect all/gi, "Bolt expects all")
+      .replace(/I require all/gi, "Bolt requires all")
+      .replace(/my team/gi, "the team");
   }
   /* الصادرة: إحنا اللي بدأنا التواصل — ممنوع فيها «شكرًا لتواصلك». */
   function dropThanks(text) {
