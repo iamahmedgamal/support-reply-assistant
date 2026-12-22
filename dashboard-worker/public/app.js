@@ -1667,8 +1667,10 @@ if (typeof document !== 'undefined' && document.body) {
       const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
       if (discReady(dd)) out = beforeClosing(out, discSentence(dd));
     }
-    out = fillOptionalFields(out,false);
+    // اسم الموظف بيتحوّل قبل الحقول: fillOptionalFields بتحوّل أي {{…}} لحقل،
+    // فلو سبنا التوكن بعدها هيطلع للعميل «(اسم الموظف)».
     out = out.replace(/معك (?:أحمد|\{\{اسم الموظف\}\}) /g, `معك ${agentName()} `);
+    out = fillOptionalFields(out,false);
     out = employeeVoice(out);
     out = tidyReply(out);
     return out;
