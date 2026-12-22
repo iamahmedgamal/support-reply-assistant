@@ -2663,14 +2663,32 @@ if (typeof document !== 'undefined' && document.body) {
   const normName = (t) => String(t || "").replace(/\{\{\s*name\s*\}\}/g, NAME_TOKEN);
   const withAgent = (t) => String(t || "").replace(/معك أحمد /g, `معك ${agentName()} `);
 
+  /* التوقيع بيتظبط على نوع الكيس (حكم أحمد، ٢٢ ديسمبر ٢٠٢٦):
+     سيفتي/حوادث → «فريق بولت للسلامة» · غير سيفتي → «فريق بولت».
+     التوقيع ما بيتضافش ولا بيتشال: لو آخر سطر توقيع، بيتكتب بالصيغة الصح لنوع الكيس. */
+  const SIGN_BOLT = "فريق بولت";
+  const SIGN_SAFETY = "فريق بولت للسلامة";
+  function normalizeSign(text, safety) {
+    const lines = String(text == null ? "" : text).split("\n");
+    let i = lines.length - 1;
+    while (i >= 0 && !lines[i].trim()) i--;
+    if (i < 0) return text;
+    const last = lines[i].trim();
+    if (last.length > 40 || last.indexOf("فريق") === -1) return text;
+    const want = safety ? SIGN_SAFETY : SIGN_BOLT;
+    if (last === want) return text;
+    lines[i] = want;
+    return lines.join("\n");
+  }
+
   /* كل النص بقى جوه المتن: مفيش تحية ولا توقيع بيتضافوا وقت التركيب. */
-  function composeReady(r, gender, extra) {
+  function composeReady(r, gender, extra, safety) {
     const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
     if (isF && !hasF) out = applyGender(out || "", "f");
     if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
-    return withAgent(normName(out || "")).trim();
+    return normalizeSign(withAgent(normName(out || "")).trim(), !!safety).trim();
   }
 
   function compFor(r) {
@@ -2735,7 +2753,8 @@ if (typeof document !== 'undefined' && document.body) {
         }
         const ovr = state.store.overrides[`${c.id}|${r.id}`];
         const rEff = ovr && typeof ovr.body === "string" ? { ...r, body: ovr.body, f: "" } : r;
-        const ready = { m: composeReady(rEff, "m"), f: composeReady(rEff, "f") };
+        const safetyCase = secHub[c.section] === "hub-safety";
+        const ready = { m: composeReady(rEff, "m", null, safetyCase), f: composeReady(rEff, "f", null, safetyCase) };
         if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
           ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
         }
