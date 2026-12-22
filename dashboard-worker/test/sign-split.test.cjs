@@ -125,3 +125,17 @@ test('a long sentence that mentions the team in passing is left alone',()=>{
   const t='حياك الله،\nتم إبلاغ فريق السلامة من جهتنا وسيتم التواصل معك قريبًا جدًا بإذن الله في أقرب وقت ممكن.';
   assert.equal(fix(t,true),t);
 });
+
+test('a sentence that carries the safety team name is corrected, not just the intro line',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق بولت للسلامة.\nشكرًا لتواصلك معي.\nأتواصل معك من فريق السلامة في بولت بخصوص حادث خطير تم الإبلاغ عنه في رحلتك الأخيرة.\n\nتشرفت بخدمتك،\nفريق بولت للسلامة';
+  const out=fix(t,true);
+  assert.ok(out.includes('أتواصل معك من فريق بولت للسلامة بخصوص حادث خطير'),out);
+  assert.ok(!out.includes('في بولت بخصوص'),out);
+});
+
+test('a non-safety reply that points at the safety team keeps the safety name',()=>{
+  const t='حياك الله عزيزي {{اسم العميل}}،\nمعك أحمد من فريق بولت.\nشكرًا لتواصلك معي.\nتم حظر حسابك من قبل قسم السلامة. أرجو منك انتظار رسالة من فريق السلامة توضح الحالة، وسيتم الرد عليك في أقرب وقت.\n\nتشرفت بخدمتك،\nفريق بولت';
+  const out=fix(t,false);
+  assert.ok(out.includes('رسالة من فريق بولت للسلامة توضح الحالة'),out);
+  assert.ok(out.includes('من فريق بولت.\n'),'the intro stays non-safety');
+});
