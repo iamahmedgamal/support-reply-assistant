@@ -23,3 +23,13 @@ run_worker_first = true
 
 # الأسرار (SESSION_SECRET و AUTH_HASH) متسجّلة على الـWorker في كلاودفلير،
 # ومبتتحطش في الريبو ولا في الملف ده.
+
+# حد المحاولات على تسجيل الدخول: عدّاد Durable Object مشترك بين كل الـPoPs
+# (٥ محاولات فاشلة / ١٠ دقايق لكل IP). راجع RATE_LIMIT في src/worker.js.
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]
