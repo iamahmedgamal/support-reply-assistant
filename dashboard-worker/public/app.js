@@ -36,6 +36,8 @@ combineFamilies("رسوم الإلغاء — العميل والكابتن",["p1
 combineFamilies("تغيير رقم الجوال أو الهاتف — العميل والكابتن",["p33","p78"]);
 combineFamilies("حذف الحساب أو التطبيق — العميل والكابتن",["p37-2","p72"]);
 combineFamilies("عدم إنهاء الرحلة أو بدء الرحلة — ظروف الدفع والتعويض",["p322","p424-2","p19-2"]);
+// نفس الحالة من الناحيتين: اعتذار للعميل واعتذار للكابتن في كارت واحد (٢٢ ديسمبر ٢٠٢٦).
+combineFamilies("اعتذار — العميل والكابتن",["s8-01","s9-01"]);
 const relatedCases = [
   ['lost-general','p65','p710','lost-found','p645','p642','p640','lost-notfound','p644','p435','p164'],
   ['s6-04','s6-05','s6-06'], ['s6-01','s6-02','s6-03'],
@@ -1282,7 +1284,7 @@ if (typeof document !== 'undefined' && document.body) {
     const primary = linked.find((r) => r.kind === "rider") || linked[0];
     if (primary) {
       const lines = String(primary.body || "").split("\n").map((x) => x.trim()).filter(Boolean)
-        .filter((l) => !/^(حياك الله|معك أحمد|شكرًا لتواصلك|تشرفت بخدمتك|فريق بولت)/.test(l));
+        .filter((l) => !/^(حياك الله|معك (?:أحمد|\{\{اسم الموظف\}\})|شكرًا لتواصلك|تشرفت بخدمتك|فريق بولت)/.test(l));
       const text = lines.slice(0, 2).join(" ").replace(/\{\{[^}]+\}\}/g, "…").trim();
       if (text) {
         const p = document.createElement("span");
@@ -1665,8 +1667,10 @@ if (typeof document !== 'undefined' && document.body) {
       const dd = (state.store.discounts || []).find((x) => x.id === state.disc);
       if (discReady(dd)) out = beforeClosing(out, discSentence(dd));
     }
+    // اسم الموظف بيتحوّل قبل الحقول: fillOptionalFields بتحوّل أي {{…}} لحقل،
+    // فلو سبنا التوكن بعدها هيطلع للعميل «(اسم الموظف)».
+    out = out.replace(/معك (?:أحمد|\{\{اسم الموظف\}\}) /g, `معك ${agentName()} `);
     out = fillOptionalFields(out,false);
-    out = out.replace(/معك أحمد /g, `معك ${agentName()} `);
     out = employeeVoice(out);
     out = tidyReply(out);
     return out;
@@ -2746,7 +2750,7 @@ if (typeof document !== 'undefined' && document.body) {
      no store, no settings beyond the agent name, no staff-only replies. */
   const NAME_TOKEN = "{{اسم العميل}}";
   const normName = (t) => String(t || "").replace(/\{\{\s*name\s*\}\}/g, NAME_TOKEN);
-  const withAgent = (t) => String(t || "").replace(/معك أحمد /g, `معك ${agentName()} `);
+  const withAgent = (t) => String(t || "").replace(/معك (?:أحمد|\{\{اسم الموظف\}\}) /g, `معك ${agentName()} `);
 
   /* الإنترو والتوقيع بيتظبطوا على نوع الكيس (حكم أحمد، ٢٢ ديسمبر ٢٠٢٦):
      سيفتي/حوادث → «معك أحمد من فريق بولت للسلامة» … «فريق بولت للسلامة»
