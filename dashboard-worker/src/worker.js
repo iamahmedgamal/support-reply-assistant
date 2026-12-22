@@ -22,6 +22,9 @@ var b64 = {
     return b;
   }
 };
+/* ٢١٠ ألف تكرار (توصية OWASP لـPBKDF2-SHA256). الهاش القديم بيتحقق بالعدد المتخزن جواه،
+   وبيترقّى تلقائيًا لأول دخول ناجح — فمفيش حد بيتقفل برّه. */
+const PBKDF2_ITERATIONS = 210000;
 async function pbkdf2(password, saltB64, iterations) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
@@ -63,6 +66,21 @@ async function verifyPassword(env, password) {
 }
 __name(verifyPassword, "verifyPassword");
 __name2(verifyPassword, "verifyPassword");
+/* ترقية الهاش القديم بعد دخول ناجح: نفس كلمة السر، تكرارات أعلى، ملح جديد. */
+async function upgradeHash(env, password) {
+  try {
+    const spec = await currentHash(env);
+    const parts = spec.split("$");
+    if (parts.length !== 4 || parts[0] !== "pbkdf2") return;
+    const iters = parseInt(parts[1], 10);
+    if (!isFinite(iters) || iters >= PBKDF2_ITERATIONS) return;
+    const salt = b64.enc(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
+    await env.STORE.put("auth:hash", `pbkdf2$${PBKDF2_ITERATIONS}$${salt}$${hash}`);
+  } catch (e) { /* الترقية مش شرط للدخول */ }
+}
+__name(upgradeHash, "upgradeHash");
+__name2(upgradeHash, "upgradeHash");
 async function makeSession(env, role = "owner") {
   const exp = Math.floor(Date.now() / 1e3) + SESSION_DAYS * 86400;
   const sig = await hmac(env.SESSION_SECRET, `${exp}.${role}`);
@@ -419,6 +437,7 @@ async function handleApi(req, env, url) {
       return json({ error: "invalid" }, 401);
     }
     attempts.delete(ip);
+    await upgradeHash(env, pw);
     const token = await makeSession(env, "owner");
     return json({ ok: true, role: "owner" }, 200, { "set-cookie": sessionCookie(token) });
   }
@@ -547,8 +566,8 @@ async function handleApi(req, env, url) {
       return json({ error: "invalid" }, 401);
     }
     const salt = b64.enc(crypto.getRandomValues(new Uint8Array(16)));
-    const hash = await pbkdf2(next, salt, 1500);
-    await env.STORE.put("auth:hash", `pbkdf2$1500$${salt}$${hash}`);
+    const hash = await pbkdf2(next, salt, PBKDF2_ITERATIONS);
+    await env.STORE.put("auth:hash", `pbkdf2$${PBKDF2_ITERATIONS}$${salt}$${hash}`);
     const token = await makeSession(env, "owner");
     return json({ ok: true }, 200, { "set-cookie": sessionCookie(token) });
   }
