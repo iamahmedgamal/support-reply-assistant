@@ -2810,7 +2810,7 @@ if (typeof document !== 'undefined' && document.body) {
 
   const OUTBOUND_TITLE_RE = /(اشعار|إشعار|تنبيه|تم ارسال|تم إرسال|تم تغيير حالتك|رسالة بدون مشكلة|ابلاغ|إبلاغ الكابتن|إيقاف الحساب|ايقاف الحساب|إيقاف حسابك|تعليق حساب)/;
   /* الحوادث: رد الكابتن هو رسالة بنبدأها إحنا (مش رد على تواصل منه)، فممنوع فيها سطر الشكر. */
-  const OUTBOUND_BODY_RE = /(تم تعليق حسابك|تم إيقاف حسابك|تم حظر حسابك|سيتم حظر حسابك)/;
+  const OUTBOUND_BODY_RE = /(تم تعليق حسابك|تم إيقاف حسابك|تم حظر حسابك|سيتم حظر حسابك|نحن\s+نتواصل\s+معك|نتواصل\s+معك|تواصل\s+معك\s+بخصوص|نراسلك|نود\s+إبلاغك|نحيطك\s+علم)/;
   /* الصادرة = إحنا اللي بدأنا. مش كل رد فيه «تم تعليق حسابك» صادر: في «حسابي محظور»
      العميل هو اللي سأل. الإشارة الصح: رد كابتن في حالة سلامة بيبلّغه بإجراء على حسابه. */
   function isOutboundReply(c, r, safetyCase) {
@@ -2818,7 +2818,8 @@ if (typeof document !== 'undefined' && document.body) {
     const kind = String(r.kind || "");
     if (kind !== "captain") return false;
     if (/حادث|إصابة/.test(String(c.title || ""))) return true;
-    return !!safetyCase && OUTBOUND_BODY_RE.test(String(r.body || ""));
+    /* أي رد بيقول جوه نصه إن إحنا اللي بدأنا التواصل = صادر، مش بس حالات السلامة. */
+    return OUTBOUND_BODY_RE.test(String(r.body || ""));
   }
   function ensureThanks(text, outbound) {
     if (text == null) return text;
