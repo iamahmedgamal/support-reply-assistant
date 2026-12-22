@@ -2681,8 +2681,15 @@ if (typeof document !== 'undefined' && document.body) {
     /* سطر الإنترو بيتعرف بشكله مش بموضعه: «معك أحمد من فريق …» أو «هذا أحمد من فريق …» أو
        «أتواصل معك من فريق …» — وأي سطر تاني فيه «من فريق» وجملة قصيرة. اسم الفريق بس هو اللي بيتغير. */
     for (let j = 0; j < lines.length; j++) {
-      const t = lines[j].trim();
-      if (!t || t.length > 60 || t.indexOf("من فريق") === -1) continue;
+      let t = lines[j].trim();
+      if (!t || t.indexOf("من فريق") === -1) continue;
+      /* (١) اسم فريق السلامة بيتكتب كامل في أي جملة، طالت أو قصرت: «من فريق السلامة» → «من فريق بولت للسلامة». */
+      if (t.indexOf("من فريق السلامة") !== -1) {
+        const fixed = t.replace(/من فريق السلامة(?:\s+في\s+(?:بولت|Bolt))?/g, TEAM_SAFETY);
+        if (fixed !== t) { lines[j] = fixed; t = fixed; }
+      }
+      /* (٢) سطر الإنترو القصير بس هو اللي بيتظبط على نوع الكيس — الجمل الطويلة ما بتتلمسش. */
+      if (t.length > 60) continue;
       const dot = t.endsWith(".") ? "." : "";
       const base = dot ? t.slice(0, -1) : t;
       if (!TEAM_RE.test(base)) continue;
