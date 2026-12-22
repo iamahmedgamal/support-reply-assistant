@@ -1778,7 +1778,8 @@ if (typeof document !== 'undefined' && document.body) {
     const templates = state.mode==="orig"?[r.orig]:activeOverride?.body?[activeOverride.body,activeOverride.en || r.en]:[r.body,r.f,r.en,r.enf];
     for (const value of templates) for (const hit of String(value || "").matchAll(/\{\{([^}]+)\}\}/g)) {
       const token = hit[1].trim();
-      if (!/^(اسم العميل|name|customer_?name)$/i.test(token)) fields.add(token);
+      // اسم الموظف مش حقل بيملاه الموظف: بيتحوّل لاسمه في الإعدادات.
+      if (!/^(اسم العميل|اسم الموظف|name|customer_?name|employee_?name)$/i.test(token)) fields.add(token);
     }
     for (const f of fields) {
       const lab = document.createElement("label");
