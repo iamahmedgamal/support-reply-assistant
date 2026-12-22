@@ -869,7 +869,7 @@ if (typeof document !== 'undefined' && document.body) {
       if (c.custom) continue; /* إضافاتك بتتحسب لوحدها في العنوان */
       for (const r of c.replies || []) {
         if(r.fragment)continue;
-        if (r.prov === "ours" || r.prov==="draft") ours++; else if (r.prov === "edit") edit++; else src++;
+        if (r.prov === "ours" || r.prov==="draft" || r.prov==="new") ours++; else if (r.prov === "edit") edit++; else src++;
         const hasText = !!String(overrideFor(c,r)?.body ?? (r.body || r.f || "")).trim();
         if (r.missing && !hasText) miss++;
       }
@@ -1842,7 +1842,7 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode !== "orig" && pv && pv !== "src") {
       pb.hidden = false;
       pb.className = "prov-badge " + (pv === "ours" || pv==="draft" ? "ours" : "edit");
-      pb.textContent = pv==="draft" ? "صياغة مقترحة · غير واردة بالمصدر" : pv === "ours" ? "محتاج مصدر" : "صياغة معدّلة · قارن بالأصل";
+      pb.textContent = pv==="draft" ? "صياغة مقترحة · غير واردة بالمصدر" : pv === "new" ? "نص جديد · من عندنا" : pv === "ours" ? "محتاج مصدر" : "معدّل · قارن بالأصل";
     }
     const ov = overrideFor(c, r);
     if(r.prov==="draft" && r.review && state.role==="owner"){
