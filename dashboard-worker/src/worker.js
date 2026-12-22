@@ -141,18 +141,37 @@ __name(sessionCookie, "sessionCookie");
 __name2(sessionCookie, "sessionCookie");
 var clearCookie = /* @__PURE__ */ __name2(() => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`, "clearCookie");
 var attempts = /* @__PURE__ */ new Map();
-function tooMany(ip) {
+/* حد المحاولات: ٥ محاولات فاشلة لكل IP في ١٠ دقايق (قرار ٢٢ ديسمبر).
+   العدّاد في Durable Object عشان يبقى مشترك بين كل الـPoPs — ذاكرة الـIsolate لوحدها
+   معناها إن كل PoP عنده عدّاده، فالمهاجم بياخد ٥ محاولات من كل مكان.
+   لو الـbinding مش موجود (لسه ما اتعملش deploy)، بيرجع لذاكرة الـIsolate زي الأول. */
+var RATE_LIMIT = 5;
+var RATE_WINDOW_MS = 10 * 60 * 1e3;
+async function rateCall(env, payload) {
+  if (!env || !env.RATE_LIMITER) return null;
+  try {
+    const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("login"));
+    const res = await stub.fetch("https://rate/", { method: "POST", body: JSON.stringify(payload) });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function tooMany(ip, env) {
+  const remote = await rateCall(env, { op: "check", key: ip, limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS });
+  if (remote) return !remote.allowed;
   const rec = attempts.get(ip);
   if (!rec) return false;
-  if (Date.now() - rec.ts > 10 * 60 * 1e3) {
+  if (Date.now() - rec.ts > RATE_WINDOW_MS) {
     attempts.delete(ip);
     return false;
   }
-  return rec.n >= 8;
+  return rec.n >= RATE_LIMIT;
 }
 __name(tooMany, "tooMany");
 __name2(tooMany, "tooMany");
-function noteFailure(ip) {
+async function noteFailure(ip, env) {
+  const remote = await rateCall(env, { op: "fail", key: ip, limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS });
+  if (remote) return;
   const rec = attempts.get(ip) || { n: 0, ts: Date.now() };
   rec.n += 1;
   rec.ts = Date.now();
@@ -160,6 +179,35 @@ function noteFailure(ip) {
 }
 __name(noteFailure, "noteFailure");
 __name2(noteFailure, "noteFailure");
+/* Durable Object: عدّاد واحد لكل IP، مشترك بين كل الـPoPs. */
+var RateLimiter = class {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    let body = {};
+    try { body = await request.json(); } catch (e) {}
+    const key = String(body.key || "");
+    const limit = Number(body.limit) || RATE_LIMIT;
+    const windowMs = Number(body.windowMs) || RATE_WINDOW_MS;
+    const now = Date.now();
+    let rec = (await this.state.storage.get(key)) || { n: 0, ts: now };
+    if (now - rec.ts > windowMs) rec = { n: 0, ts: now };
+    if (body.op === "fail") {
+      rec.n += 1;
+      rec.ts = now;
+      await this.state.storage.put(key, rec);
+    } else if (rec.n > 0) {
+      await this.state.storage.put(key, rec);
+    }
+    const retryAfter = Math.max(1, Math.ceil((rec.ts + windowMs - now) / 1e3));
+    /* «fail» بيسجّل المحاولة وخلاص؛ القرار بيتاخد في «check» اللي بعدها. */
+    const allowed = body.op === "fail" ? true : rec.n < limit;
+    return new Response(JSON.stringify({ allowed, count: rec.n, retryAfter }), {
+      headers: { "content-type": "application/json" }
+    });
+  }
+};
+__name(RateLimiter, "RateLimiter");
+__name2(RateLimiter, "RateLimiter");
 var EMPTY_STORE = { v: 1, overrides: {}, updated: null };
 async function readStore(env) {
   const raw = await env.STORE.get("store:v1");
@@ -422,7 +470,7 @@ async function handleApi(req, env, url) {
   const path = url.pathname;
   const ip = req.headers.get("cf-connecting-ip") || "unknown";
   if (path === "/api/login" && req.method === "POST") {
-    if (tooMany(ip)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
+    if (await tooMany(ip, env)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
     let body;
     try {
       body = await req.json();
@@ -432,7 +480,7 @@ async function handleApi(req, env, url) {
     const pw = typeof body.password === "string" ? body.password : "";
     const ok = pw.length > 0 && pw.length < 200 && await verifyPassword(env, pw);
     if (!ok) {
-      noteFailure(ip);
+      await noteFailure(ip, env);
       await new Promise((r) => setTimeout(r, 350));
       return json({ error: "invalid" }, 401);
     }
@@ -458,10 +506,10 @@ async function handleApi(req, env, url) {
   if (!role) {
     const hdr = req.headers.get("x-bolt-password") || "";
     if (hdr) {
-      if (tooMany(ip)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
+      if (await tooMany(ip, env)) return json({ error: "too many attempts" }, 429, { "retry-after": "600" });
       const ok = hdr.length < 200 && await verifyPassword(env, hdr);
       if (!ok) {
-        noteFailure(ip);
+        await noteFailure(ip, env);
         await new Promise((r) => setTimeout(r, 350));
       } else role = "owner";
     }
@@ -561,7 +609,7 @@ async function handleApi(req, env, url) {
     const next = typeof body.next === "string" ? body.next : "";
     if (next.length < 8) return json({ error: "weak" }, 400);
     if (!await verifyPassword(env, cur)) {
-      noteFailure(ip);
+      await noteFailure(ip, env);
       await new Promise((r) => setTimeout(r, 350));
       return json({ error: "invalid" }, 401);
     }
@@ -680,9 +728,7 @@ var worker_default = {
     return out;
   }
 };
-export {
-  worker_default as default
-};
+export { worker_default as default, RateLimiter };
 //# sourceMappingURL=worker.js.map
 
 
