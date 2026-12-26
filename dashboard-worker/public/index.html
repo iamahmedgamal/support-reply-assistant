@@ -7,11 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <title>مكتبة الردود · بولت</title>
 <meta name="application-version" content="3.0.37">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="fonts.css?v=1">
-<link rel="stylesheet" href="app.css?v=3.0.49">
+<link rel="stylesheet" href="app.css?v=3.0.51">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d17e'/%3E%3Cpath d='M18 5 9 18h5l-2 9 10-13h-5l1-9z' fill='%23052a18'/%3E%3C/svg%3E">
 <script>(function(){try{var f=JSON.parse(localStorage.getItem("bt-fonts")||"{}");var r=document.documentElement.style;if(f.ar)r.setProperty("--bt-ar",f.ar);if(f.en)r.setProperty("--bt-en",f.en);if(f.size)r.setProperty("--bt-size",f.size+"px");if(f.lh)r.setProperty("--bt-lh",f.lh);}catch(e){}})();</script>
 <style>
@@ -76,10 +73,10 @@
     <section class="view" id="view-home">
       <div class="home-head">
         <h1>مكتبة الحالات</h1>
-        <p>اختر القسم أو ابحث عن الحالة للوصول مباشرة إلى الردود.</p>
+        <p>ابحث عن الحالة، حدّد المستلم واللغة، وانسخ الرد بعد مراجعة الإجراء.</p>
       </div>
-      <div class="cards" id="cards"></div>
       <section id="quick-access" class="quick-access" aria-label="الوصول السريع" hidden></section>
+      <div class="cards" id="cards"></div>
       <section class="desk" aria-label="مراجعة المكتبة">
         <div class="desk-top"><h2>مراجعة الردود</h2><small id="desk-total"></small></div>
         <div id="checks"></div>
@@ -115,7 +112,7 @@
       <button class="back" id="back-archived-home"><span class="arw">→</span> الرئيسية</button>
       <div class="home-head">
         <h1>المؤرشف</h1>
-        <p>كيسات اتأرشفت: مش في المكتبة المنشورة، ومحفوظة في المخزن بتاريخ الأرشفة. ترجّعها للمكتبة أو تحذفها نهائي.</p>
+        <p>كيسات اتأرشفت في الداشبورد ومحفوظة في المخزن. الأرشفة والحذف لا يغيّران مكتبة ويندوز المنشورة تلقائيًا.</p>
       </div>
       <div class="search">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -225,7 +222,7 @@
       <div id="reply-list" class="reply-list"></div>
 
       <section class="editor" id="editor" hidden>
-        <h2 class="editor-title" id="editor-title">تعديل الرد</h2>
+        <h2 class="editor-title" id="editor-title">تعديل الرد</h2><p id="ed-provenance" class="editor-provenance"></p>
         <label class="field" id="ed-title-wrap" hidden><span>عنوان الكيس</span><input id="ed-title" type="text" maxlength="120"></label>
         <label class="field" id="ed-cat-wrap" hidden>
           <span>القسم</span>
@@ -252,24 +249,38 @@
             </optgroup>
           </select>
         </label>
+        <div class="field"><label for="ed-direction">اتجاه التواصل (بعد التحقق من المصدر)</label>
+          <select id="ed-direction"><option value="">غير محدد · يحتاج مراجعة</option><option value="inbound">وارد · العميل أو الكابتن بدأ التواصل</option><option value="outbound">صادر · فريق بولت بدأ التواصل</option></select>
+          <button type="button" id="ed-envelope" class="btn btn-quiet btn-sm">اقترح إطار التحية والختام للصيغ الأربع</button>
+          <p id="ed-envelope-status" class="en-hint" role="status" aria-live="polite">لن يتغير أي نص تلقائيًا.</p>
+        </div>
         <div class="locked-line"><span class="lock">🔒</span><span id="ed-greet"></span></div>
         <div class="locked-line"><span class="lock">🔒</span><span id="ed-intro"></span></div>
         <div class="locked-line"><span class="lock">🔒</span><span id="ed-thanks"></span></div>
-        <label class="field body-field">
-          <span>النسخة العربية</span>
+        <div class="variant-grid"><label class="field body-field">
+          <span>العربية · مذكر</span>
           <textarea id="ed-body" rows="9" spellcheck="false"></textarea>
-        </label>
+        </label><label class="field body-field"><span>العربية · مؤنث</span><textarea id="ed-f" rows="9" spellcheck="false" dir="rtl"></textarea></label></div>
         <div class="locked-line"><span class="lock">🔒</span><span id="ed-sign"></span></div>
         <div class="field body-field en-field">
           <div class="en-head">
-            <span id="ed-en-label">النسخة الإنجليزية</span>
-            <label><input type="checkbox" id="ed-auto-sync" checked> مزامنة تلقائية للغتين</label>
-            <button class="link-btn" type="button" id="ed-translate">ترجم إلى الإنجليزية</button>
-            <button class="link-btn" type="button" id="ed-translate-ar">ترجم إلى العربية</button>
+            <strong>النسخة الإنجليزية</strong>
+            <label><input type="checkbox" id="ed-auto-sync" checked> اقتراح تلقائي محلي</label>
+            <button class="link-btn" type="button" id="ed-translate">اقترح الإنجليزية · مذكر</button>
+            <button class="link-btn" type="button" id="ed-translate-ar">اقترح العربية · مذكر</button>
+            <button class="link-btn" type="button" id="ed-translate-f-en">اقترح الإنجليزية · مؤنث</button>
+            <button class="link-btn" type="button" id="ed-translate-f-ar">اقترح العربية · مؤنث</button>
           </div>
+          <section class="device-translation" aria-label="الترجمة داخل الجهاز">
+            <strong>ترجمة جديدة على الجهاز (اختياري)</strong>
+            <div class="editor-actions"><button type="button" id="ed-device-en" class="btn btn-quiet btn-sm">تفعيل AR → EN</button><button type="button" id="ed-device-ar" class="btn btn-quiet btn-sm">تفعيل EN → AR</button><button type="button" id="ed-device-stop" class="btn btn-ghost btn-sm" disabled>إيقاف / إلغاء</button></div>
+            <p class="en-hint" id="ed-device-status" role="status" aria-live="polite">التفعيل ينتهي عند إغلاق المحرر.</p>
+          </section>
           <p class="en-hint" id="ed-en-hint" role="status" aria-live="polite"></p>
-          <textarea id="ed-en" rows="7" spellcheck="false" dir="ltr" aria-labelledby="ed-en-label"></textarea>
+          <div class="variant-grid"><label class="field body-field"><span id="ed-en-label">الإنجليزية · مذكر</span><textarea id="ed-en" rows="7" spellcheck="false" dir="ltr"></textarea></label><label class="field body-field"><span>الإنجليزية · مؤنث (نفس النص لو محايد)</span><textarea id="ed-enf" rows="7" spellcheck="false" dir="ltr"></textarea></label></div>
         </div>
+        <section id="ed-suggestion" class="translation-suggestion" hidden><h3>مسودة للمراجعة فقط</h3><p id="ed-suggestion-text"></p><div class="editor-actions"><button type="button" class="btn btn-primary" id="ed-suggestion-apply">استخدم المسودة</button><button type="button" class="btn btn-ghost" id="ed-suggestion-dismiss">تجاهل</button></div></section>
+        <label class="review-variants"><input id="ed-variants-reviewed" type="checkbox"> راجعت كل الصيغ الأربع، والمعنى والشروط والأدوار والأرقام مطابقة للمصدر.</label>
         <div class="editor-actions">
           <button class="btn btn-primary" id="ed-save">حفظ التعديل</button>
           <button class="btn btn-ghost" id="ed-cancel">إلغاء</button>
