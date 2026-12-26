@@ -750,11 +750,8 @@ if (typeof document !== 'undefined' && document.body) {
       if(r.auditNumbers)r.enNew=true;
       const original=String(r.orig||""),sourceNums=numericSignature(original);
       r.auditSourceNumbers=!!(r.prov==="src"&&original.trim()&&nums.some(n=>!sourceNums.includes(n)));
-      const female=String(ov?.f??(ov?.body?applyGender(ov.body,"f"):r.f||ar));
-      const enf=String(ov?.enf??(ov?.en||r.enf||en));
-      r.auditGenderNumbers=protectedValues(ar)!==protectedValues(female) ||
-        (!!enf.trim()&&protectedValues(female)!==protectedValues(enf));
-      r.auditGenderReview=!verifiedFemale(c,r,"ar") || (!!en.trim()&&!verifiedFemale(c,r,"en"));
+      const female=ov?.body?applyGender(ov.body,"f"):String(r.f||ar);
+      r.auditGenderNumbers=JSON.stringify(nums)!==JSON.stringify(numericSignature(female));
       if(r.auditGenderNumbers)r.review=true;
     }
     // A family is one navigable case. Keep source sections on members for provenance,
@@ -975,23 +972,6 @@ if (typeof document !== 'undefined' && document.body) {
     default: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   };
 
-  // Exact, source-verified matches only. Never send template content to a model.
-  function localTranslation(source, direction, kind, variant="m") {
-    const normalized = value => latinDigits(String(value||"")).trim();
-    const input=normalized(source), matches=new Set();
-    if(!input || !["en","ar"].includes(direction))return "";
-    for(const c of state.cases||[])for(const r of c.replies||[]){
-      if(c.internal||r.kind!==kind||r.prov!=="src"||r.review||r.enNew||r.missing||r.fragment||r.comp||r.qualityHold||r.gap||overrideFor(c,r))continue;
-      for(const [ar,en] of (variant==="f"?[[verifiedFemale(c,r,"ar"),verifiedFemale(c,r,"en")]]:[[r.body,r.en]])){
-        const a=normalized(ar),e=normalized(en);
-        if(!a||!e||protectedValues(a)!==protectedValues(e))continue;
-        if(direction==="en"&&a===input)matches.add(e);
-        if(direction==="ar"&&e===input)matches.add(a);
-      }
-    }
-    return matches.size===1?[...matches][0]:"";
-  }
-
   const pendingTranslations = new Map();
   const draftMemory = new Map();
   function translationDesk(rows) {
@@ -1027,7 +1007,7 @@ if (typeof document !== 'undefined' && document.body) {
         const label=make(box,"label","راجعت المعنى والإجراء ");
         const check=document.createElement("input");check.type="checkbox";label.prepend(check);
         area.oninput=()=>{memory.set(key,{source,text:area.value});check.checked=false};
-        return {key,source,area,check,kind:r.kind};
+        return {key,source,area,check};
       });
       const nav=make(panel,"div","","block-actions");
       const back=make(nav,"button","السابق","btn btn-quiet btn-sm");
@@ -1035,7 +1015,7 @@ if (typeof document !== 'undefined' && document.body) {
       back.disabled=page===0;next.disabled=page+6>=eligible.length;
       back.onclick=()=>{if(!busy){page-=6;draw()}};
       next.onclick=()=>{if(!busy){page+=6;draw()}};
-      const draft=make(nav,"button","اقترح من المكتبة · المطابق فقط","btn btn-quiet btn-sm");
+      const draft=make(nav,"button","ترجم الفارغ في الصفحة","btn btn-quiet btn-sm");
       const save=make(nav,"button","حفظ المحدد فقط","btn btn-primary btn-sm");
       const status=make(panel,"p","");status.setAttribute("role","status");
       draft.onclick=async()=>{
@@ -1043,17 +1023,18 @@ if (typeof document !== 'undefined' && document.body) {
         busy=true;draft.disabled=true;
         let count=0;
         try{
-          for(const {area,source,key,check,kind} of entries){
+          for(const {area,source,key,check} of entries){
             if(!panel.isConnected || panel.hidden)break;
             if(area.value.trim())continue;
             status.textContent="جاري الترجمة…";
-            const en=localTranslation(source,"en",kind);
+            const out=await api("/api/translate",{method:"POST",body:JSON.stringify({text:source})});
+            const en=latinDigits(out?.text||"").trim();
             if(!area.value.trim() && en && protectedValues(source)===protectedValues(en)){
               area.value=en;memory.set(key,{source,text:en});check.checked=false;count++;
             }
           }
-          status.textContent="مسودات من مصدر مطابق · "+count+" · الباقي يحتاج ترجمة يدوية.";
-        }catch{status.textContent="تعذّر البحث المحلي. المسودات السابقة محفوظة في الصفحة."}
+          status.textContent="مسودات جديدة للمراجعة · "+count+" · أي رد اختلفت أرقامه أو حقوله اتساب فاضي.";
+        }catch{status.textContent="تعذّرت الترجمة. المسودات السابقة محفوظة في الصفحة."}
         finally{busy=false;draft.disabled=false}
       };
       save.onclick=async()=>{
@@ -1103,7 +1084,7 @@ if (typeof document !== 'undefined' && document.body) {
   function setUsage(v){try{localStorage.setItem("bt-usage-v1",JSON.stringify(v))}catch{}}
   function reviewDesk() {
     renderQuickAccess();
-    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة صيغة المؤنث","مراجعة الأرقام مع الأصل","طرف واحد فقط","المفضلة","الأكثر استخدامًا"].map(k=>[k,[]]));
+    const groups = new Map(["محتاج مصدر","محتاج مراجعة","ناقص إنجليزي","راجع تصنيف المفقودات","من غير قسم","أجزاء مكررة من المصدر","اختلاف الأرقام بين اللغات","مراجعة الأرقام مع الأصل","طرف واحد فقط","المفضلة","الأكثر استخدامًا"].map(k=>[k,[]]));
     const sections = new Set(state.sections.map(s=>s.id));
     let count=0;
     for (const c of state.cases) {
@@ -1118,7 +1099,6 @@ if (typeof document !== 'undefined' && document.body) {
         if (reviewReply(c,r)) groups.get("محتاج مراجعة").push({c,r});
         if (!c.internal && r.kind!=="staff" && !(ov?.en || r.en || "").trim()) groups.get("ناقص إنجليزي").push({c,r});
         if(r.auditNumbers||r.auditGenderNumbers)groups.get("اختلاف الأرقام بين اللغات").push({c,r});
-        if(r.auditGenderReview)groups.get("مراجعة صيغة المؤنث").push({c,r});
         if(r.auditSourceNumbers)groups.get("مراجعة الأرقام مع الأصل").push({c,r});
       }
     }
@@ -1652,73 +1632,15 @@ if (typeof document !== 'undefined' && document.body) {
     return out.replace(/[ \t]+([،,.!؟:])/g, "$1").replace(/[ \t]{2,}/g, " ");
   }
 
-  // An explicit source variant or a manually reviewed variant may be used.
-  // A regex suggestion is never enough for female copy/export.
-  function verifiedFemale(c,r,lang){
-    const ov=overrideFor(c,r);
-    if(lang==="en"){
-      if(ov&&(typeof ov.en==="string"||typeof ov.body==="string"))return ov.variantsReviewed===true?String(ov.enf||"").trim():"";
-      return String(r.enf??"").trim();
-    }
-    if(ov&&(typeof ov.body==="string"||typeof ov.en==="string"))return ov.variantsReviewed===true?String(ov.f||"").trim():"";
-    if(r.variantsReviewed===true)return String(r.f||"").trim();
-    return r.f&&r.f!==r.body?String(r.f).trim():"";
-  }
-  // Published ready variants are a read-only legacy baseline, not fresh approval.
-  const publishedReady = new Map();
-  let publishedReadyStatus = "unavailable";
-  const normalizedDirection=v=>v==="inbound"||v==="outbound"?v:"";
-  function explicitDirection(c,r){return normalizedDirection(overrideFor(c,r)?.direction||r.direction);}
-  function directedReviewed(c,r){
-    const ov=overrideFor(c,r);
-    const v=ov||r;
-    return normalizedDirection(v.direction)&&v.variantsReviewed===true&&["body","f","en","enf"].every(k=>typeof v[k]==="string"&&v[k].trim())?v:null;
-  }
-  function legacyStamp(c,r) {
-    const ov=overrideFor(c,r);
-    return JSON.stringify([ov?.body??null,ov?.f??null,ov?.en??null,ov?.enf??null,ov?.at??null,ov?.variantsReviewed===true,ov?.direction??null,r.kind]);
-  }
-  function capturePublishedReady(lib){
-    publishedReady.clear();publishedReadyStatus="unavailable";
-    if(lib?.format!=="bolt-support-library"||String(lib.schema)!=="1"||!Array.isArray(lib.cases))return;
-    const local=new Map(state.cases.flatMap(c=>(c.replies||[]).map(r=>[c.id+"|"+r.id,{c,r}])));
-    const seen=new Set(),next=new Map();
-    for(const c of lib.cases){
-      if(!c?.id||!Array.isArray(c.replies))return;
-      for(const r of c.replies){
-        if(!r?.id||!r.ready||typeof r.ready!=="object")return;
-        const key=c.id+"|"+r.id;if(seen.has(key))return;seen.add(key);
-        const match=local.get(key);if(!match||match.r.kind!==r.kind)continue;
-        const ov=overrideFor(match.c,match.r);
-        if((ov?.at??null)!==(r.edited?.at??null)||(ov&&!ov.at))continue;
-        const ready=Object.fromEntries(["m","f","en","en_f"].map(k=>[k,typeof r.ready[k]==="string"?r.ready[k]:""]));
-        next.set(key,{ready,stamp:legacyStamp(match.c,match.r),review:!!r.review,en_review:!!r.ready.en_review,direction:normalizedDirection(r.direction)});
-      }
-    }
-    for(const [key,value] of next)publishedReady.set(key,value);
-    publishedReadyStatus="available";
-  }
-  function legacyReady(c,r){
-    const ov=overrideFor(c,r);
-    if(ov?.variantsReviewed===true||r.variantsReviewed===true)return null;
-    const row=publishedReady.get(c.id+"|"+r.id);
-    return row&&row.stamp===legacyStamp(c,r)?row:null;
-  }
-  function legacyVariant(c,r,lang,gender){
-    return legacyReady(c,r)?.ready[lang==="en"?(gender==="f"?"en_f":"en"):(gender==="f"?"f":"m")]||"";
-  }
-  function publishedText(c,r,lang,gender,name){
-    return fillOptionalFields(fillName(legacyVariant(c,r,lang,gender),name),lang==="en");
-  }
   function bodyFor(c, r, name) {
     const ov = overrideFor(c, r);
     let body;
-    if (ov && typeof ov.body === "string") body = state.gender === "f" ? (typeof ov.f==="string" && ov.f.trim()?ov.f:applyGender(ov.body, "f")) : ov.body;
+    if (ov && typeof ov.body === "string") body = state.gender === "f" ? applyGender(ov.body, "f") : ov.body;
     else if (r.comp && typeof r.comp === "object" && state.comp && r.comp[state.comp]) {
       const cc = r.comp[state.comp];
       body = state.gender === "f" ? (cc.f || cc.m) : cc.m;
     } else body = state.gender === "f" ? (r.f && r.f!==r.body ? r.f : applyGender(r.body||"","f")) : r.body;
-    return fillName(state.gender==="m" && !ov?.variantsReviewed ? applyGender(body || "","m"):(body||""), name);
+    return fillName(state.gender==="m"?applyGender(body || "","m"):(body||""), name);
   }
 
 
@@ -1777,10 +1699,6 @@ if (typeof document !== 'undefined' && document.body) {
     if (state.mode === "orig" && r.orig) {
       out = fillName(r.orig, name);
     } else {
-      if(legacyReady(c,r))return publishedText(c,r,"ar",state.gender,name);
-      const directed=directedReviewed(c,r);
-      if(directed)return fillOptionalFields(fillName(directed[state.gender==="f"?"f":"body"],name),false);
-      if(state.gender==="f"&&!verifiedFemale(c,r,"ar"))return "";
       const body = bodyFor(c, r, name);
       const usePolish=!overrideFor(c,r)?.body && !r.review && !r.missing && r.prov==="src" && r.kind!=="staff" && !c.internal;
       out = usePolish?refineCourtesy(body,r.kind):body;
@@ -1802,10 +1720,7 @@ if (typeof document !== 'undefined' && document.body) {
     const ov = state.kase ? overrideFor(state.kase, r) : null;
     const edited = ov && typeof ov.en === "string" && ov.en.trim() ? ov.en : "";
     if (state.mode === "orig") return "";
-    if(state.kase&&legacyReady(state.kase,r))return publishedText(state.kase,r,"en",state.gender,name);
-    const directed=state.kase?directedReviewed(state.kase,r):null;
-    if(directed)return fillOptionalFields(fillName(directed[state.gender==="f"?"enf":"en"],name),true);
-    const raw = state.gender==="f" ? verifiedFemale(state.kase,r,"en") : (edited || r.en);
+    const raw = edited || (state.gender === "f" ? (r.enf || r.en) : r.en);
     if (!raw) return "";
     let out = String(raw);
     out = out.replace(/\{\{\s*اسم العميل\s*\}\}/g, name).replace(/\{\{\s*name\s*\}\}/g, name);
@@ -1836,15 +1751,6 @@ if (typeof document !== 'undefined' && document.body) {
     if (r.needsInput && state.mode==="orig")return "الحقول في النسخة الجاهزة";
     if (r.roleMismatch) return "راجع الطرف · النص موجّه للراكب";
     if(state.lang==="en"&&r.auditNumbers)return "راجع الأرقام بين العربي والإنجليزي";
-    const legacy=state.mode==="ready"?legacyReady(c,r):null;
-    if(state.mode==="ready"&&directedReviewed(c,r)&&(state.comp||state.disc))return "الاختيار الإضافي يحتاج مراجعة الصيغ";
-    if(legacy){
-      if(r.review||legacy.review||(state.lang==="en"&&(r.enNew||legacy.en_review)))return "مسودة محتاجة مراجعة";
-      if(state.comp||state.disc)return "الاختيار الإضافي يحتاج مراجعة الصيغ";
-      return legacyVariant(c,r,state.lang,state.gender).trim()?"":"الصيغة غير متاحة في النسخة المنشورة";
-    }
-    if(state.mode==="ready"&&ov&&ov.variantsReviewed!==true&&publishedReadyStatus==="available")return "التعديل غير منشور · راجع الصيغ الأربع";
-    if(state.gender==="f"&&(state.mode==="orig"||!verifiedFemale(c,r,state.lang)))return publishedReadyStatus==="unavailable"&&state.mode==="ready"?"النسخة المنشورة غير متاحة · لا توجد صيغة مؤنث موثقة":"صيغة المؤنث غير موثقة · راجعها في التعديل";
     if (r.review || (state.lang==="en" && r.enNew)) return "مسودة محتاجة مراجعة";
     const raw=state.lang==="en" ? (ov?.en || (state.gender==="f" && r.enf) || r.en) :
       state.mode==="orig" ? r.orig : bodyFor(c,r,"");
@@ -1861,10 +1767,6 @@ if (typeof document !== 'undefined' && document.body) {
     copy.disabled=!!issue;
     copy.textContent=issue || (state.lang==="en" ? "نسخ الإنجليزي" : "نسخ العربي");
     block.dataset.locked=issue;
-    const legacy=state.mode==="ready"?legacyReady(c,r):null;
-    const legacyBadge=block.querySelector(".legacy-ready");
-    legacyBadge.hidden=!legacy;
-    legacyBadge.textContent=legacy?"نسخة منشورة سابقًا · الصيغ في انتظار المراجعة":"";
     const ar = textFor(r, name), en = enFor(r, name);
     const arEl = block.querySelector(".reply");
     const enEl = block.querySelector(".reply-en");
@@ -1894,7 +1796,6 @@ if (typeof document !== 'undefined' && document.body) {
       '<p class="reply-missing" hidden>محتاج مصدر قبل استخدام الرد.</p>' +
       '<p class="reply-missing en-missing" hidden>مفيش إنجليزي للرد ده لسه.</p>' +
       '<p class="reply-missing en-new" hidden>الإنجليزي ده مكتوب جديد ومحتاج مراجعة.</p>' +
-      '<p class="reply-missing legacy-ready" hidden></p>' +
       '<div class="block-actions"><button class="btn btn-primary btn-sm copy">نسخ الرد</button>' +
       '<button class="btn btn-quiet btn-sm edit">تعديل</button>' +
       '<span class="spacer"></span><span class="edit-meta" hidden></span><span class="edited-badge" hidden>معدّل</span></div>';
@@ -1908,8 +1809,6 @@ if (typeof document !== 'undefined' && document.body) {
       :"نسخة المكتبة";
     ref.textContent=[refLabel].join(" · ");
     ref.title=r.id;
-    const direction=explicitDirection(c,r);
-    ref.textContent+=" · "+(direction==="inbound"?"وارد":direction==="outbound"?"صادر":"اتجاه غير محدد");
     if(state.lang==="ar" && state.mode!=="orig" && !overrideFor(c,r)?.body && r.prov==="src" && !r.review && !c.internal && r.kind!=="staff"){
       const source=bodyFor(c,r,"");
       if(source!==refineCourtesy(source,r.kind))ref.textContent+=" · صياغة محسّنة";
@@ -1920,8 +1819,7 @@ if (typeof document !== 'undefined' && document.body) {
     const fw = el.querySelector(".reply-fields");
     const activeOverride=overrideFor(c,r);
     const fields = new Set(activeOverride?.body?[]:r.fields||[]);
-    const published=state.mode==="ready"?legacyReady(c,r):null;
-    const templates = state.mode==="orig"?[r.orig]:published?Object.values(published.ready):activeOverride?.body?[activeOverride.body,activeOverride.f,activeOverride.en || r.en,activeOverride.enf]:[r.body,r.f,r.en,r.enf];
+    const templates = state.mode==="orig"?[r.orig]:activeOverride?.body?[activeOverride.body,activeOverride.en || r.en]:[r.body,r.f,r.en,r.enf];
     for (const value of templates) for (const hit of String(value || "").matchAll(/\{\{([^}]+)\}\}/g)) {
       const token = hit[1].trim();
       // اسم الموظف مش حقل بيملاه الموظف: بيتحوّل لاسمه في الإعدادات.
@@ -2002,11 +1900,11 @@ if (typeof document !== 'undefined' && document.body) {
         editCard(c,r);
         $("#editor-title").textContent = "راجع الترجمة قبل حفظها";
         $("#ed-body").value = latinDigits(ov?.body || r.body);
-        $("#ed-body").readOnly = true; $("#ed-f").readOnly=true;
+        $("#ed-body").readOnly = true;
         $("#ed-save").textContent = "اعتماد الإنجليزية فقط";
         const cached=draftMemory.get(cacheKey);
         if(cached?.source===src && cached.text){
-          showTranslationDraft("en",src,$("#ed-en").value.trim(),cached.text);
+          $("#ed-en").value=cached.text;enDraft=cached.text;enHint("راجع النص والمعلومات قبل الحفظ");
         }else translateEditor();
       };
       el.querySelector(".block-actions").prepend(draft);
@@ -2191,30 +2089,15 @@ if (typeof document !== 'undefined' && document.body) {
     $("#ed-body").value = isNew ? "" : latinDigits(overrideFor(c,r)?.body ?? r.body ?? "");
     const ovEn = (!isNew && overrideFor(c, r) && overrideFor(c, r).en) || (r && r.en) || "";
     $("#ed-en").value = isNew ? "" : latinDigits(ovEn);
-    const ov = !isNew?overrideFor(c,r):null;
-    const legacy=!isNew?legacyReady(c,r):null;
-    if(legacy){
-      $("#ed-body").value=latinDigits(legacy.ready.m);
-      $("#ed-en").value=latinDigits(legacy.ready.en);
-    }
-    $("#ed-f").value=isNew?"":latinDigits(legacy?legacy.ready.f:ov?.f??r.f??"");
-    $("#ed-enf").value=isNew?"":latinDigits(legacy?legacy.ready.en_f:ov?.enf??r.enf??"");
-    $("#ed-f").readOnly=false;
-    $("#ed-variants-reviewed").checked=false;
-    $("#ed-direction").value=isNew?"":explicitDirection(c,r);
-    $("#ed-envelope-status").textContent="لن يتغير أي نص تلقائيًا.";
-    initialDirection=$("#ed-direction").value;
-    initialVariants=editorVariants();
-    $("#ed-provenance").textContent=legacy?"نسخة منشورة سابقًا · راجع الصيغ الأربع قبل اعتمادها":isNew?"صياغة جديدة · ليست من المصدر":["المصدر",r.prov==="src"?"موثق في المكتبة":r.prov||"غير محدد",r.sourceRef||""].filter(Boolean).join(" · ");
-    stopDeviceMode();clearTranslationDraft();
     /* الأوتوماتيك بيبدأ من هنا: العربي اللي في الصندوق هو اللي الإنجليزي متساوي معاه،
        ومفيش تعديل يدوي على الإنجليزي لسه. */
     clearTimeout(enTimer);
     enSession++; enRequest++; enDraft = ""; enBusy = null; enManual = false; enSrc = $("#ed-body").value.trim(); syncedEn=$("#ed-en").value.trim(); syncDirection="en";
-    enHint("التطابق الموثق أولًا؛ ترجمة جديدة اختيارية على الجهاز فقط. راجع الصيغ الأربع.");
+    enHint(autoSyncEnabled()?"":"المزامنة متوقفة. عدّل اللغتين بشكل مستقل.");
     $("#reply-list").hidden = true;
     $("#editor").hidden = false;
-    $("#controls").hidden = true;
+    $("#controls").style.opacity = ".45";
+    $("#controls").style.pointerEvents = "none";
     const ed = $("#ed-body");
     ed.focus({ preventScroll: true });
     ed.setSelectionRange(0, 0);
@@ -2222,12 +2105,13 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function closeEditor() {
-    clearTimeout(enTimer); enSession++; enRequest++; stopDeviceMode(); clearTranslationDraft();
+    clearTimeout(enTimer); enSession++; enRequest++;
     state.editing = false;
     state.newMode = false;
     $("#reply-list").hidden = false;
     $("#editor").hidden = true;
-    $("#controls").hidden = false;
+    $("#controls").style.opacity = "";
+    $("#controls").style.pointerEvents = "";
   }
 
   /* ---------- الترجمة المتبادلة، مع خيار التحرير المستقل ---------- */
@@ -2242,246 +2126,136 @@ if (typeof document !== 'undefined' && document.body) {
       .replace(/٫/g, ".").match(/\{\{[^{}]+\}\}|https?:\/\/[^\s]+|\d+(?:[.,:]\d+)*(?:%|٪)?/g) || [])
       .map(v => v.replace(/٪/g, "%")).sort());
   }
-  let enManual=false,enBusy=null,enTimer=null,enSrc="",syncedEn="",syncDirection="en";
-  let initialVariants=null,initialDirection="",pendingEditorTranslation=null;
-  // Browser owns language packs; no fetch or remote translation fallback.
-  const deviceTranslators={en:null,ar:null},deviceLoads={en:null,ar:null};
-  let deviceJob=null;
-  function deviceStatus(message){const el=$("#ed-device-status");if(el)el.textContent=message;}
-  function refreshDeviceButtons(){
-    for(const dir of ["en","ar"]){
-      const el=$("#ed-device-"+dir);if(!el)continue;
-      el.disabled=!!deviceLoads[dir]||!!deviceTranslators[dir];
-      el.textContent=deviceTranslators[dir]?"جاهزة محليًا · "+(dir==="en"?"AR → EN":"EN → AR"):deviceLoads[dir]?"جاري التهيئة…":"تفعيل "+(dir==="en"?"AR → EN":"EN → AR");
-    }
-    const stop=$("#ed-device-stop");if(stop)stop.disabled=!deviceJob&&!Object.values(deviceLoads).some(Boolean)&&!Object.values(deviceTranslators).some(Boolean);
-  }
-  function cancelDeviceJob(){if(deviceJob){deviceJob.abort();deviceJob=null;}refreshDeviceButtons();}
-  function stopDeviceMode(){
-    cancelDeviceJob();
-    for(const dir of ["en","ar"]){
-      deviceLoads[dir]?.abort();deviceLoads[dir]=null;
-      try{deviceTranslators[dir]?.destroy();}catch{}
-      deviceTranslators[dir]=null;
-    }
-    refreshDeviceButtons();
-    deviceStatus("اختياري · اضغط تفعيل لتنزيل حزمة اللغة محليًا إن لزم. التفعيل ينتهي عند إغلاق المحرر.");
-  }
-  async function enableDeviceTranslator(direction){
-    if(!state.editing||!["en","ar"].includes(direction)||deviceLoads[direction]||deviceTranslators[direction])return false;
-    if(typeof globalThis.Translator?.availability!=="function"||typeof globalThis.Translator?.create!=="function"){
-      deviceStatus("المتصفح لا يدعم الترجمة على الجهاز. استخدم المكتبة أو التحرير اليدوي.");return false;
-    }
-    const controller=new AbortController(),session=enSession;
-    deviceLoads[direction]=controller;refreshDeviceButtons();
-    const options={sourceLanguage:direction==="en"?"ar":"en",targetLanguage:direction};
-    const active=()=>state.editing&&session===enSession&&deviceLoads[direction]===controller&&!controller.signal.aborted;
-    try{
-      const availability=await globalThis.Translator.availability(options);
-      if(!active())return false;
-      if(!["available","downloadable","downloading"].includes(availability)){
-        deviceStatus("الترجمة المحلية غير متاحة (المتصفح أو اللغة أو سياسة جهة العمل). لا يوجد بديل سحابي.");return false;
-      }
-      deviceStatus(availability==="available"?"جاري تهيئة محرك الترجمة المحلي…":"جاري تجهيز حزمة اللغة داخل المتصفح…");
-      // This function is called only by an explicit user click.
-      const translator=await globalThis.Translator.create({...options,signal:controller.signal,monitor(m){
-        m.addEventListener("downloadprogress",e=>{if(active()&&Number.isFinite(e.loaded))deviceStatus("تنزيل حزمة اللغة · "+Math.round(Math.max(0,Math.min(1,e.loaded))*100)+"%");});
-      }});
-      if(!active()){try{translator.destroy()}catch{}return false;}
-      deviceTranslators[direction]=translator;deviceStatus("الترجمة المحلية جاهزة. المسودة تحتاج مراجعة.");return true;
-    }catch(e){if(active())deviceStatus("تعذّر التفعيل. راجع دعم المتصفح وسياسة جهة العمل والمساحة، أو حرّر النص يدويًا.");return false;}
-    finally{if(deviceLoads[direction]===controller)deviceLoads[direction]=null;refreshDeviceButtons();}
-  }
-  // Mask exact protected values. Reject missing, added, changed, duplicate or reordered tokens.
-  const DEVICE_TOKEN=/\{\{[^{}]+\}\}|https?:\/\/[^\s]+|[-+]?[0-9٠-٩۰-۹]+(?:[.,:٫٬/-][0-9٠-٩۰-۹]+)*(?:\s*[%٪])?/gu;
-  const DEVICE_MARKER=/BEEHIVEPH[0-9]{4}END/g;
-  function maskDeviceTokens(source){
-    if(/BEEHIVEPH/i.test(source)||/\{\{|\}\}/.test(String(source).replace(/\{\{[^{}]+\}\}/g,"")))return null;
-    const tokens=[];
-    const text=String(source).replace(DEVICE_TOKEN,value=>{const i=tokens.length;tokens.push(value);return "BEEHIVEPH"+String(i).padStart(4,"0")+"END";});
-    return tokens.length>9999?null:{text,tokens};
-  }
-  function restoreDeviceTokens(output,masked){
-    const raw=String(output||"").trim();if(!raw)return null;
-    const expected=masked.tokens.map((_,i)=>"BEEHIVEPH"+String(i).padStart(4,"0")+"END");
-    if(JSON.stringify(raw.match(DEVICE_MARKER)||[])!==JSON.stringify(expected))return null;
-    let index=0;const restored=raw.replace(DEVICE_MARKER,()=>masked.tokens[index++]);
-    if(/BEEHIVEPH/i.test(restored)||JSON.stringify(restored.match(DEVICE_TOKEN)||[])!==JSON.stringify(masked.tokens))return null;
-    if(/\{\{|\}\}/.test(restored.replace(/\{\{[^{}]+\}\}/g,"")))return null;
-    return restored;
-  }
-  async function deviceTranslation(source,direction,active){
-    const translator=deviceTranslators[direction];if(!translator)return null;
-    cancelDeviceJob();const controller=new AbortController();deviceJob=controller;refreshDeviceButtons();
-    const live=()=>active()&&deviceJob===controller&&!controller.signal.aborted;
-    try{
-      const masked=maskDeviceTokens(source);if(!masked)throw Error("invalid protected values");
-      if(typeof translator.measureInputUsage==="function"){
-        const usage=await translator.measureInputUsage(masked.text,{signal:controller.signal});
-        if(!live())return null;if(Number.isFinite(translator.inputQuota)&&usage>translator.inputQuota)throw Error("quota");
-      }
-      if(!live())return null;deviceStatus("جاري إعداد مسودة على الجهاز…");
-      const output=await translator.translate(masked.text,{signal:controller.signal});
-      if(!live())return null;
-      const result=restoreDeviceTokens(output,masked);
-      if(!result){deviceStatus("المسودة غيّرت الحقول أو الروابط أو الأرقام أو ترتيبها. اكتب الترجمة يدويًا.");return null;}
-      deviceStatus("مسودة من محرك المتصفح · راجع المعنى والجنس والشروط.");return result;
-    }catch(e){if(live())deviceStatus("تعذّر إعداد المسودة المحلية أو النص أطول من الحد. عدّلها يدويًا.");return null;}
-    finally{if(deviceJob===controller)deviceJob=null;refreshDeviceButtons();}
-  }
-  function editorVariants(){
-    return Object.fromEntries([["body","#ed-body"],["f","#ed-f"],["en","#ed-en"],["enf","#ed-enf"]].map(([k,id])=>[k,$(id).value.trim()]));
-  }
+  let enManual = false;   /* الإنجليزي اتعدّل بإيد بعد آخر ترجمة */
+  let enBusy = null;      /* وعد الترجمة الجارية */
+  let enTimer = null;     /* مؤقت الانتظار بعد آخر حرف */
+  let enSrc = "";         /* آخر نص عربي اترجم */
+  let syncedEn="",syncDirection="en";
+
   function autoSyncEnabled(){return $("#ed-auto-sync").checked;}
-  function clearTranslationDraft(){
-    pendingEditorTranslation=null;
-    $("#ed-suggestion").hidden=true;
-    $("#ed-suggestion-text").textContent="";
-  }
   function toggleAutoSync(){
-    clearTimeout(enTimer);enRequest++;enBusy=null;enDraft="";cancelDeviceJob();clearTranslationDraft();
-    enHint(autoSyncEnabled()?"التطابق الموثق أولًا؛ ترجمة الجهاز إن فعّلتها.":"تم إيقاف الاقتراح التلقائي. عدّل النصين يدويًا.");
+    clearTimeout(enTimer);enRequest++;enBusy=null;enDraft="";
+    enHint(autoSyncEnabled()?"المزامنة مفعّلة عند تعديل النص التالي.":"المزامنة متوقفة. عدّل اللغتين بشكل مستقل.");
   }
-  function enHint(txt){const h=$("#ed-en-hint");if(h)h.textContent=txt||"";}
-  function showTranslationDraft(direction,source,prior,text,variant="m",origin="memory"){
-    pendingEditorTranslation={direction,source,prior,text,variant,session:enSession,origin};
-    $("#ed-suggestion-text").textContent=text;
-    $("#ed-suggestion-text").dir=direction==="en"?"ltr":"rtl";
-    $("#ed-suggestion").hidden=false;
-    enHint(origin==="device"?"مسودة آلية على الجهاز؛ راجع المعنى والجنس والإجراء قبل استخدامها.":"مسودة من تطابق كامل في المصدر؛ لم تتغير النسخة الحالية.");
-  }
-  function editorPair(direction,variant="m"){
-    const ar=variant==="f"?"#ed-f":"#ed-body",en=variant==="f"?"#ed-enf":"#ed-en";
-    return direction==="en"?[ar,en]:[en,ar];
-  }
-  async function translatePair(direction,force=false,variant="m"){
-    const [src,dst]=editorPair(direction,variant);
-    if(!state.editing||$(dst).readOnly)return false;
-    cancelDeviceJob();clearTranslationDraft();
-    const request=++enRequest,session=enSession;
-    const source=$(src).value.trim(),prior=$(dst).value.trim();
-    const active=()=>state.editing&&session===enSession&&request===enRequest&&$(src).value.trim()===source&&$(dst).value.trim()===prior&&!$(dst).readOnly;
-    if(!source){enHint("اكتب النص أولًا.");return false;}
-    if(!force&&variant==="m"&&$("#ed-body").value.trim()===enSrc&&$("#ed-en").value.trim()===syncedEn)return false;
-    let candidate=localTranslation(source,direction,state.newMode?"rider":state.reply?.kind||"rider",variant),origin="memory";
-    if(!candidate&&deviceTranslators[direction]){
-      origin="device";candidate=await deviceTranslation(source,direction,active);if(!active())return false;
+  function enHint(txt) { const h = $("#ed-en-hint"); if (h) h.textContent = txt || ""; }
+
+  // The last edited language is authoritative; stale async responses cannot overwrite later edits.
+  async function translatePair(direction,force=false) {
+    if (!state.editing || (direction==="ar" && $("#ed-body").readOnly)) return false;
+    const src=direction==="en"?"#ed-body":"#ed-en",dst=direction==="en"?"#ed-en":"#ed-body";
+    const body=$(src).value.trim(), prior=$(dst).value.trim();
+    if (!body) { enHint("اكتب النص أولًا."); return false; }
+    if(!force && $("#ed-body").value.trim()===enSrc && $("#ed-en").value.trim()===syncedEn)return true;
+    const request=++enRequest, session=enSession;
+    enHint(direction==="en"?"جاري تحديث الإنجليزية…":"جاري تحديث العربية…");
+    try {
+      const res=await api("/api/translate",{ method:"POST",body:JSON.stringify({text:body,target:direction}) });
+      const t=latinDigits(String(res?.text||"").trim());
+      if(!t)throw Error("empty");
+      if (!state.editing || session!==enSession || request!==enRequest || $(src).value.trim()!==body || $(dst).value.trim()!==prior)return false;
+      if(protectedValues(t)!==protectedValues(body)){
+        enHint("الأرقام أو الروابط أو الحقول اتغيّرت. راجع النسختين يدويًا.");return false;
+      }
+      $(dst).value=t;
+      enSrc=$("#ed-body").value.trim();syncedEn=$("#ed-en").value.trim();enDraft=t;enManual=false;
+      enHint("اتحدّثت النسخة المقابلة — راجع المعنى والإجراء قبل الحفظ.");
+      return true;
+    } catch {
+      if(request===enRequest)enHint("تعذّر تحديث الترجمة. أعد المحاولة أو راجع النصين.");
+      return false;
     }
-    if(!candidate){enHint("لا يوجد اقتراح آمن. اكتب النص المقابل يدويًا أو فعّل ترجمة الجهاز إن كانت مدعومة.");return false;}
-    if(protectedValues(candidate)!==protectedValues(source)){enHint("الحقول أو الأرقام مختلفة؛ راجع النصين.");return false;}
-    if(candidate===prior){enHint("النص المقابل مطابق للمصدر الموجود.");return false;}
-    if(!active())return false;showTranslationDraft(direction,source,prior,candidate,variant,origin);return true;
-  }
-  function applyTranslationDraft(){
-    const d=pendingEditorTranslation;if(!d||d.session!==enSession||!state.editing)return false;
-    const [src,dst]=editorPair(d.direction,d.variant);
-    if($(src).value.trim()!==d.source||$(dst).value.trim()!==d.prior||$(dst).readOnly){clearTranslationDraft();return false;}
-    $(dst).value=d.text;enDraft=d.text;$("#ed-variants-reviewed").checked=false;clearTranslationDraft();enHint("تم استخدام المسودة؛ راجع كل الصيغ قبل الحفظ.");return true;
   }
   async function translateToEn(force){return translatePair("en",force)}
-  function scheduleTranslate(direction="en",variant="m"){
+  function scheduleTranslate(direction="en"){
     if(!state.editing)return;
-    $("#ed-variants-reviewed").checked=false;
-    clearTimeout(enTimer);enRequest++;cancelDeviceJob();clearTranslationDraft();
-    if($(editorPair(direction,variant)[1]).readOnly)return;
-    syncDirection=direction;
-    if(!autoSyncEnabled()){enHint("الاقتراح التلقائي متوقف.");return;}
-    enTimer=setTimeout(()=>translatePair(direction,false,variant),650);
+    if(direction==="ar"&&$("#ed-body").readOnly){enRequest++;enManual=true;return;}
+    syncDirection=direction;enRequest++;enManual=false;
+    clearTimeout(enTimer);
+    if(!autoSyncEnabled()){enManual=true;enHint("المزامنة متوقفة. راجع النصين قبل الحفظ.");return;}
+    enTimer=setTimeout(()=>{
+      const task=translatePair(direction);enBusy=task;
+      task.finally(()=>{if(enBusy===task)enBusy=null});
+    },1100);
   }
-  async function translateEditor(direction="en",variant="m"){clearTimeout(enTimer);return translatePair(direction,true,variant);}
-  function variantsValid(v){
-    return !!(v.body&&v.f&&v.en&&v.enf) &&
-      [v.f,v.en,v.enf].every(text=>protectedValues(text)===protectedValues(v.body));
+  async function translateEditor(direction="en"){
+    const btn=$(direction==="en"?"#ed-translate":"#ed-translate-ar"),old=btn.textContent;
+    clearTimeout(enTimer);syncDirection=direction;enManual=false;
+    btn.disabled=true;btn.textContent="جاري الترجمة…";
+    const task=translatePair(direction,true);enBusy=task;
+    try{await task}finally{if(enBusy===task)enBusy=null;btn.disabled=false;btn.textContent=old}
   }
-  // Safe optional envelope draft: match complete standalone lines only. No body rewrite.
-  function envelopeDraft(text,lang,gender,role,team,direction){
-    if(!normalizedDirection(direction)||!["rider","captain"].includes(role)||!["normal","safety"].includes(team))return null;
-    const lines=String(text).match(/[^\r\n]*(?:\r\n|\r|\n|$)/g).filter(Boolean);
-    const value=i=>lines[i]?.replace(/\r\n$|[\r\n]$/,"").trim()||"";
-    const eol=i=>lines[i]?.match(/\r\n$|[\r\n]$/)?.[0]||"";
-    const visible=lines.map((_,i)=>i).filter(i=>value(i));
-    if(visible.length<4)return null;
-    const [g,intro]=visible,last=visible.at(-1),candidateThanks=visible[2];
-    const nameToken="(\\{\\{(?:name|اسم العميل|اسم السائق|اسم الكابتن)\\}\\})";
-    const ar=lang==="ar";
-    const greet=ar?new RegExp("^حياك الله (?:عزيزي|عزيزتي|شريكنا|شريكتنا) "+nameToken+"[،,.]?$").exec(value(g)):new RegExp("^(?:Dear|Hello|Hi) "+nameToken+"[,]?$","i").exec(value(g));
-    if(!greet)return null;
-    const introOk=ar?/^(?:معك|معاك) (?:أحمد|\{\{اسم الموظف\}\}) من فريق (?:بولت|السلامة|بولت للسلامة)[.،]?$/.test(value(intro)):/^This is (?:Ahmed|\{\{اسم الموظف\}\}) from (?:the )?Bolt(?: Safety)?(?: team)?[.,]?$/i.test(value(intro));
-    const signOk=ar?/^فريق بولت(?: للسلامة)?[.،]?$/.test(value(last)):/^(?:Bolt(?: Safety)?(?: Team)?|The Bolt(?: Safety)? Team)[.,]?$/i.test(value(last));
-    if(!introOk||!signOk)return null;
-    const thanksOk=ar?/^شكر(?:ًا|ا|اً) لتواصلك (?:معنا|معي)[.،]?$/.test(value(candidateThanks)):/^Thank you for contacting (?:us|me)[.]?$/i.test(value(candidateThanks));
-    if(candidateThanks===last)return null;
-    const firstBody=visible[thanksOk?3:2];
-    if(firstBody===last||firstBody==null)return null;
-    // Unknown or multi-purpose thank-you lines are not silently stripped or duplicated.
-    if(!thanksOk&&(ar?/^شكر/.test(value(candidateThanks)):/^(?:Thank|Thanks) /i.test(value(candidateThanks))))return null;
-    // Extra standalone thank-you lines elsewhere are ambiguous; no partial correction.
-    if(visible.some(i=>i>candidateThanks&&i<last&&(ar?/^شكر(?:ًا|ا|اً) لتواصلك (?:معنا|معي)[.،]?$/.test(value(i)):/^Thank you for contacting (?:us|me)[.]?$/i.test(value(i)))))return null;
-    const replace=(i,v)=>{lines[i]=v+eol(i)};
-    const genderWord=role==="rider"?(gender==="f"?"عزيزتي":"عزيزي"):(gender==="f"?"شريكتنا":"شريكنا");
-    replace(g,ar?"حياك الله "+genderWord+" "+greet[1]+"،":"Dear "+greet[1]+",");
-    // Preserve known agent placeholder rather than substituting fixed data.
-    const agent=value(intro).includes("{{اسم الموظف}}")?"{{اسم الموظف}}":ar?"أحمد":"Ahmed";
-    replace(intro,ar?"معاك "+agent+" من فريق "+(team==="safety"?"السلامة":"بولت")+".":"This is "+agent+" from the Bolt "+(team==="safety"?"Safety ":"")+"team.");
-    replace(last,ar?(team==="safety"?"فريق بولت للسلامة":"فريق بولت"):(team==="safety"?"Bolt Safety Team":"Bolt Team"));
-    const thanks=ar?"شكرًا لتواصلك معنا.":"Thank you for contacting us.";
-    if(thanksOk){
-      if(direction==="inbound")replace(candidateThanks,thanks);
-      else lines[candidateThanks]="";
-    }else if(direction==="inbound"){
-      lines.splice(intro+1,0,thanks+(eol(intro)||"\n"));
-    }
-    const result=lines.join("");
-    if(protectedValues(result)!==protectedValues(text))return null;
-    return result;
-  }
-  function proposeEnvelope(){
-    const direction=normalizedDirection($("#ed-direction").value),c=state.kase,r=state.reply;
-    const role=state.newMode?"rider":r?.kind;
-    const section=state.newMode?$("#ed-cat").value:c?.section;
-    const hub=state.sections.find(s=>s.id===section)?.hub;
-    const team=hub==="hub-safety"?"safety":["hub-customers","hub-captains","hub-lost","hub-apology"].includes(hub)?"normal":"";
-    const status=$("#ed-envelope-status");
-    const fields=[["#ed-body","ar","m"],["#ed-f","ar","f"],["#ed-en","en","m"],["#ed-enf","en","f"]];
-    const proposed=fields.map(([id,lang,g])=>$(id).readOnly?null:envelopeDraft($(id).value,lang,g,role,team,direction));
-    if(proposed.some(v=>v===null)){status.textContent="الإطار غير معروف في صيغة واحدة أو أكثر. لم يتغير أي نص؛ راجعها يدويًا.";return false;}
-    if(!window.confirm("تعديل إطار التحية والإنترو والشكر والتوقيع فقط في الصيغ الأربع، دون تغيير متن الرد؟"))return false;
-    clearTimeout(enTimer);enRequest++;cancelDeviceJob();clearTranslationDraft();
-    fields.forEach(([id],i)=>{$(id).value=proposed[i]});
-    $("#ed-variants-reviewed").checked=false;status.textContent="تم اقتراح الإطار فقط؛ راجع النصوص الأربعة قبل الحفظ.";
-    return true;
-  }
-  async function saveEdit(){
-    clearTimeout(enTimer);enRequest++;cancelDeviceJob();
-    if(pendingEditorTranslation)return toast("اعتمد المسودة أو تجاهلها قبل الحفظ.");
-    const v=editorVariants(), c=state.kase,r=state.reply;
-    if(!variantsValid(v))return toast("أكمل الصيغ الأربع وراجع تطابق الأرقام والحقول والروابط.");
-    const direction=normalizedDirection($("#ed-direction").value);
-    const changed=state.newMode||direction!==initialDirection||JSON.stringify(v)!==JSON.stringify(initialVariants);
-    if((changed||!initialVariants||!state.kase||!state.reply||!overrideFor(state.kase,state.reply)?.variantsReviewed)&&!$("#ed-variants-reviewed").checked)return toast("أكد مراجعة الصيغ الأربع قبل الحفظ.");
-    if(changed&&!window.confirm("راجعت الصيغ الأربع والإجراء والأعداد والمدة ومطابقتها للمصدر؟"))return;
-    const priorOverrides=state.store.overrides,priorCustom=state.store.custom;
-    $("#ed-save").disabled=true;
-    try{
-      if(state.newMode){
-        const title=$("#ed-title").value.trim()||"كيس جديد",sec=$("#ed-cat").value,id="c"+Date.now().toString(36);
-        const secName=(state.sections.find(s=>s.id===sec)||{}).name||"ردود عامة";
-        state.store.custom=[...(priorCustom||[]),{id,title,caseLabel:"",section:sec,sectionName:secName,order:40,replies:[{id:id+"-r1",kind:"rider",stage:"",title,...v,direction,orig:"",fields:[],comp:null,full:true,review:true,variantsReviewed:true}]}];
-        await persist();closeEditor();buildIndex();renderCards();state.section=sec;renderSection();openCase(id);toast("تمت إضافة الكيس للمراجعة");
-      }else{
-        const key=c.id+"|"+r.id,prior=priorOverrides[key]||{};
-        const note=changed&&/^QA_NEUTRAL_DRAFT:/.test(prior.note||"")?"QA_DRAFT_EDITED: صياغة إضافية معدلة تحتاج مراجعة":changed&&/^(QA_FIXED|QA_APPROVED|QA_SPLIT):/.test(prior.note||"")?"QA_EDITED: تعديل جديد بعد المراجعة":prior.note;
-        const readonly=$("#ed-body").readOnly;
-        const next={...prior,direction,note,draftApproved:changed?false:prior.draftApproved,en:v.en,enf:v.enf,variantsReviewed:$("#ed-variants-reviewed").checked||(!changed&&prior.variantsReviewed===true),at:new Date().toISOString(),by:state.role==="editor"?"editor":"owner"};
-        if(!readonly)Object.assign(next,{body:v.body,f:v.f});
-        state.store.overrides={...priorOverrides,[key]:next};
+
+  async function saveEdit() {
+    if ($("#ed-body").readOnly) {
+      const c = state.kase, r = state.reply, en = $("#ed-en").value.trim();
+      const source = $("#ed-body").value.trim();
+      if (!en || $("#ed-translate").disabled) return toast("استنى الترجمة أو اكتبها يدويًا");
+      if (protectedValues(source) !== protectedValues(en)) return toast("راجع الأرقام والحقول والروابط");
+      if (!window.confirm("راجعت الإجراء والشروط والأرقام في الترجمة؟")) return;
+      const key = c.id + "|" + r.id, previous = state.store.overrides[key];
+      const next = {...previous,en,at:new Date().toISOString(),by:state.role==="editor"?"editor":"owner"};
+      state.store.overrides[key] = next;
+      $("#ed-save").disabled = true;
+      const current = enSession;
+      try {
         await persist();
-        const saved=state.store.overrides[key];
-        if(saved?.en!==v.en||saved?.enf!==v.enf||(!readonly&&(saved.body!==v.body||saved.f!==v.f)))throw Error("not saved");
-        closeEditor();buildIndex();renderCards();openCase(c.id);toast("تم حفظ الصيغ المراجعة");
+        if (state.store.overrides[key]?.en !== en) throw Error("not saved");
+        if (current === enSession) { closeEditor(); buildIndex(); renderCards(); openCase(c.id); }
+        toast("اتحفظت النسخة الإنجليزية");
+      } catch (e) {
+        if (previous) state.store.overrides[key] = previous; else delete state.store.overrides[key];
+        toast(saveErrorText(e));
+      } finally { $("#ed-save").disabled = false; }
+      return;
+    }
+    const session=enSession;
+    clearTimeout(enTimer);
+    if(enBusy){try{await enBusy}catch{}}
+    if(!state.editing||session!==enSession)return;
+    const changedPair=$("#ed-body").value.trim()!==enSrc || $("#ed-en").value.trim()!==syncedEn;
+    const independent=!autoSyncEnabled();
+    if(!independent && changedPair){
+      const ok=await translatePair(syncDirection);
+      if(!ok){
+        const ar=$("#ed-body").value.trim(),english=$("#ed-en").value.trim();
+        if(!ar||!english||protectedValues(ar)!==protectedValues(english)||!window.confirm("لم تكتمل المزامنة التلقائية. هل راجعت النصين يدويًا وتريد حفظهما كما هما؟")){toast("لم تكتمل مزامنة اللغتين.");return;}
+        enSrc=ar;syncedEn=english;enDraft="";
       }
-    }catch(e){state.store.overrides=priorOverrides;state.store.custom=priorCustom;toast(saveErrorText(e));}
-    finally{$("#ed-save").disabled=false;}
+    }
+    if(!state.editing||session!==enSession)return;
+    const body=$("#ed-body").value.trim(),en=$("#ed-en").value.trim();
+    if(!body||!en){toast("أكمل نص الرد باللغتين أولًا.");return;}
+    if(protectedValues(body)!==protectedValues(en))return toast("راجع الأرقام والحقول والروابط قبل الحفظ");
+    if((enDraft || (independent&&changedPair))&&!window.confirm("راجعت النصين وتأكدت أن الإجراء والمدة والمبلغ مطابقون للمصدر؟"))return;
+    try {
+      if (state.newMode) {
+        const title = $("#ed-title").value.trim() || "كيس جديد";
+        const sec = $("#ed-cat").value;
+        const id = "c" + Date.now().toString(36);
+        const secName = (state.sections.find((s) => s.id === sec) || {}).name || "ردود عامة";
+        state.store.custom = [...(state.store.custom || []), {
+          id, title, caseLabel: "", section: sec, sectionName: secName, order: 40,
+          replies: [{ id: id + "-r1", kind: "rider", stage: "", title, body, f: body, orig: body, en: $("#ed-en").value.trim(), fields: [], comp: null, full: true, review: true }],
+        }];
+        await persist();
+        buildIndex(); renderCards();
+        state.section = sec; renderSection();
+        openCase(id);
+        toast("تمت إضافة الكيس");
+      } else {
+        const c = state.kase, r = state.reply;
+        const en = $("#ed-en").value.trim();
+        const prior=state.store.overrides[`${c.id}|${r.id}`]||{};
+        const changed=body!==String(prior.body??r.body??"").trim()||en!==String(prior.en??r.en??"").trim();
+        const note=changed&&/^QA_NEUTRAL_DRAFT:/.test(prior.note||"")?"QA_DRAFT_EDITED: صياغة إضافية معدلة تحتاج مراجعة":changed&&/^(QA_FIXED|QA_APPROVED|QA_SPLIT):/.test(prior.note||"")?"QA_EDITED: تعديل جديد بعد المراجعة":prior.note;
+        state.store.overrides[`${c.id}|${r.id}`] = { ...prior, note, draftApproved:changed?false:prior.draftApproved, body, at: new Date().toISOString(), by: state.role === "editor" ? "editor" : "owner" };
+        if (en) { state.store.overrides[`${c.id}|${r.id}`].en = en; r.en = en; } else { delete state.store.overrides[`${c.id}|${r.id}`].en; }
+        await persist();
+        closeEditor();
+        buildIndex();renderCards();openCase(c.id);
+        toast("تم حفظ التعديل");
+      }
+    } catch (e) { toast(saveErrorText(e)); }
   }
 
   async function resetEdit() {
@@ -2510,7 +2284,7 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       await persist(); buildIndex(); renderCards();
       openSection(c.section);
-      toast("اتأرشف الكيس في الداشبورد — المكتبة المنشورة لم تتغير");
+      toast("اتأرشف الكيس — خرج من المكتبة وفضل في المخزن");
     } catch (e) {
       Object.assign(entry, before);
       toast(saveErrorText(e));
@@ -2537,7 +2311,7 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       await persist(); buildIndex(); renderCards();
       openSection(c.section);
-      toast("اتحذف الكيس من المخزن — المكتبة المنشورة لم تتغير");
+      toast("اتحذف الكيس نهائيًا");
     } catch (e) {
       if (removed) state.store.custom = [...(state.store.custom || []), removed];
       toast(saveErrorText(e));
@@ -2577,7 +2351,7 @@ if (typeof document !== 'undefined' && document.body) {
     try {
       await persist();
       buildIndex(); renderCards(); renderArchived();
-      toast("رجعت الكيس في الداشبورد — المكتبة المنشورة لم تتغير");
+      toast("رجعت الكيس للمكتبة — هيتنشر مع المزامنة الجاية");
     } catch (e) {
       Object.assign(entry, before);
       toast(saveErrorText(e));
@@ -2693,7 +2467,8 @@ if (typeof document !== 'undefined' && document.body) {
     // الخطأ بيمر زي ما هو: api() بيرفع status + payload، و saveErrorText بتحوّلهم لرسالة واضحة
     const out = await api("/api/store", { method: "PUT", body });
     state.store = { ...state.store, ...out };
-    const status=$("#sync-status");if(status)status.textContent="اتحفظت التعديلات في الداشبورد فقط. مزامنة مكتبة ويندوز تحتاج مراجعة المالك.";
+    libSent = "";
+    setTimeout(pushLibrary,0);
   }
 
   /* ---------- sections: add / rename / delete ---------- */
@@ -2934,7 +2709,7 @@ if (typeof document !== 'undefined' && document.body) {
       const ov = data.overrides || {};
       const clean = {};
       for (const [k, v] of Object.entries(ov)) if(v && (typeof v.body==="string" || typeof v.en==="string" && v.en.trim())) {
-        clean[k]={...(typeof v.body==="string"?{body:v.body}:{}),...(typeof v.en==="string"?{en:v.en}:{}),...(typeof v.f==="string"?{f:v.f}:{}),...(typeof v.enf==="string"?{enf:v.enf}:{}),...(v.variantsReviewed===true&&["body","f","en","enf"].every(k=>typeof v[k]==="string"&&v[k].trim())?{variantsReviewed:true,direction:normalizedDirection(v.direction)}:{variantsReviewed:false,direction:""}),at:v.at||new Date().toISOString(),by:v.by};
+        clean[k]={...(typeof v.body==="string"?{body:v.body}:{}),...(typeof v.en==="string"?{en:v.en}:{}),at:v.at||new Date().toISOString(),by:v.by};
       }
       const fresh=await api("/api/store");
       if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale store");
@@ -3001,18 +2776,16 @@ if (typeof document !== 'undefined' && document.body) {
     buildIndex(); renderCards();
     buildFontPanel();
     /* العدّاد لازم يقرا من النسخة المنشورة نفسها: الملفات المولّدة ممكن تكون أقدم من library.json */
-    capturePublishedReady(null);
     try {
-      const lib = await api("/api/library.json",{cache:"no-store"});
+      const lib = await api("/api/library.json");
       if (lib && Array.isArray(lib.cases)) {
-        capturePublishedReady(lib);
         state.publishedCounts = { cases: lib.cases.length, replies: lib.cases.reduce((n, c) => n + ((c.replies || []).length), 0) };
         buildIndex(); renderCards();
       }
     } catch (e) {}
     /* لا نرفع المكتبة عند مجرد الفتح: النسخة المنشورة على /api/library.json
        ممكن تكون أحدث من اللي في الملفات الجوّه، وفتح الصفحة مايصحّ يكتب عليها.
-       الرفع بيحصل فقط بعد مزامنة صريحة للمالك وتحقق السيرفر من النسخة الحالية. */
+       الرفع بيحصل بس بعد تعديل فعلي (persist). */
   }
 
 
@@ -3225,10 +2998,10 @@ if (typeof document !== 'undefined' && document.body) {
   }
 
   function composeReady(r, gender, extra, safety, addSign, outbound) {
-    const isF = gender === "f", hasF = !!r.f && (r.explicitVariants || r.variantsReviewed || r.f!==r.body);
+    const isF = gender === "f", hasF = !!r.f && r.f!==r.body;
     let out = isF && hasF ? r.f : r.body;
     if (isF && !hasF) out = applyGender(out || "", "f");
-    if(!isF&&!r.explicitVariants)out=applyGender(out||"","m");
+    if(!isF)out=applyGender(out||"","m");
     if (extra) out = `${out}\n\n${extra}`;
     let ready = withAgent(normName(out || "")).trim();
     if (outbound) ready = dropThanks(ready); else ready = ensureThanks(ready, false);
@@ -3330,19 +3103,15 @@ if (typeof document !== 'undefined' && document.body) {
           continue;
         }
         const ovr = state.store.overrides[`${c.id}|${r.id}`];
-        const rEff = ovr && typeof ovr.body === "string" ? { ...r, body: ovr.body, f: ovr.f||"", explicitVariants:!!ovr.f } : r;
+        const rEff = ovr && typeof ovr.body === "string" ? { ...r, body: ovr.body, f: "" } : r;
         const hub = secHub[c.section];
         const safetyCase = hub === "hub-safety";
         const signIfMissing = hub === "hub-apology";
         const outbound = isOutboundReply(c, r, safetyCase);
-        const directed=directedReviewed(c,r);
-        const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing, outbound), f: verifiedFemale(c,r,"ar")?composeReady(rEff, "f", null, safetyCase, signIfMissing, outbound):"" };
+        const ready = { m: composeReady(rEff, "m", null, safetyCase, signIfMissing, outbound), f: composeReady(rEff, "f", null, safetyCase, signIfMissing, outbound) };
         if(!ovr?.body && !r.review && r.prov==="src" && !r.missing){
-          ready.m=refineCourtesy(ready.m,r.kind);if(ready.f)ready.f=refineCourtesy(ready.f,r.kind);
+          ready.m=refineCourtesy(ready.m,r.kind);ready.f=refineCourtesy(ready.f,r.kind);
         }
-        const priorPublished=legacyReady(c,r);
-        if(priorPublished){ready.m=priorPublished.ready.m;ready.f=priorPublished.ready.f;}
-        if(directed){ready.m=directed.body;ready.f=directed.f;}
         if (!ready.m) continue;
         replies.push({
           id: r.id,
@@ -3351,9 +3120,8 @@ if (typeof document !== 'undefined' && document.body) {
           title: r.prov==="draft" ? "صياغة مقترحة · "+(r.title||"") : r.alternative ? r.stage : r.title || "",
           review: !!(r.review || r.qualityHold || r.roleMismatch || r.gap) || r.prov === "ours", prov:r.prov || "",
           workflow_rank: workflowRanks.get(r.id) ?? 999,
-          ...((directed?.direction || priorPublished?.direction) ? {direction:directed?.direction || priorPublished?.direction} : {}),
-          fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")+" "+(ovr?.enf||r.enf||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
-          ready: priorPublished ? {...priorPublished.ready,en_review:priorPublished.en_review} : directed?{...ready,en:directed.en,en_f:directed.enf,en_review:!!r.enNew}: { ...ready, en: withAgentEn((ovr && typeof ovr.en === "string" && ovr.en.trim()) ? fixEnglish(normName(ovr.en)) : (r.en ? fixEnglish(normName(r.en)) : "")), en_f: withAgentEn(fixEnglish(normName(verifiedFemale(c,r,"en")))) || null, en_review: !!r.enNew },
+          fields: [...new Set([...(r.fields||[]),...Array.from((ready.m+" "+ready.f+" "+(ovr?.en||r.en||"")).matchAll(/\{\{([^}]+)\}\}/g),m=>m[1].trim()).filter(k=>! /^(اسم العميل|name|customer_?name)$/i.test(k))])],
+          ready: { ...ready, en: withAgentEn((ovr && typeof ovr.en === "string" && ovr.en.trim()) ? fixEnglish(normName(ovr.en)) : (r.en ? fixEnglish(normName(r.en)) : "")), en_f: withAgentEn(ovr?.en ? fixEnglish(normName(ovr.en)) : r.enf ? fixEnglish(normName(r.enf)) : "") || null, en_review: !!r.enNew },
           edited: ovr ? { at: ovr.at || null, by: ovr.by === "editor" ? "editor" : "owner", note: ovr.note || null } : null,
           original: r.orig ? { m: normName(r.orig), f: applyGender(normName(r.orig), "f") } : null,
           compensation: (() => {
@@ -3422,15 +3190,44 @@ if (typeof document !== 'undefined' && document.body) {
     return { dropped: [...prev].filter((id) => !next.has(id) && !byDesign.has(id)), total: prev.size };
   }
 
-  // Explicit owner sync, never automatically triggered by load, editing or settings.
-  async function readLibraryForSync(){
-    const response=await fetch("/api/library.json",{credentials:"same-origin",cache:"no-store"});
-    const revision=response.headers.get("x-bolt-library-revision");
-    if(!response.ok||!/^[a-f0-9]{64}$/.test(revision||""))throw Error("library unreadable");
-    const doc=await response.json();
-    if(doc?.format!=="bolt-support-library"||String(doc.schema)!=="1"||!Array.isArray(doc.cases)||!doc.cases.length)throw Error("library unreadable");
-    return {doc,revision};
+  let libSent = "";
+  async function pushLibrary() {
+    try {
+      const stamp = (state.store && state.store.updated) || "none";
+      if (stamp === libSent) return true;
+      const status = $("#sync-status");
+      const stale = await staleCodeReason();
+      if (stale === null) { if (status) status.textContent = "اتحفظت التعديلات، لكن النشر متوقف: مش قادر أتأكد إن الصفحة شغالة بأحدث كود"; return false; }
+      if (stale) { if (status) status.textContent = stale; return false; }
+      const data = buildLibraryExport();
+      const text = JSON.stringify(data, null, 2);
+      if (text.length > 12 * 1024 * 1024) {
+        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: الملف أكبر من ١٢ ميجا";
+        return false;
+      }
+      const published = await api("/api/library.json").catch(() => null);
+      const drop = libraryDropsReplies(published, data);
+      /* الأرشفة حذف مقصود: ردود الكيس المؤرشف مسموح تختفي من النسخة المنشورة،
+         أي اختفاء تاني لسه بيوقف النشر. نفس قاعدة زرار «مزامنة مكتبة ويندوز». */
+      const archived = archivedReplyIds(state.store);
+      const blocked = drop.dropped.filter((id) => !archived.has(id));
+      if (blocked.length) {
+        if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز متوقف: " + fmtNum(blocked.length) + " رد في النسخة المنشورة مش ظاهر هنا (" + blocked.slice(0, 3).join(" · ") + ")";
+        return false;
+      }
+      const res = await fetch("/api/library", { method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", "x-bolt-build": buildKey(LOADED_BUILD) }, body: text });
+      if (res.ok) { libSent = stamp; return true; }
+      // A save that reached the store but not the Windows library must say so.
+      if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز فشل (كود " + res.status + ") — اضغط «مزامنة مكتبة ويندوز»";
+      return false;
+    } catch (e) {
+      const status = $("#sync-status");
+      if (status) status.textContent = "اتحفظت التعديلات، لكن نشر مكتبة ويندوز فشل (مفيش اتصال) — اضغط «مزامنة مكتبة ويندوز»";
+      return false;
+    }
   }
+
   /* ---------- wiring ---------- */
   document.addEventListener("DOMContentLoaded", () => {
     $("#gate-form").addEventListener("submit", async (e) => {
@@ -3525,8 +3322,8 @@ if (typeof document !== 'undefined' && document.body) {
     $("#search-clear").onclick = () => { state.q = ""; $("#search").value = ""; $("#search-clear").hidden = true; renderSection(); };
 
     $("#client-name").addEventListener("input", () => { renderReply(); if (state.editing) $("#ed-greet").textContent = `${GREET[state.gender][state.reply && state.reply.kind === "captain" ? "captain" : "rider"]}${$("#client-name").value.trim() ? " " + $("#client-name").value.trim() : " {{اسم العميل}}"}،`; });
-    for (const b of $$(".chip[data-gender]")) b.onclick = () => { if (state.editing) return; state.gender = b.dataset.gender; renderChips(); renderReply(); };
-    for (const b of $$(".chip[data-team]")) b.onclick = () => { if (state.editing) return; state.team = b.dataset.team; renderChips(); renderReply(); };
+    for (const b of $$(".chip[data-gender]")) b.onclick = () => { state.gender = b.dataset.gender; if (state.editing) openEditor(false); renderChips(); renderReply(); };
+    for (const b of $$(".chip[data-team]")) b.onclick = () => { state.team = b.dataset.team; if (state.editing) openEditor(false); renderChips(); renderReply(); };
     for (const b of $$(".seg-btn[data-mode]")) b.onclick = () => { state.mode = b.dataset.mode; if (state.editing) closeEditor(); renderChips(); renderReply(); };
     for (const b of $$("[data-lang]")) b.onclick = () => setLang(b.dataset.lang);
 
@@ -3534,20 +3331,9 @@ if (typeof document !== 'undefined' && document.body) {
     $("#del-btn").onclick = archiveCase;
     $("#purge-btn").onclick = purgeCase;
     $("#ed-save").onclick = saveEdit;
-    $("#ed-direction").onchange=()=>{$("#ed-variants-reviewed").checked=false;$("#ed-envelope-status").textContent="اتجاه محدد للمراجعة فقط. لم يتغير النص.";};
-    $("#ed-envelope").onclick=proposeEnvelope;
     $("#ed-translate").onclick = ()=>translateEditor("en");
     $("#ed-translate-ar").onclick = ()=>translateEditor("ar");
     $("#ed-auto-sync").onchange=toggleAutoSync;
-    $("#ed-suggestion-apply").onclick=applyTranslationDraft;
-    $("#ed-suggestion-dismiss").onclick=()=>{clearTranslationDraft();enHint("تم تجاهل المسودة.");};
-    $("#ed-device-en").onclick=()=>enableDeviceTranslator("en");
-    $("#ed-device-ar").onclick=()=>enableDeviceTranslator("ar");
-    $("#ed-device-stop").onclick=()=>{clearTimeout(enTimer);enRequest++;stopDeviceMode();clearTranslationDraft();enHint("تم إيقاف ترجمة الجهاز؛ الاقتراح من المكتبة أو التحرير اليدوي.");};
-    $("#ed-f").addEventListener("input",()=>scheduleTranslate("en","f"));
-    $("#ed-enf").addEventListener("input",()=>scheduleTranslate("ar","f"));
-    $("#ed-translate-f-en").onclick=()=>translateEditor("en","f");
-    $("#ed-translate-f-ar").onclick=()=>translateEditor("ar","f");
     $("#ed-body").addEventListener("input", ()=>scheduleTranslate("en"));
     $("#ed-en").addEventListener("input", ()=>scheduleTranslate("ar"));
     $("#ed-cancel").onclick = ()=>{closeEditor();renderReply()};
@@ -3560,28 +3346,33 @@ if (typeof document !== 'undefined' && document.body) {
       const btn=$("#sync-library"),msg=$("#sync-status");
       btn.disabled=true;msg.textContent="جاري التحقق من النسخة المنشورة…";
       try{
-        if(state.role!=="owner"){msg.textContent="المزامنة تحتاج المالك.";return;}
         const staleCode=await staleCodeReason();
-        if(staleCode===null){msg.textContent="النشر متوقف: مش قادر أتأكد إن الصفحة شغالة بأحدث كود.";return;}
+        if(staleCode===null){msg.textContent="النشر متوقف: مش قادر أتأكد إن الصفحة شغالة بأحدث كود — حدّث الصفحة وجرّب تاني.";return;}
         if(staleCode){msg.textContent=staleCode;return;}
         const fresh=await api("/api/store");
-        if(!fresh.updated||fresh.updated!==(state.store.updated||null))throw Error("stale");
-        const old=await readLibraryForSync(),data=buildLibraryExport(),drop=libraryDropsReplies(old.doc,data);
-        if(!drop.total||drop.dropped.length){msg.textContent="اتوقفت المزامنة: في ردود منشورة مفقودة. المكتبة الحية كما هي.";return;}
-        if(!window.confirm("مزامنة الصيغ التي راجعتها فقط؟ سيتم رفض أي حالة أو تغيير غير موثّق، والاحتفاظ بنسخة سابقة قبل الكتابة.")){msg.textContent="تم إلغاء المزامنة.";return;}
-        const pubRes=await fetch("/api/library",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-bolt-build":buildKey(LOADED_BUILD),"x-bolt-library-base":old.revision,"x-bolt-store-base":fresh.updated},body:JSON.stringify(data)});
-        const result=await pubRes.json().catch(()=>null);
-        if(pubRes.status===409){msg.textContent=result?.error==="stale-code"?STALE_CODE:"اتوقفت المزامنة: النسخة اتغيّرت أو في ردود/تعديلات غير موثقة. المكتبة الحية كما هي.";return;}
-        if(!pubRes.ok||!result?.ok){msg.textContent="لم تتم المزامنة (كود "+pubRes.status+") — المكتبة الحية كما هي.";return;}
+        if((fresh.updated||null)!==(state.store.updated||null))throw Error("stale");
+        const data=buildLibraryExport();
+        const old=await api("/api/library.json");
+        const drop=libraryDropsReplies(old,data);
+        // A deliberately archived, source-equivalent duplicate is the only allowed disappearance.
+        const allowedArchive=new Set(state.cases.flatMap(c=>c.replies).filter(r=>["p164-captain","p301-rider","lost-found-captain","lost-general-captain","lost-notfound-captain"].includes(r.id)&&r.fragment).map(r=>r.id));
+        for(const id of archivedReplyIds(state.store))allowedArchive.add(id);
+        if(!drop.total || drop.dropped.some(id=>!allowedArchive.has(id))){
+          msg.textContent="اتوقفت المزامنة عشان فيه ردود في النسخة المنشورة مش موجودة هنا.";return;
+        }
+        const payload=JSON.stringify(data);
+        const pubRes=await fetch("/api/library",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-bolt-build":buildKey(LOADED_BUILD)},body:payload});
+        if(pubRes.status===409){const e=await pubRes.json().catch(()=>({}));msg.textContent=e&&e.error==="stale-code"?STALE_CODE:"اتوقفت المزامنة — المكتبة اتغيّرت، حدّث الصفحة وجرّب تاني.";return;}
+        const publishedCount=new Set(data.cases.flatMap(c=>(c.replies||[]).map(r=>r.id))).size;
         publishedIdsCache=null;
-        msg.textContent=result.changed?"اتزامنت الصيغ المراجعة فقط · "+fmtNum(result.changed)+" رد":"لا توجد تغييرات موثقة للمزامنة.";
-      }catch(e){msg.textContent="تعذّرت قراءة النسخة المنشورة أو حفظها بأمان. لم يتم النشر."; }
+        msg.textContent="اتنشرت مكتبة ويندوز · "+fmtNum(publishedCount)+" رد";
+      }catch(e){msg.textContent = e && e.status === 409 ? "المكتبة اتغيّرت — حدّث الصفحة وجرّب تاني (مفيش نشر)" : "تعذّرت المزامنة — " + saveErrorText(e).replace("تعذّر الحفظ", "لم يتم النشر");}
       finally{btn.disabled=false}
     };
     $("#export-btn").onclick = exportJson;
     $("#import-btn").onclick = () => $("#import-file").click();
     $("#import-file").onchange = (e) => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ""; };
-    $("#logout-btn").onclick = async () => { stopDeviceMode();try { await fetch("/api/logout", { method: "POST" }); } catch (e) {} showGate(); };
+    $("#logout-btn").onclick = async () => { try { await fetch("/api/logout", { method: "POST" }); } catch (e) {} showGate(); };
 
     $("#set-btn").onclick = () => {
       $("#set-name").value = agentName();
