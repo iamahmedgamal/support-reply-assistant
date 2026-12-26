@@ -4,7 +4,7 @@ import bridge from './worker.bridge.test.mjs';
 import candidate from './worker.js';
 const fixture={hubs:[{id:'hub-customers',name:'Synthetic',desc:'Test only',order:1}],sections:[{id:'general',name:'Synthetic',hub:'hub-customers',order:1}],cases:[{id:'case1',title:'Synthetic case',section:'general',sectionName:'Synthetic',order:1,replies:[{id:'reply1',kind:'rider',stage:'',title:'Synthetic reply',body:'Test 42',f:'Test 42',en:'Test 42',enf:'Test 42',orig:'Test 42',prov:'src',full:true,review:false,fields:[]}]}]};
 const store=new Map([['data:cases.js','window.CASES_DATA='+JSON.stringify(fixture)+';'],['data:procedures.js','window.PROCEDURES={};'],['data:templates.js','window.TEMPLATE_DATA={templates:[]};']]);
-const fakeAuthHash="pbkdf2$210000$c3ludGhldGljLWZpeHR1cmU=$EqoxF4Q7O/1cq7faBIJ8RZpE4NGELgHBVckBHL2Tdsg=";
+const fakeAuthHash="pbkdf2$100000$c3ludGhldGljLWZpeHR1cmU=$kmZS/FloKXlwGiqu7sUeb1iInt4eRn/3/j2tJSY+Sm8=";
 export default {async fetch(req,env){
  const url=new URL(req.url);
  if(env.QA_PREVIEW!=='1'||url.hostname==='bolt-support-templates.ahmedgamalhq.workers.dev')return new Response('Preview harness refused outside isolated preview',{status:403});
