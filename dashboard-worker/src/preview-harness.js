@@ -15,7 +15,7 @@ export default {async fetch(req,env){
  const cookie=req.headers.get('cookie')||'';
  const assetMode=root?(url.searchParams.get('assets')==='old'?'old':'new'):(cookie.includes('qa_asset_worker=old')?'old':'new');
  const worker=root?shell:assetMode==='old'?bridge:candidate;
- const result=await worker.fetch(req,safeEnv);
+ let result;try{result=await worker.fetch(req,safeEnv)}catch(e){return Response.json({syntheticPreviewError:String(e?.name||"Error"),message:String(e?.message||"").slice(0,180)},{status:500})}
  if(root){const out=new Response(result.body,result);out.headers.append('set-cookie','qa_asset_worker='+assetMode+'; Path=/; Secure; SameSite=Strict');out.headers.set('X-QA-Preview','synthetic-read-only');return out}
  return result;
 }};
