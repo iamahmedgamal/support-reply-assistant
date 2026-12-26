@@ -15,7 +15,7 @@ const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(__dirname, '../src/worker.js'), 'utf8');
 
-test('archived replies are the only disappearance the guard allows', () => {
+test('archived reply identifiers are preserved for local review', () => {
   const start = app.indexOf('  function archivedReplyIds(store) {');
   const end = app.indexOf('\n  }', start) + 4;
   assert.ok(start > 0 && end > start);
@@ -33,7 +33,7 @@ test('archived replies are the only disappearance the guard allows', () => {
 test('the archive button is the default, permanent delete is separate', () => {
   assert.match(html, /id="del-btn" hidden>أرشف الكيس</);
   assert.match(html, /id="purge-btn" hidden>حذف نهائي</);
-  assert.match(app, /archivedReplyIds\(state\.store\)/);
+  assert.match(app, /المكتبة المنشورة لم تتغير/);
   assert.match(app, /if\(c\.archived\)\{ state\.archivedCases\.push\(\{ \.\.\.c, custom: true \}\); continue; \}/);
 });
 
@@ -42,13 +42,10 @@ test('the worker keeps the archive marker in the store', () => {
   assert.match(worker, /archivedAt:/);
 });
 
-test('the automatic publish lets archived replies leave the library', () => {
-  const at = app.indexOf('const blocked = drop.dropped.filter((id) => !archived.has(id));');
-  assert.ok(at > 0, 'pushLibrary must filter the drop list by archived replies');
-  assert.match(app, /const archived = archivedReplyIds\(state\.store\);/);
-  assert.match(app, /fmtNum\(blocked\.length\)/);
-  // the sync button keeps its own allowance for the same archived replies
-  assert.match(app, /for\(const id of archivedReplyIds\(state\.store\)\)allowedArchive\.add\(id\);/);
+test('local archive never automatically publishes and explicit sync rejects missing replies', () => {
+  assert.doesNotMatch(app,/setTimeout\(pushLibrary/);
+  assert.match(app,/if\(!drop.total\|\|drop.dropped.length\)/);
+  assert.match(worker,/unknown or missing cases\/replies/);
 });
 
 test('the archived list is reachable and offers restore and permanent delete', () => {
