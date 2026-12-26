@@ -1,3 +1,5 @@
+import { UI_BUNDLES } from "./ui-bundles.generated.js";
+const ACTIVE_UI = UI_BUNDLES.bridge;
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
@@ -436,8 +438,7 @@ async function buildInfo(env) {
     let text = "";
     try {
       if (name === "app.js") {
-        const r = await env.ASSETS.fetch(new Request("https://assets.internal/" + name));
-        text = await r.text();
+        text = ACTIVE_UI.js;
       } else {
         text = await env.STORE.get("data:" + name) || "";
       }
@@ -708,18 +709,29 @@ var worker_default = {
     }
     if (url.pathname === "/" || url.pathname === "/index.html") {
       const info = await buildInfo(env);
-      const pageReq = new Request(new URL("/index.html", url).toString(), { headers: req.headers });
-      const res0 = await env.ASSETS.fetch(pageReq);
-      let html = await res0.text();
+      let html = ACTIVE_UI.html.replace(/href="app\.css(?:\?v=[^"]*)?"/, 'href="app.css?v=' + ACTIVE_UI.cssHash + '"');
       for (const name of BUILD_ORDER) {
         const esc = name.replace(/\./g, "\\.");
         html = html.replace(new RegExp('(src="[^"]*' + esc + ')(\\?v=[^"]*)?"', "g"), "$1?v=" + info[name] + '"');
       }
-      const out2 = new Response(html, { status: res0.status });
+      const out2 = new Response(html, { status: 200 });
       out2.headers.set("content-type", "text/html; charset=utf-8");
       out2.headers.set("cache-control", "no-store");
       for (const [k, v] of Object.entries(SEC_HEADERS)) out2.headers.set(k, v);
       return out2;
+    }
+    // Do not let a cached old shell execute a newer unversioned script.
+    // The bridge carries both exact public bundles before the new shell goes live.
+    if (url.pathname === "/app.js" || url.pathname === "/app.css") {
+      const js = url.pathname === "/app.js", version = url.searchParams.get("v");
+      const field = js ? "jsHash" : "cssHash";
+      const bundle = !version ? ACTIVE_UI : (!js && version === "3.0.51") ? UI_BUNDLES.bridge : Object.values(UI_BUNDLES).find((it) => it[field] === version);
+      const out = new Response(bundle ? (js ? bundle.js : bundle.css) : "Asset version unavailable; reload the dashboard.", {
+        status: bundle ? 200 : 409,
+        headers: {"content-type": bundle ? (js ? "application/javascript; charset=utf-8" : "text/css; charset=utf-8") : "text/plain; charset=utf-8", "cache-control": bundle && version ? "public, max-age=31536000, immutable" : "no-store"}
+      });
+      for (const [k, v] of Object.entries(SEC_HEADERS)) out.headers.set(k, v);
+      return out;
     }
     const res = await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);

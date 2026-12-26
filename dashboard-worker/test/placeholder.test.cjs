@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const src=fs.readFileSync('/tmp/sra/dashboard-worker/public/app.js','utf8');
+const src=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
 const start=src.indexOf('  function fixBrokenPlaceholders(');
 const end=src.indexOf('\n  }',start)+4;
 const ctx={};vm.createContext(ctx);
