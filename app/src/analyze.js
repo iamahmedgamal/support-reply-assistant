@@ -60,7 +60,8 @@ function mergeBlocks(cands, box) {
   من أسماء البوت، الفقاعة كلها بتتعلّم إنها بوت وبتتشال من أي حساب.
   والوقت بيتقرا من نص السطر لو ظاهر، وما بيتخترعش لو مش موجود.
 */
-const BOT_LEAD = /^(بولت|ألفريد بيرد|الفريد بيرد|ألفريد|alfred(\s+bird)?|bolt|bird|bot|assistant|system|نظام|مساعد)\s*[:\-–—]?\s*/i;
+// A bare brand or bot word at the start of a complaint is still customer text, not a sender label.
+const BOT_LEAD = /^(بولت|ألفريد بيرد|الفريد بيرد|ألفريد|alfred(\s+bird)?|bolt|bird|bot|assistant|system|نظام|مساعد)\s*[:\-–—]\s*/i;
 const TIME_TOKEN = /(?:^|\s)((?:[01]?\d|2[0-3])[:.][0-5]\d(?:\s*(?:am|pm|ص|م))?)(?:\s|$)/i;
 
 function annotate(blocks, box) {

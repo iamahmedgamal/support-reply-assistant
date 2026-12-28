@@ -48,7 +48,12 @@ function classifyLines(analysis, customerSide, botLabels, identity) {
       الفريق، بيصحّحوا التصنيف لو بيهايف غيّر الشكل. لو الاتنين ظهروا في نفس
       السطر → «مش متأكد» بدل ما نخمّن.
     */
-    if (role !== 'internal' && role !== 'bot' && text) {
+    // In the actual window-OCR path, message body mentions are not speaker metadata.
+    // A rider can write "فريق بولت لم يساعدني" or mention an employee; an employee can
+    // greet the rider by name. Do not use either to close an unanswered customer turn.
+    // Only an explicitly marked public bubble on the taught team side counts as a reply.
+    const screenOnly = Boolean(l && l.screenOnly || analysis && analysis.screenOnly);
+    if (!screenOnly && role !== 'internal' && role !== 'bot' && text) {
       const teamPhrase = TEAM_PHRASE.test(text) || Boolean(agentRe && agentRe.test(text));
       const customerNamed = Boolean(nameRe && nameRe.test(text));
       if (teamPhrase && customerNamed) role = 'uncertain-team';
