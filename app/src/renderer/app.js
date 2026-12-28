@@ -387,31 +387,35 @@ function renderUpdate() {
   if (!show) return;
   bar.classList.toggle('error', info.status === 'error');
   const btn = $('update-btn');
-  if (info.status === 'downloading') {
-    $('update-text').textContent = 'جارٍ تنزيل التحديث…';
-    btn.classList.add('hidden');
+  const logBtn = $('update-log');
+  const pageBtn = $('update-page');
+  // Reset all actions on every state: an old manual fallback must not leak
+  // into an active automatic download or installation.
+  btn.classList.add('hidden');
+  logBtn.classList.add('hidden');
+  pageBtn.classList.add('hidden');
+  if (info.status === 'manual') {
+    $('update-text').textContent = 'فيه إصدار أحدث' + (info.version ? ' (' + info.version + ')' : '') + '، لكن النسخة دي لا تدعم التحديث التلقائي. افتح صفحة الإصدار وثبّت النسخة يدويًا.';
+    pageBtn.classList.remove('hidden');
+  } else if (info.status === 'downloading') {
+    const percent = typeof info.percent === 'number' ? ' ' + Math.max(0, Math.min(100, Math.round(info.percent))) + '%' : '';
+    $('update-text').textContent = 'جارٍ تنزيل التحديث…' + percent;
   } else if (info.status === 'ready') {
-    // التثبيت بيحصل لوحده لما البرنامج يقفل — من غير ما المستخدم ينزّل أو يعمل حاجة
     $('update-text').textContent = 'التحديث اتنزّل' + (info.version ? ' (' + info.version + ')' : '') + ' وهيتثبّت لوحده أول ما تقفل البرنامج. لو مستعجل: «تثبيت الآن».';
     btn.classList.remove('hidden');
     btn.textContent = 'تثبيت الآن';
-    $('update-log').classList.add('hidden');
-    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
   } else if (info.status === 'installing') {
     $('update-text').textContent = 'جارٍ تثبيت التحديث…';
-    btn.classList.add('hidden');
   } else if (info.status === 'error') {
     $('update-text').textContent = (info.error || 'تعذّر إكمال التحديث') + (info.logPath ? ' — ملف السجل: ' + info.logPath : '');
     btn.classList.remove('hidden');
-    btn.textContent = 'إعادة المحاولة';
-    $('update-log').classList.toggle('hidden', !info.logPath);
-    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
+    btn.textContent = info.manualOnly || !info.available ? 'إعادة الفحص' : (info.downloaded ? 'إعادة التثبيت' : 'إعادة المحاولة');
+    logBtn.classList.toggle('hidden', !info.logPath);
+    pageBtn.classList.toggle('hidden', !info.manualOnly && Number(info.failures || 0) < 2);
   } else {
-    $('update-text').textContent = 'فيه تحديث جديد — ' + (info.version || '') + ' · بينزّل في الخلفية';
+    $('update-text').textContent = 'فيه تحديث جديد — ' + (info.version || '');
     btn.classList.remove('hidden');
     btn.textContent = 'تحديث';
-    $('update-log').classList.add('hidden');
-    $('update-page').classList.toggle('hidden', Number(info.failures || 0) < 2);
   }
 }
 
@@ -633,10 +637,13 @@ $('update-page').onclick = () => { window.app.openRelease(); };
 $('update-btn').onclick = async () => {
   const btn = $('update-btn');
   btn.disabled = true;
-  const res = await window.app.applyUpdate();
-  btn.disabled = false;
-  if (res && res.ok !== true) {
-    $('update-text').textContent = (res && res.error) || 'تعذّر إكمال التحديث';
+  try {
+    const res = await window.app.applyUpdate();
+    if (!res || res.ok !== true) $('update-text').textContent = (res && res.error) || 'تعذّر إكمال التحديث';
+  } catch (err) {
+    $('update-text').textContent = 'تعذّر إكمال التحديث؛ جرّب تاني.';
+  } finally {
+    btn.disabled = false;
   }
 };
 

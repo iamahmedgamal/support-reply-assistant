@@ -567,3 +567,170 @@ test('renderer composition keeps the customer, resolves the agent placeholder an
   assert.equal(card.rawM,raw);
 });
 }
+
+// Updater tests exercise the real main/renderer functions with synthetic events.
+// No Electron app launch, HTTP requests, downloaded binaries or installer execution.
+{
+const vm = require('node:vm');
+const {EventEmitter} = require('node:events');
+const mainSource = fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+const rendererSource = fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+function updaterFixture({packaged=true, metadata=true, initialFailures=0} = {}) {
+  const calls = {checks:0,downloads:0,installs:0,quits:0,opens:0,saves:0,manualChecks:0};
+  const queuedTimers=[]; const updates=[];
+  const autoUpdater = new EventEmitter();
+  autoUpdater.checkForUpdates = async () => { calls.checks++; autoUpdater.emit('update-not-available'); };
+  autoUpdater.downloadUpdate = async () => { calls.downloads++; };
+  autoUpdater.quitAndInstall = () => { calls.installs++; };
+  const manualUpdater = { checkForUpdate: async () => { calls.manualChecks++; return {ok:true,hasUpdate:true,version:'3.0.38',tag:'v3.0.38'}; } };
+  const context = vm.createContext({
+    autoUpdater, updater:manualUpdater, calls, config:{updateFailures:initialFailures},
+    app:{isPackaged:packaged, quit:()=>{calls.quits++}},
+    fs:{existsSync:()=>metadata},path:{join:(...x)=>x.join('/')},
+    process:{resourcesPath:'/synthetic'}, configDir:'/synthetic',
+    shell:{openExternal:async()=>{calls.opens++}},
+    settings:{save:()=>{calls.saves++}}, appVersion:()=> '3.0.37',
+    pushState:()=>{updates.push('state')}, setTimeout:(fn)=>{queuedTimers.push(fn)},
+  });
+  const globals=mainSource.slice(mainSource.indexOf('let updateState ='),mainSource.indexOf('function dataDir()'));
+  const start=mainSource.indexOf('function canAutoUpdate()');
+  const finish=mainSource.indexOf('let languageChoice =',start);
+  assert.ok(start>=0 && finish>start);
+  vm.runInContext(globals+'\n'+mainSource.slice(start,finish)+
+    '\nthis.api={checkUpdates,applyUpdate,setupUpdater,state:()=>updateState};',context);
+  if(packaged && metadata)context.api.setupUpdater();
+  return {api:context.api,autoUpdater,manualUpdater,calls,config:context.config,queuedTimers,updates};
+}
+test('unsupported auto-update reports a manual-only release with an explicit separate action',async()=>{
+  const f=updaterFixture({packaged:true,metadata:false});
+  const state=await f.api.checkUpdates();
+  assert.equal(state.status,'manual');
+  assert.equal(state.available,true);
+  assert.equal(state.manualOnly,true);
+  assert.equal(f.calls.manualChecks,1);
+});
+test('pressing the update action never opens a release page as a surprise',async()=>{
+  const f=updaterFixture({packaged:false,metadata:false});
+  await f.api.checkUpdates();
+  await f.api.applyUpdate();
+  assert.equal(f.calls.opens,0);
+});
+test('manual fallback check errors can be retried and a new no-update result clears stale state',async()=>{
+  const f=updaterFixture({packaged:false,metadata:false});
+  let count=0;
+  f.manualUpdater.checkForUpdate=async()=> (++count===1 ? {ok:false,error:'offline'} : count===2 ? {ok:true,hasUpdate:true,version:'3.0.38',tag:'v3.0.38'} : {ok:true,hasUpdate:false,version:'3.0.37'});
+  assert.equal((await f.api.checkUpdates()).status,'error');
+  await f.api.applyUpdate();
+  assert.equal(f.api.state().status,'manual');
+  assert.equal((await f.api.checkUpdates()).available,false);
+  assert.equal(f.api.state().status,'idle');
+  assert.equal(f.calls.opens,0);
+});
+test('double Install Now schedules once and a failed install never quits the app',async()=>{
+  const f=updaterFixture();
+  f.autoUpdater.emit('update-available',{version:'3.0.38'});
+  f.autoUpdater.emit('update-downloaded',{version:'3.0.38'});
+  f.autoUpdater.quitAndInstall=()=>{f.calls.installs++;throw Error('installer failed');};
+  await f.api.applyUpdate();
+  await f.api.applyUpdate();
+  assert.equal(f.queuedTimers.length,1);
+  assert.equal(f.api.state().status,'installing');
+  f.queuedTimers.shift()();
+  assert.equal(f.calls.quits,0);
+  assert.equal(f.calls.installs,1);
+  assert.equal(f.api.state().status,'error');
+  assert.equal(f.api.state().downloaded,true);
+  f.autoUpdater.quitAndInstall=()=>{f.calls.installs++;};
+  await f.api.applyUpdate();
+  assert.equal(f.queuedTimers.length,1);
+  f.queuedTimers.shift()();
+  assert.equal(f.calls.downloads,0);
+  assert.equal(f.calls.installs,2);
+});
+test('one download failure counts once even when Electron emits an event and rejects the promise',async()=>{
+  const f=updaterFixture();
+  f.autoUpdater.emit('update-available',{version:'3.0.38'});
+  f.autoUpdater.emit('error',Error('first download failure'));
+  assert.equal(f.config.updateFailures,1);
+  f.autoUpdater.downloadUpdate=async()=>{
+    f.calls.downloads++;
+    f.autoUpdater.emit('error',Error('retry failed'));
+    throw Error('retry failed');
+  };
+  await f.api.applyUpdate();
+  assert.equal(f.config.updateFailures,2);
+  assert.equal(f.calls.downloads,1);
+  f.autoUpdater.emit('update-downloaded',{version:'3.0.38'});
+  assert.equal(f.config.updateFailures,0);
+  assert.equal(f.api.state().error,'');
+});
+test('check failures before availability retry the check, not an unrelated download',async()=>{
+  const f=updaterFixture();
+  f.autoUpdater.checkForUpdates=async()=>{f.calls.checks++;throw Error('offline');};
+  assert.equal((await f.api.checkUpdates()).status,'error');
+  f.autoUpdater.checkForUpdates=async()=>{f.calls.checks++;f.autoUpdater.emit('update-not-available');};
+  await f.api.applyUpdate();
+  assert.equal(f.calls.checks,2);
+  assert.equal(f.calls.downloads,0);
+  assert.equal(f.api.state().status,'idle');
+});
+test('concurrent update checks share one operation',async()=>{
+  const f=updaterFixture();
+  let done;
+  f.autoUpdater.checkForUpdates=()=>{f.calls.checks++;return new Promise(r=>{done=r});};
+  const a=f.api.checkUpdates(), b=f.api.checkUpdates();
+  assert.equal(f.calls.checks,1);
+  f.autoUpdater.emit('update-not-available');
+  done();
+  await Promise.all([a,b]);
+});
+test('the automatic download promise is observed and errors still count just once',async()=>{
+  const f=updaterFixture();
+  assert.equal(f.autoUpdater.autoDownload,true);
+  assert.equal(f.autoUpdater.autoInstallOnAppQuit,true);
+  let failDownload;
+  f.autoUpdater.checkForUpdates=async()=>{
+    f.calls.checks++;
+    f.autoUpdater.emit('update-available',{version:'3.0.38'});
+    return {downloadPromise:new Promise((resolve,reject)=>{failDownload=reject;})};
+  };
+  const pending=f.api.checkUpdates();
+  const duplicate=f.api.checkUpdates();
+  assert.equal(f.calls.checks,1);
+  assert.equal(f.api.state().status,'downloading');
+  f.autoUpdater.emit('error',Error('background failure'));
+  f.autoUpdater.emit('download-progress',{percent:99});
+  failDownload(Error('background failure'));
+  const results=await Promise.all([pending,duplicate]);
+  assert.equal(results[0].status,'error');
+  assert.equal(results[1].status,'error');
+  assert.equal(f.config.updateFailures,1);
+  assert.equal(f.queuedTimers.length,0);
+  assert.equal(f.calls.installs,0);
+  assert.equal(f.calls.quits,0);
+});
+test('renderer labels manual fallback honestly and hides stale release actions during download/install',()=>{
+  const ids=['update-bar','update-text','update-btn','update-page','update-log'];
+  const elements=Object.fromEntries(ids.map(id=>{
+    const classes=new Set();
+    return [id,{textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),toggle:(c,v)=>v?classes.add(c):classes.delete(c),contains:c=>classes.has(c)}}];
+  }));
+  const ctx=vm.createContext({$:id=>elements[id],state:{update:{available:true,status:'manual',manualOnly:true,version:'3.0.38'}}});
+  const start=rendererSource.indexOf('function renderUpdate()');
+  const end=rendererSource.indexOf('function turnsLabel(',start);
+  vm.runInContext(rendererSource.slice(start,end)+'\nthis.renderUpdate=renderUpdate;',ctx);
+  ctx.renderUpdate();
+  assert.match(elements['update-text'].textContent,/يدوي/);
+  assert.doesNotMatch(elements['update-text'].textContent,/بينزّل في الخلفية/);
+  assert.equal(elements['update-btn'].classList.contains('hidden'),true);
+  assert.equal(elements['update-page'].classList.contains('hidden'),false);
+  ctx.state.update={available:true,status:'downloading',percent:40};
+  ctx.renderUpdate();
+  assert.equal(elements['update-page'].classList.contains('hidden'),true);
+  assert.match(elements['update-text'].textContent,/40%/);
+  ctx.state.update={available:true,status:'installing'};
+  ctx.renderUpdate();
+  assert.equal(elements['update-page'].classList.contains('hidden'),true);
+  assert.equal(elements['update-btn'].classList.contains('hidden'),true);
+});
+}

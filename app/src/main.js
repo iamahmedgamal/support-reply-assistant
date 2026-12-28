@@ -71,6 +71,9 @@ let lastScenario = null;
 let noticeOverride = '';
 let lastMatchNote='';
 let updateState = { available: false, version: '', status: 'idle', error: '' };
+let updateCheckPromise = null;
+let updateAttempt = 0;
+let failedUpdateAttempt = -1;
 let readCount = 0;
 let updateTimer = null;
 
@@ -459,108 +462,170 @@ function canAutoUpdate() {
   }
 }
 
+function setUpdateState(next) {
+  updateState = next;
+  pushState({});
+  return updateState;
+}
+
+function updateFailureCount() {
+  return Math.max(0, Number(config.updateFailures) || 0);
+}
+
+function saveUpdateCount(count) {
+  config.updateFailures = count;
+  // A local settings-write failure should not prevent a usable error state.
+  try { settings.save(configDir, config); } catch (err) { /* retain in-memory count */ }
+}
+
+function clearUpdateFailures() {
+  if (updateFailureCount()) saveUpdateCount(0);
+}
+
+function beginUpdateAttempt() {
+  updateAttempt++;
+}
+
+function updateFailed(err, extra = {}) {
+  const message = String((err && err.message) || err || 'فشل التحديث').slice(0, 200);
+  // electron-updater can emit "error" AND reject the same operation.
+  // Count an unsuccessful attempt exactly once, not once per notification.
+  if (failedUpdateAttempt !== updateAttempt) {
+    failedUpdateAttempt = updateAttempt;
+    saveUpdateCount(updateFailureCount() + 1);
+  }
+  return setUpdateState(Object.assign({}, updateState, extra, {
+    available: Boolean(updateState.available),
+    version: updateState.version || '',
+    status: 'error',
+    error: message,
+    logPath: '',
+    pageUrl: updateState.pageUrl || 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest',
+    failures: updateFailureCount()
+  }));
+}
+
 function setupUpdater() {
-  // أوتو أبديت حقيقي: بينزّل لوحده، وبيتثبت لما البرنامج يقفل. مفيش تنزيل يدوي.
+  // التنزيل تلقائي في النسخة المثبتة، والتثبيت عند القفل أو بدوسة «تثبيت الآن».
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-available', (info) => {
-    updateState = {
+    setUpdateState({
       available: true,
       version: String((info && info.version) || ''),
       pageUrl: 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest',
-      failures: Number(config.updateFailures || 0),
+      failures: updateFailureCount(),
+      manualOnly: false,
+      downloaded: false,
+      percent: 0,
       status: 'downloading',
       error: ''
-    };
-    pushState({});
+    });
   });
   autoUpdater.on('update-not-available', () => {
-    if (updateState.status === 'error') return;
-    updateState = { available: false, version: '', status: 'idle', error: '' };
-    pushState({});
+    clearUpdateFailures();
+    setUpdateState({ available: false, version: '', status: 'idle', error: '', failures: 0 });
   });
   autoUpdater.on('download-progress', (p) => {
-    updateState = Object.assign({}, updateState, { status: 'downloading', percent: Math.round(Number(p && p.percent) || 0) });
-    pushState({});
+    if (['installing', 'error'].includes(updateState.status) || updateState.downloaded) return;
+    const percent = Math.max(0, Math.min(100, Math.round(Number(p && p.percent) || 0)));
+    setUpdateState(Object.assign({}, updateState, { status: 'downloading', percent }));
   });
-  // التحديث مبيتثبتش لوحده: بيتنزّل، والبانل يقول إنه جاهز، والتثبيت (اللي
-  // بيقفل البرنامج ويفتحه تاني) بيحصل بدوسة صريحة من المستخدم.
   autoUpdater.on('update-downloaded', (info) => {
-    updateState = Object.assign({}, updateState, {
+    clearUpdateFailures();
+    setUpdateState(Object.assign({}, updateState, {
+      available: true,
       status: 'ready',
+      downloaded: true,
+      manualOnly: false,
+      percent: 100,
+      failures: 0,
+      error: '',
       version: String((info && info.version) || updateState.version || '')
-    });
-    pushState({});
+    }));
   });
-  autoUpdater.on('error', (err) => {
-    const message = String((err && err.message) || err || 'فشل التحديث');
-    config.updateFailures = Number(config.updateFailures || 0) + 1;
-    settings.save(configDir, config);
-    updateState = {
-      available: Boolean(updateState.available),
-      version: updateState.version || '',
-      status: 'error',
-      error: message.slice(0, 200),
-      logPath: '',
-      pageUrl: updateState.pageUrl || 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest',
-      failures: config.updateFailures
-    };
-    pushState({});
-  });
+  autoUpdater.on('error', (err) => updateFailed(err));
 }
 
-async function checkUpdates() {
+async function runUpdateCheck() {
+  beginUpdateAttempt();
   if (!canAutoUpdate()) {
-    const res = await updater.checkForUpdate({ currentVersion: appVersion() });
-    if (res.ok && res.hasUpdate) {
-      updateState = {
+    // Metadata/packaging is missing. The GitHub check is informational only.
+    // Do not advertise an automatic download or open a browser on the update action.
+    try {
+      const res = await updater.checkForUpdate({ currentVersion: appVersion() });
+      if (!res.ok) return updateFailed(res.error, { manualOnly: true });
+      clearUpdateFailures();
+      if (res.hasUpdate) return setUpdateState({
         available: true,
         version: res.version,
-        pageUrl: 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/tag/' + res.tag,
-        failures: Number(config.updateFailures || 0),
-        status: 'idle',
+        pageUrl: 'https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/tag/' + encodeURIComponent(res.tag),
+        failures: 0,
+        manualOnly: true,
+        downloaded: false,
+        status: 'manual',
         error: ''
-      };
+      });
+      return setUpdateState({ available: false, version: '', status: 'idle', error: '', manualOnly: true, failures: 0 });
+    } catch (err) {
+      return updateFailed(err, { manualOnly: true });
     }
-    pushState({});
-    return updateState;
   }
   try {
-    await autoUpdater.checkForUpdates();
+    const check = await autoUpdater.checkForUpdates();
+    // In autoDownload mode Electron can return a separate download promise.
+    // Observe it as part of the same check to avoid an unhandled rejection
+    // or a second check while the automatic download is still in flight.
+    if (check && check.downloadPromise) await check.downloadPromise;
   } catch (err) {
-    updateState = Object.assign({}, updateState, { status: 'error', error: String((err && err.message) || err).slice(0, 200) });
-    pushState({});
+    updateFailed(err, { manualOnly: false });
   }
   return updateState;
 }
 
+async function checkUpdates() {
+  if (updateCheckPromise) return updateCheckPromise;
+  // Don't run a periodic check over an already downloading/downloaded update.
+  if (canAutoUpdate() && (updateState.downloaded || ['downloading', 'ready', 'installing'].includes(updateState.status))) return updateState;
+  updateCheckPromise = runUpdateCheck();
+  try { return await updateCheckPromise; }
+  finally { updateCheckPromise = null; }
+}
+
 async function applyUpdate() {
   if (!canAutoUpdate()) {
-    await shell.openExternal('https://github.com/iamahmedgamal/support-reply-assistant-releases/releases/latest');
-    return { ok:false,error:'النسخة دي محتاجة تثبيت يدوي من صفحة الإصدار' };
+    if (updateState.status === 'error' || !updateState.available) {
+      const state = await checkUpdates();
+      return { ok: state.status !== 'error', error: state.error || '' };
+    }
+    // Only the explicit "فتح صفحة الإصدار يدويًا" button may open the release page.
+    return { ok: false, error: 'النسخة دي لا تدعم التحديث التلقائي؛ استخدم زر فتح صفحة الإصدار يدويًا.' };
   }
-  if (!app.isPackaged) return { ok: false, error: 'التحديث يعمل في النسخة المثبتة فقط' };
-  if (updateState.status === 'ready') {
-    // المستخدم داس «تثبيت الآن» بنفسه — ده التأكيد الوحيد المطلوب
-    setTimeout(() => { try { autoUpdater.quitAndInstall(false, true); } catch (err) { app.quit(); } }, 300);
+  if (['downloading', 'installing'].includes(updateState.status)) return { ok: true };
+  if (updateState.status === 'ready' || updateState.downloaded) {
+    beginUpdateAttempt();
+    setUpdateState(Object.assign({}, updateState, { status: 'installing', error: '' }));
+    // المستخدم داس «تثبيت الآن» بنفسه. لا تقفل التطبيق لو بدء التثبيت فشل.
+    setTimeout(() => {
+      try { autoUpdater.quitAndInstall(false, true); }
+      catch (err) { updateFailed(err); }
+    }, 300);
     return { ok: true };
   }
   if (updateState.available) {
+    beginUpdateAttempt();
+    setUpdateState(Object.assign({}, updateState, { status: 'downloading', percent: 0, error: '', downloaded: false }));
     try {
-      updateState = Object.assign({}, updateState, { status: 'downloading', error: '' });
-      pushState({});
       await autoUpdater.downloadUpdate();
-      return { ok: true };
+      return { ok: updateState.status !== 'error', error: updateState.error || '' };
     } catch (err) {
-      const message = String((err && err.message) || err).slice(0, 200);
-      config.updateFailures = Number(config.updateFailures || 0) + 1;
-      settings.save(configDir, config);
-      updateState = Object.assign({}, updateState, { status: 'error', error: message, failures: config.updateFailures });
-      pushState({});
-      return { ok: false, error: message };
+      const state = updateFailed(err);
+      return { ok: false, error: state.error };
     }
   }
-  return {ok:false, error:'مفيش تحديث جاهز'};
+  // The last check can fail before any version/download is known. Retry the check.
+  const state = await checkUpdates();
+  return { ok: state.status !== 'error', error: state.error || '' };
 }
 
 let languageChoice = 'auto';
