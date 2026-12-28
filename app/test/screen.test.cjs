@@ -500,3 +500,70 @@ test('the chat is captured wide and the sidebar and AI card are filtered out',()
   assert.ok(!kept.some(l=>l.text.includes('Guide me')));
   assert.ok(!kept.some(l=>l.text.includes('لوحة الحالة')));
 });
+
+
+// Agent identity regression coverage runs in the existing Windows CI entry point.
+{
+const vm = require('node:vm');
+const names = require('../src/names');
+const renderer = fs.readFileSync(path.join(__dirname,'../src/renderer/app.js'),'utf8');
+
+// Load the real renderer composition path without launching the GUI or accessing Beehive.
+function rendererFixture(overrides = {}) {
+  const start = renderer.indexOf('const courtesy = [');
+  const end = renderer.indexOf('function renderCards() {', start);
+  assert.ok(start >= 0 && end > start);
+  const ctx = vm.createContext({
+    state: { manual:false, gender:'m', name:'', customerFirstName:'', agentName:'', libraryAgentName:'', ...overrides }
+  });
+  vm.runInContext(renderer.slice(start, end) + '\nthis.fillAgentName = fillAgentName; this.composeReply = compose;', ctx);
+  return ctx;
+}
+
+test('employee placeholders resolve identically in Node and the renderer, even with no legacy name', () => {
+  const ui = rendererFixture();
+  const cases = [
+    ['معك {{اسم الموظف}} من فريق بولت.', '', 'منى', 'معك منى من فريق بولت.'],
+    ['معك {{ اسم الموظف }} من فريق السلامة.', 'أحمد', 'خالد', 'معك خالد من فريق السلامة.'],
+    ['معك {{اسم الموظف}} من فريق بولت.', '', '$&', 'معك $& من فريق بولت.'],
+    ['معك {{اسم الموظف}} من فريق بولت.', 'أحمد', '', 'معك {{اسم الموظف}} من فريق بولت.'],
+    ['معك {{اسم الموظف}} من فريق بولت.', 'أحمد', 'أحمد', 'معك أحمد من فريق بولت.'],
+  ];
+  for (const [body, from, to, expected] of cases) {
+    assert.equal(names.fillAgentName(body,from,to),expected);
+    assert.equal(ui.fillAgentName(body,from,to),expected);
+  }
+});
+
+test('legacy employee introduction replacement never rewrites a customer with the same name', () => {
+  const ui = rendererFixture();
+  const cases = [
+    ['أحمد من فريق النادي هو العميل. معاك أحمد من فريق السلامة.', 'أحمد', 'خالد', 'أحمد من فريق النادي هو العميل. معاك خالد من فريق السلامة.'],
+    ['المستند معك أحمد، راجع التفاصيل. معك أحمد من فريق بولت.', 'أحمد', 'خالد', 'المستند معك أحمد، راجع التفاصيل. معك خالد من فريق بولت.'],
+    ['أنا أحمد من فريق بولت. أحمد من فريق المتجر أبلغنا.', 'أحمد', 'خالد', 'أنا خالد من فريق بولت. أحمد من فريق المتجر أبلغنا.'],
+    ['معك أحمد من فريق النادي.', 'أحمد', 'خالد', 'معك أحمد من فريق النادي.'],
+    ['معك أحمد من فريق دعم بولت.', 'أحمد', 'خالد', 'معك خالد من فريق دعم بولت.'],
+    ["Customer Ahmed from Riyadh sent a message. I'm Ahmed from the Bolt team.", 'Ahmed', 'Khaled', "Customer Ahmed from Riyadh sent a message. I'm Khaled from the Bolt team."],
+    ['This is Ahmed from the Safety team. Customer Ahmed from the store confirmed.', 'Ahmed', 'Khaled', 'This is Khaled from the Safety team. Customer Ahmed from the store confirmed.'],
+    ['This is Ahmed from Riyadh.', 'Ahmed', 'Khaled', 'This is Ahmed from Riyadh.'],
+  ];
+  for (const [body, from, to, expected] of cases) {
+    assert.equal(names.fillAgentName(body,from,to),expected);
+    assert.equal(ui.fillAgentName(body,from,to),expected);
+  }
+  assert.equal(names.detectAgentName('معاك أحمد من فريق بولت.'),'أحمد');
+  assert.equal(names.detectAgentName('معك أحمد من فريق النادي.'),'');
+  assert.equal(names.detectAgentName('This is Ahmed from Riyadh.'),'');
+  assert.equal(names.detectAgentName("I'm Ahmed from the Bolt Safety team."),'Ahmed');
+});
+
+test('renderer composition keeps the customer, resolves the agent placeholder and leaves source unchanged', () => {
+  const ui = rendererFixture({name:'أحمد التجريبي', agentName:'منى', libraryAgentName:'أحمد'});
+  const raw = 'حياك الله عزيزي {{اسم العميل}}،\nمعك {{ اسم الموظف }} من فريق بولت. العميل أحمد من فريق النادي أبلغنا.';
+  const card = {id:'fixture',replyId:'reply-fixture',rawM:raw};
+  const preview = ui.composeReply(card);
+  assert.equal(preview.body, 'حياك الله عزيزي أحمد،\nمعك منى من فريق بولت. العميل أحمد من فريق النادي أبلغنا.');
+  assert.equal(preview.missing.length,0);
+  assert.equal(card.rawM,raw);
+});
+}
