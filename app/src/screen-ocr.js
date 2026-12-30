@@ -434,6 +434,22 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   return result;
 }
 async function closeReader(){last=null;lastHeader=null;lastIdentity=null;const active=workerPromise;workerPromise=null;if(active){try{await (await active).terminate()}catch{}}}
-module.exports={chooseWindow,eligibleWindows,chatCrop,chatCapture,filterToChat,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
+
+/* عدّاد الشكاوى: قراءة نافذة كاملة (شاشة تقييمات الكابتن) بدل منطقة الشات بس. */
+async function listWindows(desktopCapturer){
+  const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
+  return sources.filter(s=>s.name&&!/BeehiveReply|ردود Beehive/.test(s.name)).map(s=>({id:s.id,title:String(s.name).slice(0,100)}));
+}
+async function readWholeWindow(desktopCapturer,id){
+  const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:2560,height:1440},fetchWindowIcons:false});
+  const src=sources.find(s=>s.id===id);
+  if(!src)return {ok:false,error:'النافذة مش موجودة. اختارها تاني.'};
+  if(!src.thumbnail||src.thumbnail.isEmpty())return {ok:false,error:'صورة النافذة غير متاحة. تأكد إنها ظاهرة ومش مصغّرة.'};
+  if(!workerPromise)workerPromise=createLocalWorker().catch(e=>{workerPromise=null;throw e});
+  const worker=await workerPromise;
+  const {data}=await worker.recognize(src.thumbnail.toPNG(),{}, {text:true});
+  return {ok:true,title:src.name,text:String(data.text||'')};
+}
+module.exports={listWindows,readWholeWindow,chooseWindow,eligibleWindows,chatCrop,chatCapture,filterToChat,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
 
 

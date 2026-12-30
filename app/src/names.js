@@ -40,6 +40,8 @@ function fillAgentName(body, libraryName, agentName) {
   let out = String(body == null ? '' : body);
   const from = String(libraryName == null ? '' : libraryName).trim();
   const to = String(agentName == null ? '' : agentName).trim();
+  // الردود الجديدة بتحمل توكن بدل الاسم، والاسم بييجي من إعدادات الموظف.
+  if (to) out = out.replace(/\{\{اسم الموظف\}\}/g, to);
   if (!from || !to || from === to) return out;
   const f = escapeRe(from);
   // «معك أحمد من فريق …»

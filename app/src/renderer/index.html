@@ -28,6 +28,7 @@
       <div class="title"><span class="dot" id="dot"></span><span>ردود Beehive</span><span id="status-text" class="status-text"></span></div>
       <div class="tools">
         <button id="manual-toggle" class="chip" title="ابحث في المكتبة بنص ملزوق، من غير قراءة الشاشة">بحث</button>
+        <button id="counter-toggle" class="chip" title="عدّ شكاوى الكابتن من شاشة التقييمات">عدّاد</button>
         <button id="stop" class="chip stop" title="إيقاف قراءة الشاشة">إيقاف</button>
         <button id="pin" class="chip">تثبيت</button>
         <button id="min" class="icon" title="تصغير">—</button>
@@ -58,6 +59,22 @@
       <div id="manual-note" class="muted"></div>
     </section>
 
+
+    <section id="counter" class="manual hidden">
+      <div class="manual-head">
+        <span class="manual-title">عدّاد شكاوى الكابتن</span>
+        <button id="counter-close" class="mini">رجوع</button>
+      </div>
+      <div class="manual-row">
+        <select id="counter-window" aria-label="نافذة التقييمات"><option value="">اختار نافذة شاشة التقييمات</option></select>
+        <button id="counter-refresh" class="chip" title="تحديث قائمة النوافذ">↻</button>
+        <button id="counter-read" class="chip on">اقرأ الشاشة</button>
+      </div>
+      <textarea id="counter-text" rows="3" placeholder="أو الصق نص التقييمات هنا (كل شكوى في سطر)" spellcheck="false" dir="auto"></textarea>
+      <div id="counter-note" class="muted"></div>
+      <div id="counter-rows" class="counter-rows"></div>
+      <div class="muted small">الحدود متاخدة بالنص من ملف ردود السلامة والمكتبة. لو القراءة غلطت، زوّد أو نقّص بالزراير.</div>
+    </section>
     <div class="seg" id="audience">
       <select id="reply-language" aria-label="لغة الاقتراح"><option value="auto">لغة الرسالة</option><option value="ar">عربي</option><option value="en">English</option></select>
       <button class="seg-btn" data-audience="customer">العميل</button>

@@ -21,7 +21,8 @@ const { LibraryStore, pickReply, casesForAudience } = require('./library');
 const { createMatcher, complaintQuery, rankEvidence, isSafetyCase, isApologyFirst, normalizeText } = require('./matcher');
 const { detectGender } = require('./gender');
 const { classifyLines, pendingReply, nameCandidates, personaGender } = require('./reader');
-const {readWindow,closeReader}=require('./screen-ocr');
+const {readWindow,closeReader,listWindows,readWholeWindow}=require('./screen-ocr');
+const complaints = require('./complaints');
 const { detectLanguage } = require('./ai');
 const { buildTranscript, panelMeta } = require('./context');
 const { firstName, detectAgentName, fillAgentName } = require('./names');
@@ -750,6 +751,15 @@ function registerShortcuts() {
     // Ctrl+Shift+R و Ctrl+Shift+C محجوزين لكروم (هارد ريلود + أداة العنصر)،
     // وكان البرنامج بيسرقهم من غير ما المستخدم يقصد. Ctrl+Alt مش مستخدم في كروم.
     read: tryRegister('CommandOrControl+Alt+R', () => { readOnce().catch(() => {}); }),
+    // Ctrl+Alt+Space: يجيب البانل قدّام أي نافذة ويقرا الشاشة ويقترح الرد على طول.
+    summon: tryRegister('CommandOrControl+Alt+Space', () => {
+      if (panel && !panel.isDestroyed()) {
+        if (panel.isMinimized()) panel.restore();
+        panel.showInactive();
+        panel.moveTop();
+      }
+      readOnce().catch(() => {});
+    }),
     copy: tryRegister('CommandOrControl+Alt+C', () => {
       if (panel && !panel.isDestroyed()) {
         panel.webContents.executeJavaScript('window.__copySelected && window.__copySelected()').catch(() => {});
@@ -1043,6 +1053,34 @@ ipcMain.handle('select', async (event, index) => {
     pushState({});
   }
   return selected;
+});
+
+/* عدّاد شكاوى الكابتن */
+function complaintRows(text, adjust) {
+  const counts = complaints.countComplaints(text);
+  const adj = adjust && typeof adjust === 'object' ? adjust : {};
+  return complaints.COMPLAINTS.map(c => {
+    const n = Math.max(0, (counts[c.id] || 0) + (Number(adj[c.id]) || 0));
+    const step = complaints.stepFor(c, n);
+    const caseItem = step && store && store.library ? (store.library.cases || []).find(x => x.id === step.case) : null;
+    return { id: c.id, name: c.name, n, src: c.src, steps: c.steps.map(s => ({ ...s, now: s === step })), caseTitle: caseItem ? caseItem.title : '' };
+  });
+}
+ipcMain.handle('count-complaints', async (event, payload) => {
+  const body = payload || {};
+  return { ok: true, rows: complaintRows(String(body.text || '').slice(0, 20000), body.adjust) };
+});
+ipcMain.handle('ratings-windows', async () => {
+  try { return { ok: true, windows: await listWindows(desktopCapturer) }; }
+  catch (err) { return { ok: false, windows: [], error: String((err && err.message) || err) }; }
+});
+ipcMain.handle('read-ratings', async (event, payload) => {
+  const body = payload || {};
+  try {
+    const res = await readWholeWindow(desktopCapturer, String(body.id || ''));
+    if (!res.ok) return res;
+    return { ok: true, title: res.title, text: res.text, rows: complaintRows(res.text, body.adjust) };
+  } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
 });
 
 ipcMain.handle('check-update', async () => checkUpdates());

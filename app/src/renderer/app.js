@@ -597,8 +597,8 @@ function render(next) {
   const lib = state.libraryStatus || {};
   $('library').textContent = (lib.message || '') + (lib.count ? ' · ' + lib.count + ' حالة' : '');
   const sc = state.shortcuts || {};
-  const shortcutsNote = (sc.read === false || sc.copy === false)
-    ? ' · الاختصارات: ' + (sc.read === false ? 'Ctrl+Alt+R ' : '') + (sc.copy === false ? 'Ctrl+Alt+C ' : '') + 'مش متاحة'
+  const shortcutsNote = (sc.read === false || sc.copy === false || sc.summon === false)
+    ? ' · الاختصارات: ' + (sc.read === false ? 'Ctrl+Alt+R ' : '') + (sc.copy === false ? 'Ctrl+Alt+C ' : '') + (sc.summon === false ? 'Ctrl+Alt+Space ' : '') + 'مش متاحة'
     : '';
   $('details').textContent = (state.detail || '') + shortcutsNote;
   // النقطة: خضرا لما شغال، حمرا لما واقف أو مفيش عميل
@@ -898,3 +898,78 @@ if (typeof document !== 'undefined' && document.body) {
 $("crop-preset").onchange=()=>window.app.cropPreset($("crop-preset").value);
 
 
+
+
+/* ---------- عدّاد شكاوى الكابتن ---------- */
+const counterState = { on: false, text: '', adjust: {}, rows: [] };
+function counterRender() {
+  $('counter').classList.toggle('hidden', !counterState.on);
+  $('counter-toggle').classList.toggle('on', counterState.on);
+  const box = $('counter-rows');
+  box.replaceChildren(...counterState.rows.map(row => {
+    const card = document.createElement('div');
+    const now = row.steps.find(s => s.now);
+    card.className = 'ccard' + (now && now.ban ? ' hot' : '') + (row.n ? '' : ' zero');
+    const head = document.createElement('div'); head.className = 'chead';
+    const name = document.createElement('b'); name.textContent = row.name;
+    const num = document.createElement('span'); num.className = 'cnum';
+    const minus = document.createElement('button'); minus.className = 'mini'; minus.textContent = '−';
+    const plus = document.createElement('button'); plus.className = 'mini'; plus.textContent = '+';
+    const n = document.createElement('b'); n.textContent = String(row.n);
+    minus.onclick = () => { counterState.adjust[row.id] = (counterState.adjust[row.id] || 0) - 1; counterCount(); };
+    plus.onclick = () => { counterState.adjust[row.id] = (counterState.adjust[row.id] || 0) + 1; counterCount(); };
+    num.append(minus, n, plus); head.append(name, num); card.append(head);
+    const steps = document.createElement('div'); steps.className = 'steps';
+    for (const s of row.steps) {
+      const st = document.createElement('span');
+      st.className = 'step' + (s.now ? ' now' : '') + (s.ban ? ' ban' : '');
+      st.textContent = (s.max == null ? s.min + '+' : (s.min === s.max ? s.min : s.min + '–' + s.max)) + ': ' + s.act;
+      steps.append(st);
+    }
+    card.append(steps);
+    if (now && row.caseTitle) {
+      const go = document.createElement('button'); go.className = 'mini primary'; go.textContent = 'اعرض الرد: ' + row.caseTitle;
+      go.onclick = () => {
+        counterState.on = false; counterRender();
+        const drv = document.querySelector('[data-audience="driver"]'); if (drv && !drv.classList.contains('on')) drv.click();
+        if (!state.manual) $('manual-toggle').click();
+        $('manual-q').value = row.caseTitle; $('manual-q').dispatchEvent(new Event('input'));
+      };
+      card.append(go);
+    }
+    const src = document.createElement('div'); src.className = 'muted small'; src.textContent = 'المصدر: ' + row.src;
+    card.append(src);
+    return card;
+  }));
+}
+function counterCount() {
+  window.app.countComplaints({ text: counterState.text, adjust: counterState.adjust })
+    .then(res => { counterState.rows = (res && res.rows) || []; counterRender(); })
+    .catch(() => {});
+}
+function counterWindows() {
+  window.app.ratingsWindows().then(res => {
+    const sel = $('counter-window'); const keep = sel.value;
+    const first = sel.options[0];
+    sel.replaceChildren(first, ...((res && res.windows) || []).map(w => { const o = document.createElement('option'); o.value = w.id; o.textContent = w.title; return o; }));
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }).catch(() => {});
+}
+$('counter-toggle').onclick = () => {
+  counterState.on = !counterState.on;
+  if (counterState.on) { if (state.manual) $('manual-toggle').click(); counterWindows(); counterCount(); }
+  counterRender();
+};
+$('counter-close').onclick = () => { counterState.on = false; counterRender(); };
+$('counter-refresh').onclick = counterWindows;
+$('counter-text').addEventListener('input', () => { counterState.text = $('counter-text').value; counterState.adjust = {}; counterCount(); });
+$('counter-read').onclick = () => {
+  const id = $('counter-window').value;
+  if (!id) { $('counter-note').textContent = 'اختار نافذة شاشة التقييمات الأول.'; return; }
+  $('counter-note').textContent = 'بيقرا الشاشة…';
+  window.app.readRatings({ id, adjust: {} }).then(res => {
+    if (!res || !res.ok) { $('counter-note').textContent = (res && res.error) || 'القراءة ما نجحتش.'; return; }
+    counterState.text = res.text; counterState.adjust = {}; $('counter-text').value = res.text;
+    counterState.rows = res.rows || []; $('counter-note').textContent = 'اتقرت: ' + res.title; counterRender();
+  }).catch(err => { $('counter-note').textContent = 'القراءة ما نجحتش: ' + (err && err.message || err); });
+};

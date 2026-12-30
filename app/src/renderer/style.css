@@ -7,8 +7,8 @@
   --text: #e9edf2;
   --muted: #8b95a3;
   --faint: #626c7a;
-  --accent: #3d6fe0;
-  --accent-soft: #22304d;
+  --accent: #2a9d5c;
+  --accent-soft: #173826;
   --ok: #5fc48a;
   --warn: #d9b25f;
   --bad: #e08a8a;
@@ -352,3 +352,19 @@ button:focus-visible{outline-color:var(--accent)}
 #audience [data-audience="driver"].on { background:#493a25; color:#ffe2ad; border-color:#a48146; }
 #audience [data-audience="customer"]:not(.on) { color:#a8c6ef; }
 #audience [data-audience="driver"]:not(.on) { color:#dac39d; }
+
+/* عدّاد شكاوى الكابتن */
+.counter-rows { display: grid; gap: 8px; margin: 8px 0; }
+.ccard { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+.ccard.zero { opacity: .6; }
+.ccard.hot { border-color: var(--bad); background: #2a1a1c; }
+.chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cnum { display: inline-flex; align-items: center; gap: 6px; }
+.cnum b { min-width: 22px; text-align: center; font-size: 16px; }
+.steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.step { font-size: 11px; border: 1px dashed var(--line); border-radius: 7px; padding: 1px 6px; color: var(--muted); }
+.step.now { border-style: solid; border-color: var(--ok); color: var(--text); background: var(--accent-soft); }
+.step.now.ban { border-color: var(--bad); background: #3a1f22; }
+.small { font-size: 11px; }
+#counter select { flex: 1; min-width: 0; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+#counter textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }

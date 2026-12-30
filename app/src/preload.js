@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('app', {
   applyUpdate: () => ipcRenderer.invoke('apply-update'),
   openLog: () => ipcRenderer.invoke('open-log'),
   openRelease: () => ipcRenderer.invoke('open-release'),
+  countComplaints: (payload) => ipcRenderer.invoke('count-complaints', payload),
+  ratingsWindows: () => ipcRenderer.invoke('ratings-windows'),
+  readRatings: (payload) => ipcRenderer.invoke('read-ratings', payload),
   onState: (cb) => { ipcRenderer.on('state', (event, payload) => cb(payload)); }
 });
 
