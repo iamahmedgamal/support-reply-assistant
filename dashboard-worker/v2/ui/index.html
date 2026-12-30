@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ردود بولت</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <div class="brand big"><span class="dot"></span>ردود بولت</div>
+    <label for="pw">كلمة السر</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit" class="btn primary">دخول</button>
+    <p id="loginErr" class="err" hidden></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="dot"></span>ردود بولت</div>
+    <div class="search">
+      <input id="q" type="search" placeholder="اكتب الموقف بالعربي أو الإنجليزي… (اضغط / للبحث)" autocomplete="off">
+    </div>
+    <div class="toggles">
+      <div class="seg" id="langSeg" role="group" aria-label="اللغة">
+        <button data-v="ar" class="on">عربي</button><button data-v="en">English</button>
+      </div>
+      <div class="seg" id="genSeg" role="group" aria-label="المخاطَب">
+        <button data-v="m" class="on">مذكر</button><button data-v="f">مؤنث</button>
+      </div>
+      <button id="logout" class="btn ghost small" title="خروج">خروج</button>
+    </div>
+  </header>
+
+  <nav class="side">
+    <div class="nav-group" id="navMain"></div>
+    <div class="nav-title">الطرف</div>
+    <div class="seg wide" id="audSeg">
+      <button data-v="all" class="on">الكل</button><button data-v="rider">عميل</button><button data-v="captain">كابتن</button>
+    </div>
+    <div class="nav-group" id="navTools"></div>
+    <div class="side-foot" id="libInfo"></div>
+  </nav>
+
+  <section class="list" id="list" aria-label="الحالات"></section>
+  <section class="detail" id="detail" aria-label="الرد"></section>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>
