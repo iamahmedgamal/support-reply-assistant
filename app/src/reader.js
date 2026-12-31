@@ -74,7 +74,7 @@ function pendingReply(lines) {
   if(!lastCustomer)return {pending:false,reason:'no-customer',target:null,answeredBy:null,contextText:''};
   const answered=Boolean(lastTeam)&&Number(lastTeam.tp)>Number(lastCustomer.tp);
   return {pending:!answered,reason:answered?'answered':uncertain?'unverified-team':'open',target:lastCustomer,
-    contextText:latestRun.slice(-8).join(' ').trim()||lastCustomer.text,uncertain,
+    contextText:[...new Set(latestRun)].slice(-8).join(' ').trim()||lastCustomer.text,uncertain,
     answeredBy:answered?lastTeam:null};
 }
 

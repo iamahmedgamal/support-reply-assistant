@@ -1,6 +1,6 @@
 'use strict';
 /*
-  الرد بيتكلم بصوت الموظف مش الشركة: «تواصلك معنا» → «تواصلك معي».
+  الرد بيتكلم بصوت الفريق زي ما هو في المكتبة (قرار أحمد ٣٠ ديسمبر ٢٠٢٦).
   والسطور اللي فيها ترقيم لوحده مش بتوصل للنص المنسوخ.
 */
 const test = require('node:test');
@@ -21,12 +21,8 @@ function load(startMarker, endMarker, name) {
   return ctx;
 }
 
-test('the reply speaks as the employee', () => {
-  const ctx = load('function employeeVoice(text) {', 'function reword(raw) {', 'employeeVoice');
-  const out = ctx.employeeVoice('حياك الله عزيزي محمد، شكرًا لتواصلك معنا.\nمعك أحمد من فريق بولت.');
-  assert.match(out, /شكرًا لتواصلك معي\./);
-  assert.doesNotMatch(out, /تواصلك معنا/);
-  assert.match(out, /معك أحمد من فريق بولت/);
+test('the reply keeps the team voice from the library', () => {
+  assert.doesNotMatch(source, /تواصلك معي|contacting me|employeeVoice/);
 });
 
 test('blank punctuation-only lines are dropped, real blank lines kept', () => {

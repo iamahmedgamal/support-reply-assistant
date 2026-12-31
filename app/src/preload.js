@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('app', {
   manualSearch: (payload) => ipcRenderer.invoke('manual-search', payload),
   manualBrowse: (payload) => ipcRenderer.invoke('manual-browse', payload),
   select: (index) => ipcRenderer.invoke('select', index),
+  openCase: (id) => ipcRenderer.invoke('open-case', id),
   setName: (value) => ipcRenderer.invoke('set-name', value),
   setAgentName: (value) => ipcRenderer.invoke('set-agent-name', value),
   setGender: (value) => ipcRenderer.invoke('set-gender', value),

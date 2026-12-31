@@ -247,7 +247,9 @@ async function readOnce() {
     const startedAt = Date.now();
     readCount += 1;
     // الحالة بتتغير أول ما القراءة تبدأ، مش لما تخلص — عشان تبان إنها شغالة
-    pushState({reading:true,readCount,source:'image',detail:'قراءة محلية',canCopy:false});
+    // مع نتيجة ظاهرة: نغيّر مؤشر القراءة بس، من غير ما الردود تختفي كل دورة.
+    if (lastState && lastState.cards && lastState.cards.length) { lastState = { ...lastState, reading: true, readCount }; send('state', lastState); }
+    else pushState({reading:true,readCount,source:'image',detail:'قراءة محلية',canCopy:false});
     logLine('read #' + readCount + ' start');
     const ocr = await readWindow(desktopCapturer,config.cropPreset,selectedWindow);
     logLine('read #' + readCount + ' ocr ' + (ocr.ok ? 'ok' : 'failed: ' + (ocr.error || '')) + ' in ' + (Date.now() - startedAt) + 'ms');
@@ -263,6 +265,10 @@ async function readOnce() {
     if(!ocr.ok || !analysis?.messageLike){
       resetScreen();pushState({source,detail,message:ocr.error || 'النص مش واضح. جرّب البحث اليدوي.',canCopy:false});return;
     }
+    // الاسم من سطر الوقت تحت رسالة العميل، واللغة من رسالته لو لوحة الحالة مش مقروءة.
+    const footerName=analysis.footerNames&&analysis.footerNames[config.taughtSide||'left'];
+    if(footerName&&(!analysis.identity?.audience||analysis.identity.audience===audience))
+      analysis.identity={...(analysis.identity||{}),name:footerName,audience,role:audience};
     const key=JSON.stringify([win.hwnd,win.title,analysis.issue?.label,analysis.identity?.name,analysis.identity?.audience,analysis.lines.map(l=>[l.text,l.internalNote,l.confirmedPublic])]);
     const unchanged = screenKey === key;
     // الكيس ما اتغيرش → نبطّأ القراءة بدل ما نعمل OCR كل ٣ ثواني على الفاضي
@@ -422,7 +428,7 @@ function customerLanguage() {
   const raw = String((lastAnalysis && lastAnalysis.identity && lastAnalysis.identity.language) || '');
   if (/arabic|عربي|عربية/i.test(raw)) return 'ar';
   if (/english|إنجليز|انجليز/i.test(raw)) return 'en';
-  return '';
+  return detectLanguage(lastCustomerText || '') || '';
 }
 
 /*
@@ -579,12 +585,12 @@ function currentLanguage(text) {
   return config.uiLanguage === 'en' ? 'en' : 'ar';
 }
 
-function candidateList(text, language) {
+function candidateList(text, language, options = {}) {
   const active = currentMatcher();
   if (!active) return {list:[], englishMissing:0};
   const genderGuess = detectGender(text).gender;
   const eligible = casesForAudience(store.library.cases,audience);
-  const results = active.match(text, 8);
+  const results = options.ids ? options.ids.map(id => ({ id, percent: 90, ...caseMeta(id) })) : active.match(text, 8, options);
   const out = [];
   let englishMissing = 0;
   for (const r of results) {
@@ -637,6 +643,17 @@ function candidateList(text, language) {
   return { list: out, englishMissing };
 }
 
+function caseMeta(id) {
+  const c = store.library.cases.find(x => x.id === id) || {};
+  return { title: c.title || '', sectionName: c.sectionName || '' };
+}
+// تصنيف Beehive الظاهر لما يطابق عنوان حالة في المكتبة بالظبط.
+function issueCaseIds(issue) {
+  if (!issue?.query) return [];
+  const want = normalizeText(issue.query);
+  return casesForAudience(store.library.cases, audience).filter(c => normalizeText(c.title) === want).map(c => c.id).slice(0, 1);
+}
+
 function contextFor(text, language) {
   const analysis = lastAnalysis || { lines: [] };
   const lines = analysis.lines || [];
@@ -664,7 +681,10 @@ async function buildCards(text) {
   const built=query?candidateList(query,language):{list:[],englishMissing:0};
   const issue=lastAnalysis?.issue;
   const byIssue=issue?.query?candidateList(issue.query,language):{list:[]};
-  const candidates=rankEvidence(built.list,byIssue.list);
+  let candidates=rankEvidence(built.list,byIssue.list);
+  const exactIds=issueCaseIds(issue);
+  const exact=exactIds.length?candidateList(query||issue.query,language,{ids:exactIds}).list.map(c=>({...c,tagAgrees:true,reason:'مطابق لتصنيف Beehive الظاهر'})):[];
+  if(exact.length)candidates=[...exact,...candidates.filter(c=>c.id!==exact[0].id)].slice(0,3);
   const ctx = contextFor(text, language);
   // Do not derive recipient gender from a complaint addressed to the opposite party.
   const sameParty=lastAnalysis?.identity?.audience===audience || !lastAnalysis?.identity?.audience;
@@ -683,7 +703,7 @@ async function buildCards(text) {
     // مفيش مرشح خالص: نقول «مفيش فئة مناسبة» ونوري أقرب الحالات بالاسم والنسبة
     const nearest = query ? currentMatcher() && currentMatcher().match(query, 3, { relaxed: true }) : [];
     if (nearest && nearest.length) {
-      empty.nearMisses = nearest.map((c) => ({ title: c.title, percent: c.percent, section: c.sectionName || '' }));
+      empty.nearMisses = nearest.map((c) => ({ id: c.id, title: c.title, percent: c.percent, section: c.sectionName || '' }));
       empty.note = 'مفيش فئة مناسبة في المكتبة لهذه الشكوى. أقرب الحالات اللي موجودة تحت — راجعها أو ابحث يدويًا.';
     }
     if(!query)empty.note='الرسالة الظاهرة متابعة فقط. أظهر الشكوى الأصلية أو استخدم البحث اليدوي.';
@@ -695,12 +715,12 @@ async function buildCards(text) {
     return empty;
   }
 
-  // اقتراح غلط واثق أسوأ من مفيش اقتراح: تحت الحد بنعرض أقرب حالات بأرقامها بس
+  // اقتراح غلط واثق أسوأ من مفيش اقتراح: تحت الحد بنعرض أقرب حالات، والضغط على حالة يفتح ردها
   if (candidates[0].percent < MIN_SUGGEST_PERCENT) {
     return { ...empty,
-      note: 'مفيش تطابق كافٍ في المكتبة (أعلى تشابه ' + candidates[0].percent + '% · الحد الأدنى ' + MIN_SUGGEST_PERCENT + '%). راجع أقرب الحالات أو ابحث يدويًا.',
+      note: 'مش متأكد من الحالة. دوس على أقرب حالة تحت عشان تشوف ردها، أو ابحث يدويًا.',
       cards: [],
-      nearMisses: candidates.slice(0,3).map(c=>({ title:c.caseTitle||c.title, percent:c.percent, section:c.sectionName||'' }))
+      nearMisses: candidates.slice(0,3).map(c=>({ id:c.id, title:c.caseTitle||c.title, percent:c.percent, section:c.sectionName||'' }))
     };
   }
   const mismatch=issue?.query&&!candidates.some(c=>c.tagAgrees);
@@ -970,6 +990,16 @@ ipcMain.handle('crop-preset', async(event,value)=>{
 ipcMain.handle('read-now', async () => {
   await readOnce();
   return lastState;
+});
+
+// المستخدم اختار حالة من «أقرب الحالات»: نعرض ردها زي أي اقتراح.
+ipcMain.handle('open-case', async (_, id) => {
+  if (!store?.library?.cases.some(c => c.id === id)) return false;
+  const list = candidateList(lastCustomerText || '', currentLanguage(lastCustomerText || ''), { ids: [id] }).list;
+  if (!list.length) { pushState({ cards: [], message: 'الحالة دي مفيهاش رد جاهز بلغة العميل. ابحث يدويًا.' }); return false; }
+  cards = list.map(c => ({ ...c, reason: 'حالة اخترتها بنفسك' })); selected = 0; lastMatchNote = '';
+  pushState({});
+  return true;
 });
 
 ipcMain.handle('set-name', async (event, value) => {

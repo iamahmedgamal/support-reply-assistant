@@ -17,6 +17,9 @@ function chooseWindow(sources, selectedId="") {
   if(selectedId)return eligible.find(x=>x.id===selectedId)||null;
   return eligible.length === 1 ? eligible[0] : null;
 }
+function topWindow(sources){
+  return eligibleWindows(sources).find(s=>!s.thumbnail||!s.thumbnail.isEmpty())||null;
+}
 /*
   منطقة التقاط المحادثة. النسب القديمة (.225–.82) كانت بتقطع رسايل العميل
   على شاشة أحمد: أول رسالة كانت بتبدأ قبل الحد الشمال. بنلتقط أوسع ونسيب
@@ -71,7 +74,25 @@ function linesFromBlocks(blocks,size) {
       else row.footerSeen=true;
     }
   }
-  return all.filter(r=>!r.note&&!r.footer&&!r.chrome);
+  const kept=all.filter(r=>!r.note&&!r.footer&&!r.chrome&&!r.aiCard);
+  // صندوق ملخص Beehive (AI Copilot) مش رد من حد: بنشيل سطوره.
+  for(const marker of all.filter(r=>/ai\s*copilot|only visible to you/i.test(r.n))){
+    let top=marker;
+    for(const r of all.filter(x=>x.side===marker.side&&x.tp<marker.tp).reverse()){
+      if(top.tp-r.tp-r.h>Math.max(60,marker.h*4))break;
+      r.aiCard=true; top=r;
+    }
+    marker.aiCard=true;
+  }
+  // «Mark Larch · Today, 14:50» تحت الفقاعة: اسم صاحب الرسالة، ظاهر حتى لو لوحة الحالة متغطية.
+  kept.footerNames={};
+  for(const r of all){
+    if(!r.footer)continue;
+    const m=r.n.match(/^(.{2,40}?)\s*(?:[·•|]|\s[-–—.]|,)?\s*(?:today|yesterday|أمس|اليوم)\b/i);
+    const name=m&&m[1].replace(/^[A-Z]{1,3}\s+(?=\S{3,})/,'').replace(/[\s·•|,.\-–—]+$/,'').trim();
+    if(name&&looksLikePersonName(name)&&!/copilot|bolt|bot|alfred|فريق/i.test(name))kept.footerNames[r.side]=name;
+  }
+  return kept;
 }
 /*
   عمود المحادثة بيتكشف من الصورة نفسها، مش بنسب ثابتة.
@@ -120,6 +141,7 @@ function analyzeBlocks(blocks,size) {
   const rows=linesFromBlocks(blocks,size);
   const out=analyzeUia({ok:true,nodes:[{n:'document',t:'ControlType.Document',l:0,tp:0,w:size.width,h:size.height},...rows]}, {ocr:true,chatCrop:true});
   out.screenOnly=true;
+  out.footerNames=rows.footerNames;
   // Bounding boxes may have been merged; carry only positive evidence.
   for(const b of out.lines){
     const overlaps=rows.filter(r=>r.tp<b.tp+b.h+1&&r.tp+r.h>b.tp-1&&r.l<b.l+b.w&&r.l+r.w>b.l);
@@ -128,7 +150,7 @@ function analyzeBlocks(blocks,size) {
     b.screenOnly=true;
   }
   // نقص الشريط الجانبي ولوحة الذكاء الاصطناعي: كلام المحادثة بس
-  const kept=filterToChat(out.lines,size);
+  const kept=filterToChat(out.lines,size).filter(l=>!(issueFromHeader(l.text)&&String(l.text).length<90&&l.tp<size.height*0.12));
   if(kept.length!==out.lines.length){
     out.lines=kept;
     out.chatFiltered=true;
@@ -311,6 +333,7 @@ function identityFromText(text){
   // سطر Persona الظاهر دليل كافي إن ده بانل حالة، حتى لو الاسم ماتقراش.
   // لكن سطر دور لوحده مش هوية: مفيش اسم ومفيش لغة ومفيش Persona = مفيش حاجة.
   if(!name && !language && !persona) return null;
+  name=String(name||'').replace(/^[A-Z]{1,3}\s+(?=\S{3,})/,'');
   return {name, role, audience:role, language};
 }
 function issueFromHeader(text){
@@ -319,7 +342,8 @@ function issueFromHeader(text){
     [/my driver didn\s*'?\s*t finish the trip on time/i,"My driver didn't finish the trip on time",'الكابتن لم ينهي الرحلة'],
     [/my driver took a poor route/i,'My driver took a poor route','سائقي اتخذ مسار طريق مختلف'],
     [/rider didn\s*'?\s*t pay for their trip/i,"Rider didn't pay for their trip",'العميل لم يدفع قيمة الرحلة'],
-    [/i lost a personal item/i,'I lost a personal item','غرض مفقود']
+    [/i lost a personal item/i,'I lost a personal item','غرض مفقود'],
+    [/wrongly charged (?:a )?cancell?ation fee/i,'I was wrongly charged a cancellation fee','لقد تم تحصيل رسوم الإلغاء مني بشكل خاطئ']
   ];
   const matches=rules.filter(([re])=>re.test(normalized));return matches.length===1?{label:matches[0][1],query:matches[0][2]}:null;
 }
@@ -397,8 +421,9 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
   const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:2560,height:1440},fetchWindowIcons:false});
   const eligible=eligibleWindows(sources);
   const choices=eligible.map(s=>({id:s.id,title:String(s.name||'Beehive').slice(0,100)}));
-  const selected=chooseWindow(sources,selectedId);
-  if(!selected)return {ok:false,choices,error:eligible.length>1?'هناك أكثر من نافذة Beehive. اختر واحدة من إعدادات مصدر القراءة.':selectedId?'النافذة المختارة لم تعد متاحة. اختر نافذة أخرى أو الاختيار التلقائي.':'افتح تبويب Beehive واجعله ظاهرًا في المتصفح ثم أعد القراءة.'};
+  // أكتر من نافذة ومفيش اختيار: ناخد اللي فوق (ترتيب النوافذ من الأمام للخلف) وليها صورة.
+  const selected=chooseWindow(sources,selectedId) || (selectedId?null:topWindow(sources));
+  if(!selected)return {ok:false,choices,error:selectedId?'النافذة المختارة لم تعد متاحة. اختر نافذة أخرى أو الاختيار التلقائي.':'افتح تبويب Beehive واجعله ظاهرًا في المتصفح ثم أعد القراءة.'};
   if(!selected.thumbnail || selected.thumbnail.isEmpty())return {ok:false,error:'صورة النافذة غير متاحة. تأكد إن المتصفح ظاهر ومش مصغّر.'};
   const windowSize=selected.thumbnail.getSize();
   const crop=selected.thumbnail.crop(chatCapture(windowSize,preset));
@@ -424,10 +449,10 @@ async function readWindow(desktopCapturer, preset, selectedId="") {
     lastIdentity={hash:identityHash,identity:identityFromText(meta.data.text)};
   }
   // Verify the same eligible window is still present; never reuse an old tab's result.
-  const current=chooseWindow(await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false}),selectedId);
+  const current=eligibleWindows(await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false})).find(s=>s.id===selected.id);
   if(!current || current.id!==selected.id || current.name!==selected.name)return {ok:false,error:'نافذة Beehive اتغيّرت أثناء القراءة.'};
   const analysis=analyzeBlocks(data.blocks,size);
-  analysis.issue=lastHeader?.issue||null;
+  analysis.issue=lastHeader?.issue||issueFromHeader((data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).filter(l=>l.bbox&&l.bbox.y0<size.height*0.12).map(l=>l.text))).join(' '))||null;
   analysis.identity=lastIdentity?.identity||null;
   const result={ok:analysis.ok,choices,analysis,window:{hwnd:selected.id,title:selected.name,width:size.width,height:size.height},hash,lang:'ar+en',error:analysis.ok?'':'مفيش نص واضح في منطقة المحادثة. جرّب تغيير منطقة القراءة أو البحث اليدوي.'};
   last={id:selected.id,hash,result};
@@ -450,6 +475,6 @@ async function readWholeWindow(desktopCapturer,id){
   const {data}=await worker.recognize(src.thumbnail.toPNG(),{}, {text:true});
   return {ok:true,title:src.name,text:String(data.text||'')};
 }
-module.exports={listWindows,readWholeWindow,chooseWindow,eligibleWindows,chatCrop,chatCapture,filterToChat,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
+module.exports={listWindows,readWholeWindow,chooseWindow,topWindow,eligibleWindows,chatCrop,chatCapture,filterToChat,linesFromBlocks,analyzeBlocks,headerCrop,identityCrop,identityFromText,looksLikePersonName,roleOf,issueFromHeader,readWindow,closeReader,createLocalWorker,enginePaths};
 
 

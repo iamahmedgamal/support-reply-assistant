@@ -26,9 +26,9 @@ function setView(view) {
 */
 // Only vary courtesy phrases. All operational text stays verbatim.
 const courtesy = [
-  [/شكرًا لتواصلك معنا/u,'نشكرك على تواصلك معي'],
-  [/شكراً لتواصلك معنا/u,'نشكرك على تواصلك معي'],
-  [/نشكرك على تواصلك معي/u,'شكرًا لتواصلك معي'],
+  [/شكرًا لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
+  [/شكراً لتواصلك معنا/u,'نشكرك على تواصلك معنا'],
+  [/نشكرك على تواصلك معنا/u,'شكرًا لتواصلك معنا'],
   [/حياك الله/u,'أهلًا وسهلًا'],
   [/من فضلك/u,'لو سمحت'],
   [/Thank you for contacting us/i,'Thanks for getting in touch with us'],
@@ -97,20 +97,6 @@ function drawFields(preview) {
     label.append(box);host.append(label);
   }
 }
-/*
-  المتكلم في الرد هو الموظف، مش الشركة: «تواصلك معنا» بتبقى «تواصلك معي».
-  (حكم أحمد، ١٩ ديسمبر ٢٠٢٦: «لازم تبقى إن أنا اللي بتواصل معاه».)
-*/
-function employeeVoice(text) {
-  return String(text == null ? '' : text)
-    .replace(/شكرًا لتواصلك معنا/g, 'شكرًا لتواصلك معي')
-    .replace(/شكراً لتواصلك معنا/g, 'شكراً لتواصلك معي')
-    .replace(/نشكرك على تواصلك معنا/g, 'نشكرك على تواصلك معي')
-    .replace(/Thank you for contacting us/gi, 'Thank you for contacting me')
-    .replace(/Thank you for reaching out to us/gi, 'Thank you for reaching out to me')
-    .replace(/Thanks for getting in touch with us/gi, 'Thanks for getting in touch with me')
-    .replace(/We appreciate your patience/gi, 'I appreciate your patience');
-}
 function reword(raw) {
   const rule = courtesy.find(([pattern]) => pattern.test(raw));
   return rule ? raw.replace(...rule) : raw;
@@ -170,9 +156,9 @@ function compose(card) {
     return value?String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)&15)):"("+fieldLabel(key,!arabicBody)+")";
   });
   body=fill(body);
-  body=tidyReply(employeeVoice(body));
+  body=tidyReply(body);
   const original = body;
-  const alternate = tidyReply(employeeVoice(fill(reword(beforeFields))));
+  const alternate = tidyReply(fill(reword(beforeFields)));
   const key = keyFor(card,body);
   const changed = rewriteKey === key && alternate !== body;
   return {tokens,fieldKey,body: changed ? alternate : body, original, key, changed, alternate, missing};
@@ -221,10 +207,11 @@ function renderCards() {
     }
     if(!state.manual && (state.nearMisses||[]).length){
       const box=document.createElement('div');box.className='near-miss';
-      const h=document.createElement('div');h.className='near-title';h.textContent='أقرب حالات — مش اقتراحات، اختار بنفسك:';
+      const h=document.createElement('div');h.className='near-title';h.textContent='أقرب حالات — دوس على الحالة عشان تشوف ردها:';
       box.append(h);
       for(const n of state.nearMisses){
-        const row=document.createElement('div');row.className='near-row';
+        const row=document.createElement('button');row.type='button';row.className='near-row';
+        row.onclick=()=>window.app.openCase(n.id);
         row.textContent=n.percent+'% · '+n.title+(n.section?' · '+n.section:'');
         box.append(row);
       }
@@ -253,7 +240,7 @@ function renderCards() {
 
     if(card.choices?.length){
       const buttons=document.createElement('div');buttons.className='var-row';
-      for(const option of card.choices){
+      for(const option of card.choices.filter(o=>o.card)){
         const b=document.createElement('button');
         b.type='button';b.disabled=!option.card;
         b.textContent=option.label+(option.card?'':' · غير متاح باللغة دي أو محتاج مراجعة');
@@ -298,7 +285,7 @@ function renderCards() {
     const body = document.createElement('div');
     body.className = 'body' + (card.selVariant ? ' expanded' : '');
     body.setAttribute('dir', 'auto');
-    body.textContent = composed.body || (card.choices?.length?'اختار الرسالة المناسبة من المصدر. المطابقة للحالة فقط.':'');
+    body.textContent = composed.body || (card.choices?.length?'اختار الرد المناسب من القايمة فوق عشان يظهر هنا.':'');
 
     const foot = document.createElement('div');
     foot.className = 'foot-line';
@@ -353,7 +340,7 @@ function renderCards() {
       reason.textContent = card.reason;
       el.appendChild(reason);
     }
-    if (composed.missing.length) {
+    if (composed.missing.length && composed.body) {
       const missing = document.createElement('div');
       missing.className = 'missing';
       missing.textContent = 'حقول اختيارية ستظهر بين قوسين: ' + composed.missing.join('، ');
@@ -539,7 +526,6 @@ function render(next) {
   const signature=JSON.stringify(candidates);
   if(picker.dataset.signature!==signature){picker.dataset.signature=signature;picker.replaceChildren(new Option('اختيار تلقائي',''),...candidates.map((x,i)=>new Option((x.title||'Beehive')+' · '+(i+1),x.id)));}
   picker.value=state.selectedWindow||'';
-  if(candidates.length>1&&!state.selectedWindow&&!settingsAutoShown){settingsAutoShown=true;$('settings').classList.remove('hidden');syncTabs();}
   const notice = $('notice');
   $("crop-preset").value=state.cropPreset||"standard";
   const showNotice = Boolean(state.message) && !state.needsSide;
@@ -979,7 +965,6 @@ $('counter-read').onclick = () => {
 
 
 /* ---------- تابات الوضع والإعدادات (تصميم 3.1) ---------- */
-let settingsAutoShown = false;
 function syncTabs() {
   const manualOn = Boolean(state.manual), counterOn = Boolean(typeof counterState !== 'undefined' && counterState.on);
   $('tab-auto').classList.toggle('on', !manualOn && !counterOn);
