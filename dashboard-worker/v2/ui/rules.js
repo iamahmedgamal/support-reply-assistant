@@ -4,7 +4,7 @@ const AR = '\\u0600-\\u06FF';
 const NA = `(?<![${AR}])`, NZ = `(?![${AR}])`;
 export const EN_MAP = [[/\(insert date\)/g,'{{تاريخ الرحلة}}'],[/the \{\{اسم الغرض\}\}/g,'your item'],[/\{\{اسم الغرض\}\}/g,'your item'],
  [/\bI\s+am\b/g,'we are'],[/\bI'm\b/g,"we're"],[/\bI\s+was\b/g,'we were'],[/\bI\s+were\b/g,'we were'],[/\bI've\b/g,"we've"],[/\bI'll\b/g,"we'll"],
- [/\bI'd\b/g,"we'd"],[/\bI\b/g,'we'],[/\bmyself\b/g,'ourselves'],[/\bmine\b/g,'ours'],[/\bmy\b/g,'our'],[/\bme\b/g,'us'],[/\bwe\s+has\b/g,'we have'],[/\bwe\s+is\b/g,'we are']];
+ [/\bI'd\b/g,"we'd"],[/\bI\b/g,'we'],[/\bmyself\b/g,'ourselves'],[/\bmine\b/g,'ours'],[/\bmy\b/g,'our'],[/\bMy\b(?! (?:rides|services|vehicles))/g,'Our'],[/\bme\b/g,'us'],[/\bwe\s+has\b/g,'we have'],[/\bwe\s+is\b/g,'we are']];
 export function teamEn(t){
   const parts=t.split(/(“[^”]*”|"[^"\n]*")/);
   for(let i=0;i<parts.length;i+=2){
