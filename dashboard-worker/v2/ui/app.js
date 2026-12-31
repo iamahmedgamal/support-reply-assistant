@@ -54,7 +54,7 @@ async function load(quiet) {
   const hc = hash && S.lib.cases.find(c => c.id === hash); if (hc) { S.caseId = hc.id; S.view = hc.hub; S.sec = hc.section; }
   render();
 }
-api('/api/session').then(load).catch(() => showLogin());
+api('/api/session').then(() => load()).catch(() => showLogin());
 
 // ---------- controls ----------
 function seg(id, key, map = v => v) {
