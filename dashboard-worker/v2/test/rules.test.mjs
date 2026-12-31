@@ -25,3 +25,5 @@ const drv = R.COMPLAINTS.find(x => x.id === 'driver');
 assert.equal(R.stepFor(drv, 2).case, 's6-05'); assert.equal(R.stepFor(drv, 3).case, 's6-06');
 assert.ok(R.score(R.indexCase({ title: 'اختلاف المركبة', replies: [] }), 'عربية مختلفة') > 0);
 console.log('rules ok');
+assert.equal(R.arFix('للاسف الرحله مره اخرى فوراً'), 'للأسف الرحلة مرة أخرى فورًا');
+console.log('spell ok');
