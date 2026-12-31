@@ -104,6 +104,72 @@ const SEC_HEADERS = {
 };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
 
+// ---------- structure edits (sections, hubs, case order, new cases) ----------
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const idList = a => Array.isArray(a) ? a.filter(x => typeof x === "string" && ID_RE.test(x)).slice(0, 2000) : [];
+export function applyStructure(doc, b) {
+  const sec = id => doc.sections.find(s => s.id === id);
+  const hub = id => doc.hubs.find(h => h.id === id);
+  const name = v => str(v, 120).trim();
+  switch (b.op) {
+    case "addHub": {
+      if (!name(b.name)) return { error: "name" };
+      const id = newId("hub-u"); doc.hubs.push({ id, name: name(b.name), desc: "", order: Math.max(-1, ...doc.hubs.map(h => h.order ?? 0)) + 1, cases: 0 });
+      return { id };
+    }
+    case "addSection": {
+      if (!hub(b.hub) || !name(b.name)) return { error: "hub/name" };
+      const id = newId("sec-u"); doc.sections.push({ id, name: name(b.name), hub: b.hub, order: Math.max(-1, ...doc.sections.map(s => s.order ?? 0)) + 1, cases: 0 });
+      return { id };
+    }
+    case "rename": {
+      const t = b.kind === "hub" ? hub(b.id) : b.kind === "section" ? sec(b.id) : null;
+      if (t && name(b.name)) { t.name = name(b.name); return { id: b.id }; }
+      if (b.kind === "case") { const c = doc.cases.find(x => x.id === b.id); if (c && name(b.name)) { if (c.family_id === c.id && c.family_title === c.title) c.family_title = name(b.name); c.title = name(b.name); return { id: b.id }; } }
+      if (b.kind === "family") { const cs = doc.cases.filter(x => x.family_id === b.id); if (cs.length && name(b.name)) { for (const c of cs) c.family_title = name(b.name); return { id: b.id }; } }
+      return { error: "not found" };
+    }
+    case "orderHubs": { idList(b.ids).forEach((id, i) => { const h = hub(id); if (h) h.order = i; }); return {}; }
+    case "orderSections": {
+      const ids = idList(b.ids).filter(id => sec(id)?.hub === b.hub);
+      const slots = ids.map(id => sec(id).order ?? 0).sort((x, y) => x - y);
+      ids.forEach((id, i) => { sec(id).order = slots[i]; });
+      return {};
+    }
+    case "orderFamilies": {
+      idList(b.ids).forEach((fid, i) => { for (const c of doc.cases) if (c.section === b.section && (c.family_id || c.id) === fid) c.family_rank = i; });
+      return {};
+    }
+    case "orderCases": {
+      idList(b.ids).forEach((id, i) => { const c = doc.cases.find(x => x.id === id); if (c) c.order = i; });
+      return {};
+    }
+    case "moveCase": {
+      const c = doc.cases.find(x => x.id === b.id), s = sec(b.section);
+      if (!c || !s) return { error: "not found" };
+      c.section = s.id; c.source_section ??= s.id; c.hub = s.hub; c.family_id = c.id; c.family_title = c.title;
+      c.family_rank = Math.max(-1, ...doc.cases.filter(x => x.section === s.id && x !== c).map(x => x.family_rank ?? 0)) + 1;
+      return { id: c.id };
+    }
+    case "addCase": {
+      const s = sec(b.section); const title = name(b.title);
+      if (!s || !title) return { error: "section/title" };
+      const id = newId("u"); const kind = b.kind === "captain" ? "captain" : "rider";
+      const ready = cleanReady(b.ready || {});
+      const rank = Math.max(-1, ...doc.cases.filter(x => x.section === s.id).map(x => x.family_rank ?? 0)) + 1;
+      const fam = typeof b.family === "string" && doc.cases.find(x => x.section === s.id && x.family_id === b.family);
+      const r = { id: id + "-" + kind, kind, stage: "", title, review: false, prov: "user", workflow_rank: 0, ready,
+        fields: [...new Set([...(ready.m || "").matchAll(/\{\{([^}]*)\}\}/g)].map(x => x[1].trim()).filter(x => x !== "اسم العميل"))],
+        original: null, compensation: null, edited: { at: new Date().toISOString(), by: "owner", note: "تمبلت جديد" } };
+      if (b.direction === "outbound") r.direction = "outbound";
+      doc.cases.push({ id, title, section: s.id, source_section: s.id, family_id: fam ? fam.family_id : id, family_title: fam ? fam.family_title : title,
+        hub: s.hub, order: 0, family_rank: fam ? fam.family_rank : rank, source: "user", review: false, auto_sorted: false, procedure: null, replies: [r] });
+      return { id };
+    }
+    default: return { error: "bad op" };
+  }
+}
+
 // ---------- library writes ----------
 async function readLibrary(env) {
   const text = await env.STORE.get(LIB_KEY);
@@ -232,6 +298,16 @@ async function handleApi(req, env, url) {
     if (typeof b.caseReview === "boolean") c.review = b.caseReview;
     const out = await backupAndWrite(env, lib.text, lib.doc, `${isNew ? "add" : "edit"} ${r.id}`);
     return json({ ok: true, ...out, reply: r });
+  }
+  if (path === "/api/structure" && req.method === "POST") {
+    if (!isOwner) return json({ error: "owner only" }, 403);
+    let b; try { b = await req.json(); } catch { return json({ error: "bad request" }, 400); }
+    const lib = await readLibrary(env);
+    if (b.rev !== lib.rev) return json({ error: "stale", rev: lib.rev }, 409);
+    const res = applyStructure(lib.doc, b);
+    if (res.error) return json(res, 400);
+    const out = await backupAndWrite(env, lib.text, lib.doc, `structure ${b.op} ${res.id || ""}`);
+    return json({ ok: true, ...out, id: res.id });
   }
   if (path === "/api/backups" && req.method === "GET") {
     return new Response((await env.STORE.get("library:prev:index")) || "[]", { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
