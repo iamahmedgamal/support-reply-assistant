@@ -171,3 +171,5 @@ details.more{margin-top:14px;color:var(--mut);font-size:13px}
 .hub-g.dragable>.nav-item:first-child>span:first-child::before{content:"⋮⋮ ";color:var(--mut)}
 .nav-item.sub.dragable::after{content:none}.nav-item.sub.dragable>span:first-child::before{content:"⋮⋮ ";color:var(--mut)}
 .side>*{flex-shrink:0}
+.d-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.d-bar .tabs{margin:0}

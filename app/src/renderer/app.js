@@ -703,7 +703,7 @@ $('copy').onclick = async () => {
   if (!card) return;
   const composed = compose(card);
   if ($('copy').disabled || !composed.body.trim()) return;
-  await window.app.copy(composed.body);
+  await window.app.copy(composed.body.replace(/\n[ \t]*(?=\n)/g, ''));
   const btn = $('copy');
   const original = btn.textContent;
   btn.textContent = 'تم النسخ';

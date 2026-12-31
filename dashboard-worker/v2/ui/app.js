@@ -64,7 +64,7 @@ function seg(id, key, map = v => v) {
     S[key] = map(b.dataset.v); render();
   });
 }
-seg('#langSeg', 'lang'); seg('#genSeg', 'fem', v => v === 'f'); seg('#audSeg', 'aud');
+seg('#genSeg', 'fem', v => v === 'f'); seg('#audSeg', 'aud');
 $('#audSeg').addEventListener('click', () => { if (S.sec && !hubSections(S.view).some(x => x.id === S.sec)) { S.sec = null; render(); } });
 $('#q').addEventListener('input', e => { S.q = e.target.value; renderList(); });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('#list .row'); if (first) first.click(); } });
@@ -297,6 +297,8 @@ function renderDetail() {
 
   const tabs = reps.length > 1 ? h('div', { class: 'tabs' }, reps.map((x, i) => h('button', { class: 'tab' + (i === S.rIdx ? ' on' : ''), onclick: () => { S.rIdx = i; S.copyForce = false; renderDetail(); } }, (KIND[x.kind] || x.kind) + (x.stage ? ' · ' + x.stage.slice(0, 40) : '') + (x.review ? ' •' : '')))) : h('div', { class: 'tabs' }, h('span', { class: 'tag ' + r.kind }, KIND[r.kind] || r.kind), r.stage ? h('span', { class: 'tag' }, r.stage) : null);
 
+  const langSeg = h('div', { class: 'seg', id: 'langSeg', role: 'group', 'aria-label': 'لغة الرد' }, [['ar', 'عربي'], ['en', 'English']].map(([v, label]) =>
+    h('button', { class: S.lang === v ? 'on' : '', onclick: () => { S.lang = v; S.copyForce = false; render(); } }, label)));
   const fields = ph.length ? h('div', { class: 'fields' }, ph.map(k => {
     const inp = h('input', { value: S.fields[k] || '', class: S.fields[k] || k === 'اسم العميل' ? '' : 'missing', placeholder: k === 'اسم العميل' ? 'الاسم الأول' : k, oninput: e => { S.fields[k] = e.target.value; e.target.classList.toggle('missing', !e.target.value && k !== 'اسم العميل'); updatePreview(); } });
     const extra = /تاريخ/.test(k) ? h('button', { class: 'btn small', onclick: () => { S.fields[k] = today(); renderDetail(); } }, 'اليوم') : null;
@@ -317,7 +319,7 @@ function renderDetail() {
   const lintBox = lint.length ? h('div', { class: 'notice warn' }, h('b', {}, 'ملاحظات على الرد:'), h('ul', { class: 'lint' }, lint.map(x => h('li', {}, h('span', { class: 'k' }, x.k), x.msg)))) : null;
   const proc = c.procedure ? h('details', { class: 'more' }, h('summary', {}, 'الإجراء'), h('pre', { class: 'preview' }, typeof c.procedure === 'string' ? c.procedure : JSON.stringify(c.procedure, null, 2))) : null;
 
-  box.replaceChildren(head, tabs, fields || '', h('div', { id: 'pv' }, previewNode(t)), h('div', { id: 'copyMsg' }), actions, lintBox || '', proc || '',
+  box.replaceChildren(head, h('div', { class: 'd-bar' }, tabs, langSeg), fields || '', h('div', { id: 'pv' }, previewNode(t)), h('div', { id: 'copyMsg' }), actions, lintBox || '', proc || '',
     h('details', { class: 'more' }, h('summary', {}, 'تفاصيل'), h('div', {}, `رقم الحالة: ${c.id} · رقم الرد: ${r.id}` + (r.edited?.at ? ` · آخر تعديل ${new Date(r.edited.at).toLocaleDateString('ar-EG')}` : ''))));
   function updatePreview() { $('#pv').replaceChildren(previewNode(t)); }
 }
@@ -325,7 +327,8 @@ function renderDetail() {
 async function copyReply() {
   const c = caseById(S.caseId); if (!c || S.editing) return;
   const r = visibleReplies(c)[S.rIdx];
-  const out = fillText(textOf(r), true);
+  // Beehive بيعمل كل سطر فقرة، فالسطر الفاضي بيبان فراغ كبير: بننسخ من غير سطور فاضية.
+  const out = fillText(textOf(r), true).replace(/\n[ \t]*(?=\n)/g, '');
   const left = [...new Set((out.match(/\{\{[^}]*\}\}/g) || []))];
   const msg = $('#copyMsg');
   if (left.length && !S.copyForce) {
