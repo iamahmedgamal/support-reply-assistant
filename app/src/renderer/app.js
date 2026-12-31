@@ -539,7 +539,7 @@ function render(next) {
   const signature=JSON.stringify(candidates);
   if(picker.dataset.signature!==signature){picker.dataset.signature=signature;picker.replaceChildren(new Option('اختيار تلقائي',''),...candidates.map((x,i)=>new Option((x.title||'Beehive')+' · '+(i+1),x.id)));}
   picker.value=state.selectedWindow||'';
-  if(candidates.length>1&&!state.selectedWindow)$('capture-settings').open=true;
+  if(candidates.length>1&&!state.selectedWindow&&!settingsAutoShown){settingsAutoShown=true;$('settings').classList.remove('hidden');syncTabs();}
   const notice = $('notice');
   $("crop-preset").value=state.cropPreset||"standard";
   const showNotice = Boolean(state.message) && !state.needsSide;
@@ -607,6 +607,7 @@ function render(next) {
   renderGenderNote();
   renderNameChoices();
   renderCards();
+  syncTabs();
 }
 
 $('window-choice').onchange=()=>window.app.chooseWindow($('window-choice').value);
@@ -823,6 +824,7 @@ function runManualBrowse() {
 }
 
 $('manual-toggle').onclick = () => {
+  if (counterState.on) { counterState.on = false; counterRender(); if (state.manual) { syncTabs(); return; } }
   clearDraft(); state.manual = !state.manual;
   state.selected = 0;
   if (state.manual && !state.manualCards.length) {
@@ -904,6 +906,7 @@ $("crop-preset").onchange=()=>window.app.cropPreset($("crop-preset").value);
 const counterState = { on: false, text: '', adjust: {}, rows: [] };
 function counterRender() {
   $('counter').classList.toggle('hidden', !counterState.on);
+  syncTabs();
   $('counter-toggle').classList.toggle('on', counterState.on);
   const box = $('counter-rows');
   box.replaceChildren(...counterState.rows.map(row => {
@@ -957,7 +960,7 @@ function counterWindows() {
 }
 $('counter-toggle').onclick = () => {
   counterState.on = !counterState.on;
-  if (counterState.on) { if (state.manual) $('manual-toggle').click(); counterWindows(); counterCount(); }
+  if (counterState.on) { if (state.manual) { clearDraft(); state.manual = false; state.selected = 0; render(); } counterWindows(); counterCount(); }
   counterRender();
 };
 $('counter-close').onclick = () => { counterState.on = false; counterRender(); };
@@ -973,3 +976,26 @@ $('counter-read').onclick = () => {
     counterState.rows = res.rows || []; $('counter-note').textContent = 'اتقرت: ' + res.title; counterRender();
   }).catch(err => { $('counter-note').textContent = 'القراءة ما نجحتش: ' + (err && err.message || err); });
 };
+
+
+/* ---------- تابات الوضع والإعدادات (تصميم 3.1) ---------- */
+let settingsAutoShown = false;
+function syncTabs() {
+  const manualOn = Boolean(state.manual), counterOn = Boolean(typeof counterState !== 'undefined' && counterState.on);
+  $('tab-auto').classList.toggle('on', !manualOn && !counterOn);
+  $('manual-toggle').classList.toggle('on', manualOn && !counterOn);
+  $('counter-toggle').classList.toggle('on', counterOn);
+  const panel = $('panel');
+  panel.classList.toggle('counter-mode', counterOn);
+  panel.classList.toggle('settings-open', !$('settings').classList.contains('hidden'));
+  $('settings-toggle').classList.toggle('on', !$('settings').classList.contains('hidden'));
+  const n = visibleCards().length;
+  $('cards-label').textContent = manualOn ? (n ? 'نتايج البحث' : '') : (n ? (n === 1 ? 'الرد المقترح' : 'الردود المقترحة · ' + n) : '');
+}
+$('tab-auto').onclick = () => {
+  if (counterState.on) { counterState.on = false; counterRender(); }
+  if (state.manual) $('manual-toggle').click();
+  syncTabs();
+};
+$('settings-toggle').onclick = () => { $('settings').classList.toggle('hidden'); syncTabs(); };
+$('settings-close').onclick = () => { $('settings').classList.add('hidden'); syncTabs(); };

@@ -25,16 +25,21 @@
 
   <section id="panel" class="panel hidden">
     <header class="bar">
-      <div class="title"><span class="dot" id="dot"></span><span>ردود Beehive</span><span id="status-text" class="status-text"></span></div>
+      <div class="title"><span class="dot" id="dot"></span><span class="brand">ردود Beehive</span><span id="status-text" class="status-text"></span></div>
       <div class="tools">
-        <button id="manual-toggle" class="chip" title="ابحث في المكتبة بنص ملزوق، من غير قراءة الشاشة">بحث</button>
-        <button id="counter-toggle" class="chip" title="عدّ شكاوى الكابتن من شاشة التقييمات">عدّاد</button>
         <button id="stop" class="chip stop" title="إيقاف قراءة الشاشة">إيقاف</button>
-        <button id="pin" class="chip">تثبيت</button>
+        <button id="pin" class="chip" title="خلي البرنامج فوق كل النوافذ">تثبيت</button>
+        <button id="settings-toggle" class="icon" title="الإعدادات">⚙</button>
         <button id="min" class="icon" title="تصغير">—</button>
         <button id="quit" class="icon" title="قفل البرنامج">✕</button>
       </div>
     </header>
+
+    <nav class="tabs" aria-label="الوضع">
+      <button id="tab-auto" class="tab on" title="الرد المقترح من قراءة شاشة Beehive">الرد المقترح</button>
+      <button id="manual-toggle" class="tab" title="ابحث في المكتبة بنص ملزوق، من غير قراءة الشاشة">بحث</button>
+      <button id="counter-toggle" class="tab" title="عدّ شكاوى الكابتن من شاشة التقييمات">عدّاد الشكاوى</button>
+    </nav>
 
     <div id="update-bar" class="update hidden">
       <span id="update-text" class="update-text"></span>
@@ -45,12 +50,20 @@
       </span>
     </div>
 
+    <section id="settings" class="sheet hidden" aria-label="الإعدادات">
+      <div class="sheet-head"><b>الإعدادات</b><button id="settings-close" class="mini">تم</button></div>
+      <div class="capture-settings" id="agent-settings"><label for="agent-name">اسمك في الرد</label><input id="agent-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="أحمد"><span>بيتحفظ على الجهاز. نصوص المكتبة ما بتتعدلش، الاسم بيتكتب في مكانه وقت عرض الرد.</span></div>
+      <div class="capture-settings" id="capture-settings"><label for="window-choice">نافذة Beehive</label><select id="window-choice"><option value="">اختيار تلقائي</option></select><label for="crop-preset">منطقة المحادثة</label><select id="crop-preset"><option value="standard">عادية</option><option value="wide">صندوق جانبي مطوي</option><option value="compact">صندوق جانبي واسع</option></select><span>القراءة من صورة نافذة Beehive بس، والمحادثة ما بتخرجش برا الجهاز.</span></div>
+      <div class="sheet-links"><button id="reside" class="link">تغيير جهة العميل في الشات</button><button id="diag-btn" class="link">تشخيص</button></div>
+      <details class="capture-settings" id="smartscreen-note"><summary>تحذير ويندوز عند التثبيت (SmartScreen)</summary><span>المثبت مش موقّع بشهادة مدفوعة، فويندوز هيقول «Windows protected your PC» أول مرة. ده متوقع ومش فيروس. للتثبيت: <b>More info</b> ← <b>Run anyway</b>. التحديثات بعد كده بتنزل لوحدها.</span></details>
+    </section>
+
     <section id="manual" class="manual hidden">
       <div class="manual-head">
-        <span class="manual-title">بحث يدوي في المكتبة</span>
+        <span class="manual-title">بحث في المكتبة</span>
         <button id="manual-close" class="mini">رجوع للقراءة</button>
       </div>
-      <textarea id="manual-q" rows="2" placeholder="الصق رسالة العميل هنا" spellcheck="false" dir="auto"></textarea>
+      <textarea id="manual-q" rows="2" placeholder="الصق رسالة العميل أو اكتب كلمة" spellcheck="false" dir="auto"></textarea>
       <div class="manual-row">
         <button id="manual-lang" class="chip">عربي</button>
         <button id="manual-browse" class="chip">تصفّح المكتبة</button>
@@ -58,7 +71,6 @@
       </div>
       <div id="manual-note" class="muted"></div>
     </section>
-
 
     <section id="counter" class="manual hidden">
       <div class="manual-head">
@@ -75,77 +87,74 @@
       <div id="counter-rows" class="counter-rows"></div>
       <div class="muted small">الحدود متاخدة بالنص من ملف ردود السلامة والمكتبة. لو القراءة غلطت، زوّد أو نقّص بالزراير.</div>
     </section>
-    <div class="seg" id="audience">
-      <select id="reply-language" aria-label="لغة الاقتراح"><option value="auto">لغة الرسالة</option><option value="ar">عربي</option><option value="en">English</option></select>
-      <button class="seg-btn" data-audience="customer">العميل</button>
-      <button class="seg-btn" data-audience="driver">الكابتن</button>
-    </div>
 
-    <div class="fields">
-      <div class="field">
-        <label for="name">الاسم</label>
-        <input id="name" type="text" placeholder="الاسم (اختياري)" autocomplete="off" spellcheck="false">
-        <button id="name-more" class="mini hidden" title="أسماء أخرى من الصفحة">▾</button>
-      </div>
-      <div class="field">
-        <label>الجنس</label>
-        <div class="chips">
-          <button class="chip gender" data-gender="m">مذكر</button>
-          <button class="chip gender" data-gender="f">مؤنث</button>
+    <div class="context" id="context">
+      <div class="ctx-row">
+        <span class="ctx-label">بترد على</span>
+        <div class="seg" id="audience">
+          <button class="seg-btn" data-audience="customer">العميل</button>
+          <button class="seg-btn" data-audience="driver">الكابتن</button>
         </div>
+        <div class="seg chips" role="group" aria-label="الجنس">
+          <button class="seg-btn gender" data-gender="m">مذكر</button>
+          <button class="seg-btn gender" data-gender="f">مؤنث</button>
+        </div>
+      </div>
+      <div class="ctx-row">
+        <div class="field">
+          <input id="name" type="text" placeholder="الاسم (اختياري)" autocomplete="off" spellcheck="false" aria-label="الاسم">
+          <button id="name-more" class="mini hidden" title="أسماء أخرى من الصفحة">▾</button>
+        </div>
+        <select id="reply-language" aria-label="لغة الرد"><option value="auto">لغة الرسالة</option><option value="ar">عربي</option><option value="en">English</option></select>
       </div>
     </div>
     <div id="gender-note" class="note hidden"></div>
     <div id="name-choices" class="choices hidden"></div>
-
     <div id="notice" class="notice hidden"></div>
-    <details class="capture-settings" id="agent-settings"><summary>اسمك في الرد</summary><label for="agent-name">الاسم اللي بيتكتب في الرد</label><input id="agent-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="أحمد"><span>بيتحفظ على الجهاز وبيفضل بعد إعادة التشغيل. نصوص المكتبة ما بتتعدلش — الاسم بيتكتب في مكانه وقت عرض الرد.</span></details>
 
-    <details class="capture-settings" id="smartscreen-note"><summary>تحذير ويندوز عند التثبيت (SmartScreen)</summary><span>المثبت مش موقّع بشهادة مدفوعة، فوندوز هيقوله «Windows protected your PC» أول مرة. ده متوقع ومش فيروس. للتثبيت: <b>More info</b> ← <b>Run anyway</b>. بعد التثبيت البرنامج بيفتح عادي، والتحديثات بعد كده بتنزل لوحدها من غير التحذير ده.</span></details>
-    <details class="capture-settings" id="capture-settings"><summary>مصدر القراءة وإعدادات الشاشة</summary><label for="window-choice">نافذة Beehive</label><select id="window-choice"><option value="">اختيار تلقائي</option></select><label for="crop-preset">منطقة المحادثة</label><select id="crop-preset"><option value="standard">عادية</option><option value="wide">صندوق جانبي مطوي</option><option value="compact">صندوق جانبي واسع</option></select><span>القراءة من صورة نافذة Beehive فقط. لا تُرسل المحادثة خارج الجهاز.</span></details>
-
-    <div id="teach" class="teach hidden">
-      <div class="teach-title">أي عمود يعود للعميل؟</div>
-      <button class="teach-btn" id="side-right"></button>
-      <button class="teach-btn" id="side-left"></button>
-    </div>
-
-    <div id="customer-wrap" class="customer hidden">
-      <div class="label"><span>الرسالة المستهدفة</span><span id="answer-time" class="muted"></span><span id="source" class="badge"></span></div>
-      <div id="customer" class="bubble" dir="auto"></div>
-    </div>
-    <div id="read-warning" class="note hidden"></div>
-    <div id="bot-teach" class="bot-teach hidden">
-      <div class="teach-title">مفيش علامة بوت ظاهرة. اكتب اسم البوت زي ما بيظهر في الشات:</div>
-      <div class="bot-row">
-        <input id="bot-label" type="text" autocomplete="off" spellcheck="false">
-        <button id="bot-save" class="mini">حفظ</button>
+    <main class="scroll" id="scroll">
+      <div id="teach" class="teach hidden">
+        <div class="teach-title">أي عمود يعود للعميل؟</div>
+        <button class="teach-btn" id="side-right"></button>
+        <button class="teach-btn" id="side-left"></button>
       </div>
-    </div>
 
-    <div id="situation" class="situation hidden" dir="auto">
-      <div class="sit-top">
-        <span class="sit-tag" id="sit-tag"></span>
-        <span class="sit-turns" id="sit-turns" dir="auto"></span>
+      <div id="customer-wrap" class="customer hidden">
+        <div class="label"><span>رسالة العميل</span><span id="answer-time" class="muted"></span><span id="source" class="badge"></span></div>
+        <div id="customer" class="bubble" dir="auto"></div>
       </div>
-      <div class="sit-stage" id="sit-stage" dir="auto"></div>
-      <div class="sit-next"><span id="sit-next-label">الخطوة التالية:</span><span id="sit-next" dir="auto"></span></div>
-    </div>
+      <div id="read-warning" class="note hidden"></div>
+      <div id="bot-teach" class="bot-teach hidden">
+        <div class="teach-title">مفيش علامة بوت ظاهرة. اكتب اسم البوت زي ما بيظهر في الشات:</div>
+        <div class="bot-row">
+          <input id="bot-label" type="text" autocomplete="off" spellcheck="false">
+          <button id="bot-save" class="mini">حفظ</button>
+        </div>
+      </div>
 
-    <div id="cards" class="cards"></div>
+      <div id="situation" class="situation hidden" dir="auto">
+        <div class="sit-top">
+          <span class="sit-tag" id="sit-tag"></span>
+          <span class="sit-turns" id="sit-turns" dir="auto"></span>
+        </div>
+        <div class="sit-stage" id="sit-stage" dir="auto"></div>
+        <div class="sit-next"><span id="sit-next-label">الخطوة التالية:</span><span id="sit-next" dir="auto"></span></div>
+      </div>
 
-    <div id="reply-fields" hidden></div>
+      <div class="section-label" id="cards-label">الردود المقترحة</div>
+      <div id="cards" class="cards"></div>
+    </main>
+
     <footer class="foot">
+      <div id="reply-fields" hidden></div>
       <div class="actions">
-        <button id="copy" class="primary wide" disabled>انسخ الرد</button>
+        <button id="copy" class="primary wide" disabled>انسخ الرد <kbd>Enter</kbd></button>
         <button id="rephrase" class="ghost" disabled title="المعنى نفسه بصياغة أخرى">صياغة أخرى</button>
       </div>
       <div class="foot-row">
         <span id="library" class="muted"></span>
         <span class="right">
           <span id="method" class="badge"></span>
-          <button id="reside" class="link">جهة العميل</button>
-          <button id="diag-btn" class="link">تشخيص</button>
           <button id="details-toggle" class="link">تفاصيل</button>
         </span>
       </div>
